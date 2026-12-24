@@ -4,7 +4,7 @@ name: Empty players and the Studio for computers
 on:
   push:
     branches: [main, "ci/**"]
-    paths: ["apps/**", ".github/workflows/players.yml"]
+    paths: ["apps/**", "src/studio/export/**", ".github/workflows/players.yml"]
   workflow_dispatch:
 permissions:
   contents: read
