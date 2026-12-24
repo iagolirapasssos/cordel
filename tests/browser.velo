@@ -18,18 +18,23 @@ let server = node_http.createServer((q, r) => {
   r.writeHead(200, {"content-type": KINDS[path.ext(file)] ?? "text/plain", "access-control-allow-origin": "*"})
   r.end(fs.read(file))
 })
-await new Promise(done => server.listen(0, "127.0.0.1", () => done(nil)))
-let base = "http://127.0.0.1:{server.address().port}/"
-
 let options = {headless: true}
 if env.has("CHROME") {
   options.executablePath = env.get("CHROME")
   options.args = ["--no-sandbox", "--headless=shell"]
 }
-let chrome = await playwright.chromium.launch(options).catch(e => {
+let tool = playwright.chromium ?? playwright.default?.chromium
+if tool == nil {
+  print("  FAIL Playwright is not what was expected: {keys(playwright)}")
+  exit(1)
+}
+let chrome = await tool.launch(options).catch(e => {
   print("  FAIL the browser did not open: {e.message}")
   exit(1)
 })
+
+await new Promise(done => server.listen(0, "127.0.0.1", () => done(nil)))
+let base = "http://127.0.0.1:{server.address().port}/"
 
 # Open a page, do something with it, and make sure that it had no errors.
 async fn on_page(url, f, extra = {}) {
