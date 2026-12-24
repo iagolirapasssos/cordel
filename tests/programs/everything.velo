@@ -1,0 +1,44 @@
+# Guess
+use random
+let secret = random.int(1, 20)
+var tries = 0
+
+fn hint(g, s) {
+  # compare
+  if g < s { return "low" }
+  else if g > s { return "high" }
+  else { return "ok" }
+}
+fn fact(n) {
+  if n < 2 { return 1 }
+  return n * fact(n - 1)
+}
+print("Hello {tries + 1}! {3.14159:.2f}")
+for i in 1..=5 { print(i, fact(i)) }
+for k in 10..=1 step -3 { print(k) }
+for _ in 0..3 { tries += 1 }
+let xs = [3, 1, 2]
+xs.append(9)
+xs[0] = xs[1] + 2 * (3 + 4)
+print(xs[-1], sorted(xs, reverse: true), [x * 2 for x in xs if x > 2], -(2 ** 3), (-2) ** 2)
+let p = {name: "Ana", age: 3}
+p.age = p.age + 1
+p["last name"] = "Li"
+print(p, "a" in ["a"], not (1 < 2 and true), p.age > 3 ? "x" : "y")
+match hint(3, 5) {
+  "low" => { print("L") }
+  "high" | "x" => { print("H") }
+  _ => { print("?") }
+}
+match tries { 
+  3 => { print("three") }
+  _ => { print("other") }
+}
+while not (tries >= 5) { tries += 1 }
+loop { tries -= 1
+ if tries % 2 == 0 { break } }
+try { throw Error("bad") } catch e { print(e.message) } finally { print("end") }
+class Foo { x = 1 }
+print(Foo(3).x, math_free())
+fn math_free(a = 2) { return a }
+print("tab {"a" + str(tries)}")

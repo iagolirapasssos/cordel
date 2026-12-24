@@ -1,35 +1,35 @@
-# Guide
+# Guía
 
-Cordel is a block editor that you put on your own website. This guide goes from a two-line page to an editor with your own blocks, look and output language. Every program here is Velo; where your page is plain JavaScript, the same calls work with `Cordel` in place of `cordel`.
+Cordel es un editor de bloques que pones en tu propio sitio web. Esta guía va de una página con dos líneas a un editor con bloques, aspecto y lenguaje de salida tuyos. Todos los programas de aquí están en Velo; si tu página es JavaScript puro, las mismas llamadas funcionan con `Cordel` en lugar de `cordel`.
 
-## Put it on a page
+## Ponerlo en una página
 
-Any HTML page can have an editor. Copy these two lines:
+Cualquier página HTML puede tener un editor. Copia estas dos líneas:
 
 ```
 <div data-cordel style="height: 600px"></div>
 <script type="module" src="https://iagolirapasssos.github.io/cordel/cordel.js"></script>
 ```
 
-The `div` can say how the editor should be:
+El `div` puede decir cómo debe ser el editor:
 
-| Attribute | What it does |
+| Atributo | Qué hace |
 |---|---|
-| `data-lang="pt"` | Language of the blocks: `en`, `pt` or `es` |
-| `data-theme="night"` | `paper`, `night`, `woodcut`, `sea`, `contrast` or `auto` |
-| `data-skin="solid"` | `paper`, `solid`, `outline`, `woodcut` or `glass` |
-| `data-groups="start,talk,repeat"` | Only these drawers |
-| `data-side="run,code"` | Panels at the side: `run`, `code`, `look`, `problems`, `history` |
-| `data-code="#program"` | Starts with the Velo code inside another element |
-| `data-pack="robot.json"` | Adds blocks made in the [Block maker](maker.html) |
-| `data-shelf="false"` | Hides the shelf. `data-bar="false"` hides the bar |
-| `data-readonly` | Shows blocks without letting anyone change them |
+| `data-lang="pt"` | Idioma de los bloques: `en`, `pt` o `es` |
+| `data-theme="night"` | `paper`, `night`, `woodcut`, `sea`, `contrast` o `auto` |
+| `data-skin="solid"` | `paper`, `solid`, `outline`, `woodcut` o `glass` |
+| `data-groups="start,talk,repeat"` | Solo estos cajones |
+| `data-side="run,code"` | Paneles al lado: `run`, `code`, `look`, `problems`, `history` |
+| `data-code="#program"` | Empieza con el código Velo que está en otro elemento |
+| `data-pack="robot.json"` | Añade bloques hechos en el [Creador de bloques](maker.html) |
+| `data-shelf="false"` | Esconde el estante. `data-bar="false"` esconde la barra |
+| `data-readonly` | Muestra los bloques sin dejar que nadie los cambie |
 
-To host it yourself, build the project and copy these files to one folder: `cordel.js`, `velo-runtime.mjs`, `runner.html`, `runner.css`, `velo.js`, `velo-libs.json` and `velo-pq.mjs`.
+Para alojarlo tú, construye el proyecto y copia estos archivos a una carpeta: `cordel.js`, `velo-runtime.mjs`, `runner.html`, `runner.css`, `velo.js`, `velo-libs.json` y `velo-pq.mjs`.
 
-## Use it from a program
+## Usarlo desde un programa
 
-In Velo, copy the folder `src/cordel` to your project:
+En Velo, copia la carpeta `src/cordel` a tu proyecto:
 
 ```velo
 use "./cordel/cordel" as cordel
@@ -38,7 +38,7 @@ let editor = cordel.mount("#app", {lang: "pt", theme: "auto"})
 editor.on("change", fn(e) { print(editor.code()) })
 ```
 
-In JavaScript, wait for the event `cordel:ready` and use `Cordel`:
+En JavaScript, espera el evento `cordel:ready` y usa `Cordel`:
 
 ```js
 document.addEventListener("cordel:ready", () => {
@@ -47,54 +47,54 @@ document.addEventListener("cordel:ready", () => {
 });
 ```
 
-### Options of mount
+### Opciones de mount
 
-| Option | What it does |
+| Opción | Qué hace |
 |---|---|
-| `kit` | The blocks to offer. The default is the standard kit |
-| `packs` | A list of packs to add to the kit |
-| `lang`, `theme`, `skin` | As in the table above |
-| `doc`, `code` | What to open: a saved project, or Velo code |
-| `groups` | Ids of the drawers to show |
-| `side`, `panels` | Panels to show, and panels of your own |
-| `shelf`, `bar`, `map`, `zoom` | `false` hides each of them |
-| `bar_items`, `menu` | Buttons and menu items of your own: `{label, icon, run: fn(editor)}` |
-| `block_menu`, `canvas_menu` | More items for the menus of a block and of the canvas |
-| `brand` | A name or an element at the start of the bar |
-| `readonly` | Nothing can be changed |
-| `max_blocks` | The most blocks a program can have |
-| `drag` | `"stack"` moves a block and what hangs below it, `"one"` moves a single block |
-| `grid` | Threads stop at multiples of this number |
-| `undo` | How many steps to remember (200) |
-| `starter` | The block that a new project starts with |
-| `loose` | `true` also runs blocks that hang from nothing |
-| `rtl` | `true` for languages written from right to left |
-| `base`, `runner` | Where the files of Cordel are, when they are not beside `cordel.js` |
+| `kit` | Los bloques que se ofrecen. Sin ella vale el kit estándar |
+| `packs` | Una lista de paquetes para añadir al kit |
+| `lang`, `theme`, `skin` | Como en la tabla de arriba |
+| `doc`, `code` | Qué abrir: un proyecto guardado o código Velo |
+| `groups` | Ids de los cajones que se muestran |
+| `side`, `panels` | Paneles que se muestran, y paneles tuyos |
+| `shelf`, `bar`, `map`, `zoom` | `false` esconde cada uno de ellos |
+| `bar_items`, `menu` | Botones y opciones de menú tuyos: `{label, icon, run: fn(editor)}` |
+| `block_menu`, `canvas_menu` | Más opciones para el menú de un bloque y el del lienzo |
+| `brand` | Un nombre o un elemento al comienzo de la barra |
+| `readonly` | No se puede cambiar nada |
+| `max_blocks` | El máximo de bloques que puede tener un programa |
+| `drag` | `"stack"` mueve un bloque y lo que cuelga de él, `"one"` mueve un solo bloque |
+| `grid` | Los cordeles se detienen en múltiplos de este número |
+| `undo` | Cuántos pasos recordar (200) |
+| `starter` | El bloque con el que empieza un proyecto nuevo |
+| `loose` | `true` ejecuta también los bloques que no cuelgan de nada |
+| `rtl` | `true` para idiomas que se escriben de derecha a izquierda |
+| `base`, `runner` | Dónde están los archivos de Cordel, cuando no están junto a `cordel.js` |
 
-### What an editor can do
+### Qué puede hacer un editor
 
-| Call | What it does |
+| Llamada | Qué hace |
 |---|---|
-| `editor.code()` | The program as Velo. `editor.code("arduino")` uses another language of the kit |
-| `editor.save()` | The project, as plain data that fits in JSON |
-| `editor.load(project)` | Opens a saved project |
-| `editor.load_code(text)` | Turns Velo code into blocks |
-| `editor.run()`, `editor.stop()`, `editor.step()` | Runs the program in a closed box |
-| `editor.run({code: text})` | Runs other code in the same place |
-| `editor.change("move", fn(doc) { ... })` | Changes the project in one step of undo |
-| `editor.undo()`, `editor.redo()`, `editor.tidy()` | The same as in the menu |
-| `editor.select(id, {show: true})` | Selects a block and brings it into view |
-| `editor.set_theme(name)`, `editor.set_skin(name)`, `editor.set_lang(name)` | Changes the look or the language |
-| `editor.refresh_kit()` | Draws everything again after the kit changed |
-| `editor.toast(text)`, `editor.dialog(title, element, buttons)` | Messages in the style of the editor |
-| `editor.on(event, f)` | Listens. It gives back a function that stops listening |
-| `editor.destroy()` | Takes the editor out of the page |
+| `editor.code()` | El programa en Velo. `editor.code("arduino")` usa otro lenguaje del kit |
+| `editor.save()` | El proyecto, como datos simples que caben en JSON |
+| `editor.load(project)` | Abre un proyecto guardado |
+| `editor.load_code(text)` | Convierte código Velo en bloques |
+| `editor.run()`, `editor.stop()`, `editor.step()` | Ejecuta el programa en una caja cerrada |
+| `editor.run({code: text})` | Ejecuta otro código en el mismo lugar |
+| `editor.change("move", fn(doc) { ... })` | Cambia el proyecto en un solo paso de deshacer |
+| `editor.undo()`, `editor.redo()`, `editor.tidy()` | Lo mismo que en el menú |
+| `editor.select(id, {show: true})` | Selecciona un bloque y lo muestra |
+| `editor.set_theme(name)`, `editor.set_skin(name)`, `editor.set_lang(name)` | Cambia el aspecto o el idioma |
+| `editor.refresh_kit()` | Dibuja todo otra vez después de cambiar el kit |
+| `editor.toast(text)`, `editor.dialog(title, element, buttons)` | Mensajes con el estilo del editor |
+| `editor.on(event, f)` | Escucha un evento. Devuelve una función que deja de escuchar |
+| `editor.destroy()` | Quita el editor de la página |
 
-The events are `change`, `select`, `run`, `finished`, `tell`, `panel`, `sheet`, `theme`, `lang`, `load`, `drag` and `view`. A running program can talk to your page with `window.cordel_run?.tell(data)`, and your page hears it with `editor.on("tell", ...)`. That is how the [Robot garden](garden.html) knows that all the flowers were watered.
+Los eventos son `change`, `select`, `run`, `finished`, `tell`, `panel`, `sheet`, `theme`, `lang`, `load`, `drag` y `view`. Un programa en marcha puede hablar con tu página con `window.cordel_run?.tell(data)`, y tu página lo oye con `editor.on("tell", ...)`. Así sabe el [Jardín del robot](garden.html) que todas las flores están regadas.
 
-## Make a block
+## Crear un bloque
 
-A block is described by one sentence:
+Un bloque se describe con una frase:
 
 ```velo
 let kit = cordel.kit()
@@ -112,37 +112,37 @@ kit.define("robot.jump", {
 let editor = cordel.mount("#app", {kit: kit})
 ```
 
-| In the sentence | What it becomes |
+| En la frase | En qué se convierte |
 |---|---|
-| `(name)` | A socket: a place for a value, where people can also type |
-| `[name]` | A field: a menu, a color, a switch |
-| `<name>` | A place for more blocks |
-| `(item*)` | A part that repeats, with plus and minus buttons |
-| a new line | A new row in the block |
+| `(nombre)` | Un encaje: un lugar para un valor, donde también se puede escribir |
+| `[nombre]` | Un campo: un menú, un color, un interruptor |
+| `<nombre>` | Un lugar para más bloques |
+| `(item*)` | Una parte que se repite, con botones de más y menos |
+| una línea nueva | Una línea nueva en el bloque |
 
-The [Block maker](maker.html) does all of this on the screen and gives you the result as data, Velo or JavaScript.
+El [Creador de bloques](maker.html) hace todo esto en la pantalla y te da el resultado como datos, Velo o JavaScript.
 
-### Kinds of blocks
+### Clases de bloques
 
-A block is a step unless you say something else. `gives: "number"` makes it a value. `role: "end"` makes it a last step, with nothing below it. `role: "start"` makes it the start of a string, like "when the program starts".
+Un bloque es un paso, salvo que digas otra cosa. `gives: "number"` lo hace un valor. `role: "end"` lo hace un último paso, sin nada debajo. `role: "start"` lo hace el comienzo de un cordel, como "cuando empiece el programa".
 
-### Sockets and types
+### Encajes y tipos
 
-`type` says what a socket accepts: `number`, `text`, `bool`, `list`, `map`, `any`, or a list of them. The shape of the socket shows the type. Add your own with `kit.value_type("place", {color: "#0b7285", form: "pill"})`. The forms are `pill`, `note`, `cut`, `bracket` and `soft`.
+`type` dice qué acepta un encaje: `number`, `text`, `bool`, `list`, `map`, `any`, o una lista de ellos. La forma del encaje muestra el tipo. Añade los tuyos con `kit.value_type("place", {color: "#0b7285", form: "pill"})`. Las formas son `pill`, `note`, `cut`, `bracket` y `soft`.
 
-### Fields
+### Campos
 
-| Field | Settings |
+| Campo | Ajustes |
 |---|---|
 | `text`, `long`, `code` | `value` |
 | `number`, `slider`, `angle` | `value`, `min`, `max`, `step` |
-| `choice` | `options`: a list of `[value, words]` |
-| `name` | A variable. `suggest` gives the first name |
+| `choice` | `options`: una lista de `[valor, palabras]` |
+| `name` | Una variable. `suggest` da el primer nombre |
 | `switch`, `color`, `date`, `key` | `value` |
-| `grid` | A small picture made of squares |
-| `picture` | An image from an address |
+| `grid` | Un dibujo pequeño hecho de cuadritos |
+| `picture` | Una imagen de una dirección |
 
-A field of your own is one function that gives back an element:
+Un campo tuyo es una función que devuelve un elemento:
 
 ```velo
 kit.field("stars", {draw: fn(f) {
@@ -152,9 +152,9 @@ kit.field("stars", {draw: fn(f) {
 }})
 ```
 
-### Parts that come and go
+### Partes que van y vienen
 
-`clauses` are pieces that people add with the plus button, like "else if":
+`clauses` son piezas que la persona añade con el botón de más, como "si no, si":
 
 ```velo
 kit.define("robot.try", {
@@ -165,29 +165,29 @@ kit.define("robot.try", {
 })
 ```
 
-## The code of a block
+## El código de un bloque
 
-The simplest code is a sentence with `$names`:
+El código más simple es una frase con `$nombres`:
 
-- `$times` is the value in a socket, with parentheses when they are needed.
-- `$~times` is the same value without extra parentheses, for places like the inside of a call.
-- `$side` in a field is the value of the field, as it is.
-- `$do` is the blocks inside, with braces around them.
-- `$rest`, in a block that starts a string, is everything that hangs below it.
+- `$times` es el valor de un encaje, con paréntesis cuando hacen falta.
+- `$~times` es el mismo valor sin paréntesis extra, para lugares como el interior de una llamada.
+- `$side`, en un campo, es el valor del campo, tal como es.
+- `$do` son los bloques de dentro, con llaves alrededor.
+- `$rest`, en un bloque que empieza un cordel, es todo lo que cuelga de él.
 
-A value also says how strongly its code holds together, from 0 to 20, so parentheses appear only where they must: `code: ["$a + $b", 12]`. A call like `f(x)` is 18.
+Un valor también dice con qué fuerza se mantiene unido su código, de 0 a 20, para que los paréntesis aparezcan solo donde hacen falta: `code: ["$a + $b", 12]`. Una llamada como `f(x)` es 18.
 
-When the code needs a module, or helper code before the program, use a map:
+Cuando el código necesita un módulo, o código de apoyo antes del programa, usa un mapa:
 
 ```velo
 code: {velo: {text: "await robot.go($~n)", uses: ["dom"], before: "let robot = Robot()"}}
 ```
 
-Add `waits: true` to a block whose code has `await`. For anything else, the code can be a function that receives the block and the generator: `code: {velo: fn(b, g) { ... }}`.
+Pon `waits: true` en un bloque cuyo código tiene `await`. Para todo lo demás, el código puede ser una función que recibe el bloque y el generador: `code: {velo: fn(b, g) { ... }}`.
 
-### Back from code to blocks
+### Del código de vuelta a los bloques
 
-A block with a sentence for its code is also recognized when code is turned into blocks. Type `robot.jump("left", 2)` and your block appears. Code that has no block of its own becomes a "Velo code" block, so nothing is lost.
+Un bloque que tiene una frase como código también se reconoce cuando el código se convierte en bloques. Escribe `robot.jump("left", 2)` y aparece tu bloque. El código que no tiene bloque propio se convierte en un bloque "código Velo", así no se pierde nada.
 
 ```blocks
 let total = 0
@@ -197,9 +197,9 @@ for n in 1..=5 {
 print("The total is {total}")
 ```
 
-### Other languages
+### Otros lenguajes
 
-The same blocks can give code in more than one language:
+Los mismos bloques pueden dar código en más de un lenguaje:
 
 ```velo
 kit.language("arduino", cordel.simple_language({label: "Arduino", file: ".ino", comment: "//"}))
@@ -210,25 +210,25 @@ kit.define("led.on", {
 print(editor.code("arduino"))
 ```
 
-The standard blocks bring only Velo code. For another language, give them code with `kit.restyle("talk.say", {code: {arduino: "Serial.println($text);"}})`, or start from an empty kit with `cordel.new_kit("mine")`.
+Los bloques estándar traen solo código Velo. Para otro lenguaje, dales código con `kit.restyle("talk.say", {code: {arduino: "Serial.println($what);"}})`, o empieza con un kit vacío con `cordel.new_kit("mine")`.
 
-## Change how blocks look
+## Cambiar el aspecto de los bloques
 
-The look of a block comes from its drawer, then from the block, then from what people choose in the Look panel. Each `look` can have:
+El aspecto de un bloque viene de su cajón, luego del propio bloque, luego de lo que la persona elige en el panel Apariencia. Cada `look` puede tener:
 
-| Setting | Values |
+| Ajuste | Valores |
 |---|---|
-| `color`, `ink` | Any CSS color. `ink` is the color of the words |
-| `icon` | The name of an icon, or one of yours |
+| `color`, `ink` | Cualquier color de CSS. `ink` es el color de las palabras |
+| `icon` | El nombre de un icono, o uno tuyo |
 | `skin` | `paper`, `solid`, `outline`, `woodcut`, `glass` |
 | `size` | `small`, `normal`, `big` |
 | `pattern` | `dots`, `stripes`, `grid`, `waves` |
-| `radius` | Roundness of the corners, from 0 to 40 |
-| `image` | A picture behind the block |
-| `form` | The shape of a value block |
-| `draw` | A function that draws the whole block |
+| `radius` | Lo redondo de las esquinas, de 0 a 40 |
+| `image` | Una imagen detrás del bloque |
+| `form` | La forma de un bloque de valor |
+| `draw` | Una función que dibuja el bloque entero |
 
-Change a block that already exists with `kit.restyle`, a whole drawer with `kit.group`, and take one away with `kit.remove`:
+Cambia un bloque que ya existe con `kit.restyle`, un cajón entero con `kit.group`, y quita un bloque con `kit.remove`:
 
 ```velo
 kit.restyle("repeat.times", {look: {icon: "rocket_launch", skin: "solid"}, say: "do this (times) times <do>"})
@@ -236,7 +236,7 @@ kit.group("repeat", {color: "#7a3fd0"})
 kit.remove("code.step")
 ```
 
-With `draw` a block can be anything you can put on a page:
+Con `draw`, un bloque puede ser cualquier cosa que quepa en una página:
 
 ```velo
 kit.define("music.note", {
@@ -246,7 +246,7 @@ kit.define("music.note", {
 })
 ```
 
-### Themes and icons
+### Temas e iconos
 
 ```velo
 cordel.theme("mint", {bg: "#e9fff4", panel: "#ffffff", accent: "#0a7a4b"})
@@ -254,11 +254,11 @@ cordel.icon("robot_arm", "M200-120v-80h560v80H200Z")
 let editor = cordel.mount("#app", {theme: "mint"})
 ```
 
-A theme only needs the colors that are different from `paper`: `bg`, `dot`, `panel`, `card`, `ink`, `soft`, `line`, `accent`, `paper`, `shade`, and `dark: true` for a dark one. The rest of the editor is plain HTML and CSS, so your own style sheet can change anything else. Set the font with `.cd {--cd-font: "Your font"}`.
+Un tema solo necesita los colores que son distintos de `paper`: `bg`, `dot`, `panel`, `card`, `ink`, `soft`, `line`, `accent`, `paper`, `shade`, y `dark: true` si es oscuro. El resto del editor es HTML y CSS normales, así que tu hoja de estilo puede cambiar cualquier otra cosa. Cambia la fuente con `.cd {--cd-font: "Tu fuente"}`.
 
-## Packs
+## Paquetes
 
-A pack is a set of blocks written as plain data. It has no functions, so opening somebody's pack never runs their code in your page.
+Un paquete es un conjunto de bloques escrito como datos simples. No tiene funciones, así que abrir el paquete de alguien nunca ejecuta su código en tu página.
 
 ```js
 {
@@ -270,17 +270,17 @@ A pack is a set of blocks written as plain data. It has no functions, so opening
 }
 ```
 
-Load it with `kit.load(pack)`, `mount(..., {packs: [pack]})` or `data-pack="robot.json"`.
+Cárgalo con `kit.load(pack)`, `mount(..., {packs: [pack]})` o `data-pack="robot.json"`.
 
-## Running programs safely
+## Ejecutar programas con seguridad
 
-Programs run inside `runner.html`, in a frame that cannot reach your page, its cookies or its storage. While a program runs, the editor lights up the block, shows the variables, and can slow it down, pause it or stop it. Blocks marked with "Pause here when running" stop the program when it gets to them.
+Los programas se ejecutan dentro de `runner.html`, en un marco que no alcanza tu página, sus cookies ni sus datos guardados. Mientras un programa se ejecuta, el editor ilumina el bloque, muestra las variables y puede hacerlo más lento, pausarlo o detenerlo. Los bloques marcados con "Pausar aquí al ejecutar" detienen el programa cuando llega a ellos.
 
-A program can still show whatever its author wants inside its own frame. If people share projects on your site, tell them so.
+Aun así, un programa puede mostrar lo que su autor quiera dentro de su propio marco. Si la gente comparte proyectos en tu sitio, avísales.
 
-## Work without a screen
+## Trabajar sin pantalla
 
-The document, the generator and the reader work in the terminal too, to check exercises or convert files:
+El documento, el generador y el lector funcionan también en la terminal, para corregir ejercicios o convertir archivos:
 
 ```velo
 use "./cordel/kit" { standard_kit }
@@ -292,16 +292,16 @@ let doc = code_to_doc(kit, "for i in 1..=3 \{ print(i) \}")
 print(generate(kit, doc).code)
 ```
 
-## Keys
+## Teclas
 
-| Key | What it does |
+| Tecla | Qué hace |
 |---|---|
-| `/` | Add a block by typing |
-| Arrows | Walk through the blocks |
-| `Enter` | Edit the block |
-| `Alt` + arrows | Move the block up, down, in or out |
-| `Ctrl` + `D` | Duplicate |
-| `Ctrl` + `/` | Turn a block off without deleting it |
-| `N` | Write a note on the block |
-| `M` | Open the menu of the block |
-| `?` | Show every key |
+| `/` | Añade un bloque escribiendo |
+| Flechas | Recorren los bloques |
+| `Enter` | Edita el bloque |
+| `Alt` + flechas | Mueve el bloque arriba, abajo, adentro o afuera |
+| `Ctrl` + `D` | Duplica |
+| `Ctrl` + `/` | Apaga un bloque sin eliminarlo |
+| `N` | Escribe una nota en el bloque |
+| `M` | Abre el menú del bloque |
+| `?` | Muestra todas las teclas |

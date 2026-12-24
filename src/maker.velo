@@ -171,7 +171,7 @@ let try_doc = () => {
   let mine = good.filter(b => b.kind != "start" and b.kind != "value").map(b => kit.make(b.id))
   for v in good.filter(b => b.kind == "value") {
     let s = kit.make("talk.say")
-    s.slots.text = kit.make(v.id)
+    s.slots.what = kit.make(v.id)
     mine.push(s)
   }
   var y = 40

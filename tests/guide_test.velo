@@ -1,0 +1,75 @@
+# The Velo programs of the guide must work as they are written there.
+use fs
+use test
+use "../src/cordel/kit" { standard_kit, empty_kit }
+use "../src/cordel/core/generate" { generate }
+use "../src/cordel/core/doc" { new_doc, put_thread }
+use "../src/cordel/langs/simple" { simple_language }
+
+let code = fs.read("docs/guide.md")
+let programs = [m[1] for m in code.matchAll(RegExp("```velo\\n([^]*?)```", "g"))]
+
+test.run("the guides in the three languages have the same programs", fn() {
+  for l in ["pt", "es"] {
+    let other = [m[1] for m in fs.read("docs/guide.{l}.md").matchAll(RegExp("```velo\\n([^]*?)```", "g"))]
+    test.equal(other, programs)
+  }
+})
+test.run("the block of the guide gives the code the guide says", fn() {
+  let kit = standard_kit()
+  kit.define("robot.jump", {
+    group: "robot", say: {en: "jump (times) times to the [side]", pt: "pular (times) vezes para a [side]"},
+    parts: {times: {type: "number", value: 3}, side: {field: "choice", value: "left", options: [["left", "left"], ["right", "right"]]}},
+    code: "robot.jump(\"$side\", $~times)",
+  })
+  let doc = new_doc()
+  put_thread(doc.sheets[0], 0, 0, [kit.make("start.run"), kit.make("robot.jump")])
+  test.equal(generate(kit, doc).code, "robot.jump(\"left\", 3)\n")
+  test.ok(code.includes("robot.jump(\\\"$side\\\", $~times)"))
+})
+test.run("clauses of the guide", fn() {
+  let kit = standard_kit()
+  kit.define("robot.try", {
+    say: "try to reach (place) <do>",
+    parts: {place: {type: "text"}},
+    clauses: [{id: "fail", label: "if it fails", say: "if it fails <fail>"}],
+    code: {velo: (b, g) => "if robot.reach({g.loose(b, "place")}) {g.block(b, "do")}" + ((b.clauses ?? []).length > 0 ? " else {g.block(b, "fail@0")}" : "")},
+  })
+  let b = kit.make("robot.try", {place: "home"})
+  b.clauses = ["fail"]
+  b.bodies["fail@0"] = [kit.make("talk.say", {what: "no"})]
+  let doc = new_doc()
+  put_thread(doc.sheets[0], 0, 0, [kit.make("start.run"), b])
+  test.equal(generate(kit, doc).code, "if robot.reach(\"home\") \{\n\} else \{\n  print(\"no\")\n\}\n")
+})
+test.run("a standard block can be given another language", fn() {
+  let kit = standard_kit()
+  kit.language("arduino", simple_language({label: "Arduino", file: ".ino", comment: "//"}))
+  kit.restyle("talk.say", {code: {arduino: "Serial.println($what);"}})
+  kit.restyle("start.run", {code: {arduino: "$rest"}})
+  let doc = new_doc()
+  put_thread(doc.sheets[0], 0, 0, [kit.make("start.run"), kit.make("talk.say", {what: "hi"})])
+  test.ok(generate(kit, doc, "arduino").code.includes("Serial.println(\"hi\");"))
+})
+
+# Each program runs with a stand-in for the page.
+let BEFORE = r"""use "../src/cordel/kit" { standard_kit, empty_kit }
+use "../src/cordel/langs/simple" { simple_language }
+use "../src/cordel/core/to_blocks" { code_to_doc }
+use "../src/cordel/core/generate" { generate }
+let dom = {}
+let ed_ = {on: (a, b) => nil, code: l => "x"}
+let cordel = {mount: (a, b) => ed_, theme: (a, b) => nil, icon: (a, b) => nil, simple_language: simple_language, kit: standard_kit}
+"""
+use os
+for i, p in programs {
+  if p.startsWith("code:") { continue }
+  test.run("program {i + 1} of the guide", fn() {
+    let mine = p.replace(RegExp("^use \"./cordel.*$", "gm"), "")
+    let file = "tests/zz_guide{i}.velo"
+    fs.write(file, BEFORE + (mine.includes("let kit") ? "" : "let kit = standard_kit()\n") + (mine.includes("let editor") ? "" : "let editor = ed_\n") + mine)
+    let r = os.run("velo", ["run", file])
+    fs.remove(file)
+    test.equal(r.code == 0 ? "" : r.err + r.out, "")
+  })
+}

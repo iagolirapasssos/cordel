@@ -1,0 +1,234 @@
+# The site in a real browser. Build it first: velo run build.velo
+# CHROME can say which browser to use (a path); without it, the one Playwright installed.
+use fs
+use path
+use test
+use env
+use js "node:http" as node_http
+use js "playwright" as playwright
+
+let KINDS = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json"}
+let server = node_http.createServer((q, r) => {
+  let name = decodeURIComponent(q.url.split("?")[0])
+  let file = "dist" + (name == "/" ? "/index.html" : name)
+  if name.includes("..") or not fs.exists(file) {
+    r.writeHead(404)
+    return r.end()
+  }
+  r.writeHead(200, {"content-type": KINDS[path.ext(file)] ?? "text/plain", "access-control-allow-origin": "*"})
+  r.end(fs.read(file))
+})
+await new Promise(done => server.listen(0, "127.0.0.1", () => done(nil)))
+let base = "http://127.0.0.1:{server.address().port}/"
+
+let options = {headless: true}
+if env.has("CHROME") {
+  options.executablePath = env.get("CHROME")
+  options.args = ["--no-sandbox", "--headless=shell"]
+}
+let chrome = await playwright.chromium.launch(options)
+
+# Open a page, do something with it, and make sure that it had no errors.
+async fn on_page(url, f, extra = {}) {
+  let context = await chrome.newContext({viewport: {width: 1280, height: 800}, ...extra})
+  let page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  let wrong = []
+  page.on("pageerror", e => { wrong.push(e.message) })
+  await page.route(RegExp("fonts\\.g"), r => r.abort())
+  try {
+    await page.goto(base + url)
+    await f(page)
+    test.equal(wrong, [])
+  } finally { await context.close() }
+}
+let center = async (page, selector, dx = 0.5, dy = 0.5) => {
+  let b = await page.locator(selector).first().boundingBox()
+  return {x: b.x + b.width * dx, y: b.y + b.height * dy, box: b}
+}
+let drag = async (page, a, b) => {
+  await page.mouse.move(a.x, a.y)
+  await page.mouse.down()
+  await page.mouse.move(a.x + 8, a.y + 4, {steps: 3})
+  await page.mouse.move(b.x, b.y, {steps: 10})
+  await page.mouse.up()
+}
+# waitForFunction needs eval, which the pages forbid
+let until = async (page, what) => {
+  for _ in 0..80 {
+    if await page.evaluate(what) { return nil }
+    await page.waitForTimeout(100)
+  }
+  throw Error("this never happened: {what}")
+}
+let code = page => page.evaluate("editor.code()")
+let jobs = []
+let check = (name, f) => jobs.push([name, f])
+
+check("blocks from the shelf hang where they are dropped, and undo takes them away", async () => {
+  await on_page("studio.html#example=guess", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    let before = await code(page)
+    let from = await center(page, ".cd-srow:has([data-type='talk.say']) .cd-card", 0.12)
+    let to = await center(page, ".cd-stage .cd-b[data-type='talk.say'] .cd-card", 0.06)
+    await drag(page, from, {x: to.box.x + 24, y: to.box.y + to.box.height + 10})
+    let after = await code(page)
+    test.ok(after.includes("from 1 to 20.\")\nprint(\"Hello!\")\nwhile"))
+    await page.keyboard.press("Control+z")
+    test.equal(await code(page), before)
+  })
+})
+check("the bead moves one block, the card moves everything below", async () => {
+  await on_page("studio.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("editor.load_code('print(1)\\nprint(2)\\nprint(3)')")
+    let free = {x: 560, y: 560}
+    await drag(page, await center(page, ".cd-stage .cd-b[data-type='talk.say'] .cd-bead"), free)
+    test.equal(await code(page), "print(2)\nprint(3)\n")
+    await page.keyboard.press("Control+z")
+    await drag(page, await center(page, ".cd-stage .cd-b[data-type='talk.say'] .cd-word"), free)
+    test.equal((await code(page)).trim(), "")
+  })
+})
+check("quick add understands words, values and code", async () => {
+  await on_page("studio.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("editor.start_new(); editor.stage.focus()")
+    await page.keyboard.press("/")
+    await page.keyboard.type("repeat 7")
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("Escape")
+    await page.evaluate("editor.stage.focus()")
+    await page.keyboard.press("/")
+    await page.keyboard.type("print(2 * 3)")
+    await page.keyboard.press("Enter")
+    test.equal(await code(page), "for _ in 0..7 \{\n  print(2 * 3)\n\}\n")
+  })
+})
+check("a program asks, answers and ends", async () => {
+  await on_page("studio.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("editor.load_code('let n = input(\"Name? \")\\nprint(\"Hi \" + n)')")
+    await page.click(".cd-run")
+    await page.fill(".cd-askbox input", "Bia")
+    await page.keyboard.press("Enter")
+    await until(page, "document.querySelector('.cd-out-list').innerText.includes('Hi Bia')")
+    await until(page, "editor.run_state == 'off'")
+  })
+})
+check("a program goes one step at a time and can be stopped", async () => {
+  await on_page("studio.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("editor.load_code('var n = 0\\nloop \{\\n  n += 1\\n\}'); editor.step()")
+    await until(page, "editor.run_state == 'paused'")
+    for _ in 0..4 {
+      await page.evaluate("editor.step()")
+      await page.waitForTimeout(60)
+    }
+    test.ok((await page.locator(".cd-watch").innerText()).includes("n"))
+    await page.evaluate("editor.resume()")
+    await page.waitForTimeout(200)
+    await page.evaluate("editor.stop()")
+    test.equal(await page.evaluate("editor.run_state"), "off")
+  })
+})
+check("programs cannot reach the page around them", async () => {
+  await on_page("studio.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("editor.load_code('try \{ print(window.parent.document.title) \} catch e \{ print(\"closed\") \}\\ntry \{ print(window.localStorage.length) \} catch e \{ print(\"closed too\") \}'); editor.run()")
+    await until(page, "document.querySelector('.cd-out-list').innerText.includes('closed too')")
+    test.ok((await page.locator(".cd-out-list").innerText()).startsWith("closed"))
+  })
+})
+check("a project from a stranger cannot put code in the page", async () => {
+  await on_page("studio.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("window.hit = 0; const d = editor.save(); const x = '<img src=x onerror=\"window.hit=1\">'; d.name = x; d.sheets[0].name = x; d.sheets[0].threads[0].blocks[0].note = x; d.sheets[0].threads[0].blocks[0].look = \{color: 'red;background:url(x)', image: 'javascript:window.hit=1', icon: x\}; d.sheets[0].threads[0].blocks.push(\{type: 'talk.say', vals: \{what: x\}\}, \{type: x\}); d.vars.push(\{id: 'q', name: x\}); editor.load(d)")
+    await page.waitForTimeout(300)
+    test.equal(await page.evaluate("window.hit"), 0)
+    test.equal(await page.locator(".cd img[src=x]").count(), 0)
+  })
+})
+check("every language, theme and skin draws", async () => {
+  await on_page("studio.html#example=primes", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    for l in ["pt", "es", "en"] { await page.evaluate("editor.set_lang('{l}')") }
+    for t in ["night", "woodcut", "sea", "contrast", "auto", "paper"] { await page.evaluate("editor.set_theme('{t}')") }
+    for s in ["solid", "outline", "woodcut", "glass", "paper"] { await page.evaluate("editor.set_skin('{s}')") }
+    test.ok(await page.locator(".cd-stage .cd-b").count() > 20)
+  })
+})
+check("a shared link opens the same blocks", async () => {
+  await on_page("studio.html#example=flower", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    let mine = await code(page)
+    await page.click("text=Share")
+    let url = page.url().replace(base, "")
+    await on_page(url, async other => {
+      await other.waitForSelector(".cd-stage .cd-b")
+      test.equal(await code(other), mine)
+    })
+  })
+})
+check("the pages open in the three languages, on a phone too", async () => {
+  for l in ["en", "pt", "es"] {
+    for p in ["index.html", "docs.html", "maker.html", "garden.html", "studio.html"] {
+      await on_page("{p}?lang={l}", async page => {
+        await page.waitForTimeout(250)
+        test.equal(await page.evaluate("document.documentElement.lang"), l)
+        # nothing makes the page wider than the phone
+        test.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+      }, {viewport: {width: 390, height: 800}, hasTouch: true, isMobile: true})
+    }
+  }
+})
+check("the Robot garden can be won", async () => {
+  await on_page("garden.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("garden.load_code('for _ in 0..3 \{ await robot.go() \}\\nawait robot.water()'); garden.run()")
+    await page.waitForSelector(".cd-dialog")
+    test.equal(await page.locator("#g-levels .done").count(), 1)
+  })
+})
+check("the Block maker makes a block that works", async () => {
+  await on_page("maker.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    let field = page.locator("#form input").first()
+    await field.fill("send [spell] with power (power) to (who)")
+    await page.waitForTimeout(400)
+    test.ok((await page.locator("#try .cd-stage").innerText()).includes("send"))
+    let pack = JSON.parse(await page.locator("#code").innerText())
+    test.equal(keys(pack.blocks[0].parts), ["spell", "power", "who"])
+  })
+})
+check("another website can use cordel.js", async () => {
+  let page_ = "<!doctype html><style>.on,.small,.main,.open,.text,.value\{display:none\}</style><div data-cordel data-lang='pt' data-pack='zz.json' style='height:500px'></div><script type='module' src='cordel.js'></script>"
+  fs.write("dist/zz.html", page_)
+  fs.write("dist/zz.json", JSON.stringify({name: "R", blocks: [{id: "r.go", group: "r", say: "move (n) steps", parts: {n: {type: "number", value: 5}}, code: "print($~n)"}]}))
+  await on_page("zz.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    test.equal(await page.evaluate("(() => \{ const e = Cordel.editors[0]; e.insert([e.kit.make('r.go')]); return e.code() \})()"), "print(5)\n")
+    test.ok(await page.locator(".cd-stage .cd-b[data-type='r.go']").isVisible())
+  })
+  fs.remove("dist/zz.html")
+  fs.remove("dist/zz.json")
+})
+
+var bad = 0
+# four at a time
+let work = async () => {
+  while jobs.length > 0 {
+    let [name, f] = jobs.shift()
+    try {
+      await f()
+      print("  PASS {name}")
+    } catch e {
+      bad += 1
+      print("  FAIL {name}: {e.message.split("\n").slice(0, 3).join(" ")}")
+    }
+  }
+}
+await Promise.all([work(), work(), work(), work()])
+await chrome.close()
+server.close()
+exit(bad > 0 ? 1 : 0)

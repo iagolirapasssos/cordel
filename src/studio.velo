@@ -13,6 +13,7 @@ let W = {
   docs: {en: "Guide for developers", pt: "Guia para desenvolvedores", es: "Guía para desarrolladores"},
 }
 let lang = page_lang()
+document.documentElement.lang = lang
 
 let open_examples = ed => {
   let grid = dom.create("div", {class: "ex-grid"})

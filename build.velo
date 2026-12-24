@@ -13,6 +13,7 @@ use "./src/site/frame" { page }
 
 let OUT = "dist"
 let TMP = ".build"
+let BANNER = "// Cordel, a block editor kit written in Velo. Copyright (c) 2026 Francisco Iago Lira Passos.\n// Cordel License 1.0: https://github.com/iagolirapasssos/cordel/blob/main/LICENSE\n// Icons: Material Symbols by Google, Apache License 2.0.\n"
 
 fn must(cmd, args) {
   let r = os.run(cmd, args)
@@ -64,7 +65,7 @@ fn bundle(entry, to) {
   add(main)
   let call = "await import(\"./{main}\");"
   if not start.includes(call) { throw Error("The starting file of Velo changed: look at bundle() in build.velo") }
-  put(to, start.replace(call, () => "const __v = globalThis.__velo;\n" + done.join("\n")))
+  put(to, BANNER + start.replace(call, () => "const __v = globalThis.__velo;\n" + done.join("\n")))
   if not fs.exists(path.join(OUT, "velo-runtime.mjs")) { put("velo-runtime.mjs", clean(fs.read(path.join(out, "velo-runtime.mjs")))) }
   return done.length
 }
@@ -83,7 +84,7 @@ put("studio.css", STUDIO.trim() + "\n")
 put("garden.css", GARDEN.trim() + "\n")
 put("runner.css", RUNNER.trim() + "\n")
 put("logo.svg", logo())
-put(".nojekyll", "")
+put("LICENSE.txt", fs.read("LICENSE"))
 
 # ---------- the box where programs run ----------
 must("velo", ["build", "src/runner.velo", "--web", "-o", TMP])

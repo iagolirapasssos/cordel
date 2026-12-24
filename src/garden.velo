@@ -174,7 +174,7 @@ class Garden {
 
 let done = set((recall("garden.done") ?? "").split(",").filter(x => x != "").map(Number))
 var level = clamp(int(Number(recall("garden.level") ?? 0)), 0, GARDENS.length - 1)
-let world_code = () => WORLD.replace("BUMP", JSON.stringify(say(t("A bush is in the way.", "Há um arbusto no caminho.", "Hay un arbusto en el camino.")))) + "\nlet robot = Garden({JSON.stringify(GARDENS[level].map)})"
+let world_code = () => WORLD.replace("BUMP", JSON.stringify(say(t("The robot cannot go that way.", "O robô não consegue passar por ali.", "El robot no puede pasar por ahí.")))) + "\nlet robot = Garden({JSON.stringify(GARDENS[level].map)})"
 
 # ---------- the blocks ----------
 let kit = cordel.kit()

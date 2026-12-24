@@ -145,6 +145,7 @@ pub class Editor {
   }
   fn load(data) {
     let d = read_doc(data)
+    if self.dragging != nil and self.dragging() { self.cancel_drag() }
     walk_doc(self.kit, d, (b, p) => { if p.kind == "thread" { fill(self.kit, d, b, self.lang) } })
     self.doc = d
     self.sheet_at = 0

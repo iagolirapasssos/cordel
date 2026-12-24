@@ -1,0 +1,20 @@
+# Runs every test: velo run tests/all.velo
+# Add "browser" to test the built site in a real browser too (needs: npm install playwright).
+use fs
+use os
+
+let files = fs.list("tests").filter(f => f.endsWith("_test.velo")).map(f => "tests/" + f)
+if argv.includes("browser") { files.push("tests/browser.velo") }
+var bad = 0
+var good = 0
+for f in files {
+  let r = os.run("velo", ["run", f])
+  let fails = r.out.split("\n").filter(l => l.includes("FAIL"))
+  good += r.out.split("\n").filter(l => l.includes("PASS")).length
+  bad += fails.length
+  if r.code != 0 and fails.length == 0 { bad += 1 }
+  print("{f}: {r.code == 0 and fails.length == 0 ? "ok" : "failed"}")
+  if r.code != 0 or fails.length > 0 { print(r.out + r.err) }
+}
+print("\n{good} passed, {bad} failed")
+if bad > 0 { exit(1) }

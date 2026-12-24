@@ -210,7 +210,7 @@ kit.define("led.on", {
 print(editor.code("arduino"))
 ```
 
-The standard blocks bring only Velo code. For another language, give them code with `kit.restyle("talk.say", {code: {arduino: "Serial.println($text);"}})`, or start from an empty kit with `cordel.new_kit("mine")`.
+The standard blocks bring only Velo code. For another language, give them code with `kit.restyle("talk.say", {code: {arduino: "Serial.println($what);"}})`, or start from an empty kit with `cordel.new_kit("mine")`.
 
 ## Change how blocks look
 

@@ -1,0 +1,82 @@
+# A program goes from code to blocks and back, and must still do the same thing:
+# as clean code, and as the version that can be watched step by step.
+use fs
+use os
+use test
+use "../src/cordel/kit" { standard_kit }
+use "../src/cordel/core/to_blocks" { code_to_doc, expression_to_block }
+use "../src/cordel/core/generate" { generate }
+use "../src/cordel/core/doc" { new_doc, read_doc, find, walk_doc }
+use "../src/cordel/core/history" { History }
+
+let kit = standard_kit()
+let run = (text, name) => {
+  let file = "tests/zz_{name}.velo"
+  fs.write(file, text)
+  let r = os.run("velo", ["run", file])
+  fs.remove(file)
+  return r.code == 0 ? r.out : "failed: " + r.err + r.out
+}
+
+for f in fs.list("tests/programs") {
+  let source = fs.read("tests/programs/" + f)
+  let doc = code_to_doc(kit, source)
+  let clean = generate(kit, doc).code
+  test.run("{f}: the same result after blocks", fn() { test.equal(run(clean, "clean"), run(source, "source")) })
+  test.run("{f}: the same result step by step", fn() {
+    let traced = generate(kit, doc, "velo", {trace: true}).code.replace("let cordel_run = window.cordel_run", "let cordel_run = \{at: async (id, vars) => \{ vars() \}\}")
+    test.equal(run(traced, "trace"), run(source, "source"))
+  })
+  test.run("{f}: a second trip changes nothing", fn() { test.equal(generate(kit, code_to_doc(kit, clean)).code, clean) })
+  test.run("{f}: a saved project opens the same", fn() { test.equal(generate(kit, read_doc(JSON.stringify(doc))).code, clean) })
+}
+
+test.run("the map of the code points to each block", fn() {
+  let doc = code_to_doc(kit, "let a = 1\nif a > 0 \{\n  print(a + 2)\n\}\n")
+  let r = generate(kit, doc)
+  var seen = 0
+  walk_doc(kit, doc, (b, p) => {
+    if b.type == "start.run" { return true }
+    let m = r.map.find(x => x.id == b.id)
+    test.ok(m != nil and m.to > m.from)
+    seen += 1
+    return true
+  })
+  test.ok(seen >= 5)
+})
+test.run("typed expressions become value blocks", fn() {
+  let r = expression_to_block(kit, new_doc(), "2 * (3 + 4)")
+  test.equal(r.block.vals.a, 2)
+  test.ok(r.block.slots.b != nil)
+})
+test.run("code that has no block is kept as it is", fn() {
+  let source = "class Cat \{\n  fn meow() = print(\"meow\")\n\}\n\nCat().meow()\n"
+  test.equal(run(generate(kit, code_to_doc(kit, source)).code, "raw").trim(), "meow")
+})
+test.run("texts cannot escape into the code", fn() {
+  let bad = "\" + boom() + \"\{boom()\}\\"
+  let doc = new_doc()
+  let say = kit.make("talk.say", {what: bad})
+  doc.sheets[0].threads.push({id: "t", x: 0, y: 0, blocks: [kit.make("start.run"), say]})
+  let safe = read_doc(doc)
+  test.equal(run(generate(kit, safe).code, "text").trim(), bad)
+})
+test.run("undo and redo go back and forward, and typing is one step", fn() {
+  let h = History(50)
+  h.start("a")
+  h.push("b", "add")
+  h.push("c", "edit", "x")
+  h.push("d", "edit", "x")
+  test.equal(h.undo().text, "b")
+  test.equal(h.undo().text, "a")
+  test.equal(h.undo(), nil)
+  test.equal(h.redo().text, "b")
+  test.equal(h.redo().text, "d")
+})
+test.run("projects from strangers are checked", fn() {
+  for bad in ["[]", "\{\}", "\{\"format\":\"cordel\",\"version\":999\}"] {
+    var said = ""
+    try { read_doc(bad) } catch e { said = e.message }
+    test.ok(said != "")
+  }
+})

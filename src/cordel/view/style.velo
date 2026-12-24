@@ -5,6 +5,7 @@ pub let CSS = r"""
 position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:320px;overflow:hidden;background:var(--cd-bg);color:var(--cd-ink);font:14px/1.35 var(--cd-font);text-align:start;-webkit-tap-highlight-color:transparent}
 .cd *,.cd *::before,.cd *::after{box-sizing:border-box}
 .cd [hidden]{display:none!important}
+.cd.cd--dragging,.cd.cd--dragging *{user-select:none;-webkit-user-select:none}
 :where(.cd button,.cd input,.cd textarea){font:inherit;color:inherit;letter-spacing:inherit}
 .cd button{cursor:pointer;touch-action:manipulation}
 .cd button:disabled{opacity:.35;cursor:default}
