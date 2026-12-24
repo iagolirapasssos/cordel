@@ -86,8 +86,8 @@ jobs:
           if (Test-Path $exe) { throw "still there" }
 
   apple:
-    runs-on: macos-latest
-    timeout-minutes: 40
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -100,8 +100,9 @@ jobs:
         run: |
           velo run apps/build.velo players mac mac-intel
           velo run apps/pack.velo mac mac-intel
-          velo run apps/try.velo mac run window
-          velo run apps/try.velo mac-intel
+          velo run apps/try.velo mac-intel run window
+          velo run apps/try.velo mac
+          unzip -q apps/out/try-mac/game.zip -d apps/out/try-mac && codesign --verify --deep --strict --verbose=2 apps/out/try-mac/Ola-Mundo.app
       - name: The Studio to install
         run: |
           velo run apps/build.velo studio mac mac-intel
@@ -116,8 +117,31 @@ jobs:
           unzip -q apps/out/try-ios/game.ipa -d apps/out/try-ios && plutil -lint apps/out/try-ios/Payload/App.app/Info.plist && ls -la apps/out/try-ios/Payload/App.app
       - uses: actions/upload-artifact@v4
         with: { name: site-apple, path: apps/out/site, compression-level: 0 }
+      - name: The Studio of the .dmg opens
+        run: |
+          hdiutil attach -nobrowse apps/out/release/Cordel-Studio-intel.dmg
+          codesign --verify --deep --strict --verbose=2 "/Volumes/Cordel Studio/Cordel Studio.app"
+          CORDEL_NO_WINDOW=1 "/Volumes/Cordel Studio/Cordel Studio.app/Contents/MacOS/player" > said.txt &
+          sleep 6
+          curl -sf "$(cat said.txt)" | grep -q "Cordel Studio"
+          kill %1
       - uses: actions/upload-artifact@v4
         with: { name: release-apple, path: apps/out/release, compression-level: 0 }
+
+  # GitHub has few of these machines, so the release does not wait for this one
+  apple-chip:
+    needs: apple
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install -g $VELO
+      - uses: actions/download-artifact@v4
+        with: { name: site-apple, path: apps/out/site }
+      - run: velo run build.velo
+      - run: velo run apps/try.velo mac run window
 
   android:
     runs-on: ubuntu-latest
@@ -169,6 +193,8 @@ jobs:
             adb install game.apk
             adb shell am start -W -n br.cordel.olamundo/br.cordel.player.MainActivity
             sleep 25
+            adb shell input tap 320 160
+            sleep 3
             adb exec-out screencap -p > phone.png
             adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -4
             adb shell pidof br.cordel.olamundo
