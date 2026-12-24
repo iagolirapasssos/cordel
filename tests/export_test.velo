@@ -1,0 +1,47 @@
+# The pieces that turn a game into an app: numbers, zip files, icons, and the page to download the Studio.
+use fs
+use test
+use js "node:zlib" as zlib
+use "../src/studio/export/bytes" { crc32, crc_join, bytes_of, text_of, join_bytes, read32 }
+use "../src/studio/export/zip" { make_zip, read_zip }
+use "../src/studio/export/native" { windows_icon, mac_icon, plist }
+use "../src/site/install_page" { files, install_html }
+
+test.run("the check number of two pieces joined is the one of the whole", fn() {
+  let a = bytes_of("Cordel, the string where ")
+  let b = bytes_of("little books hang at the fair")
+  test.equal(crc32(bytes_of("123456789")), 0xcbf43926)
+  test.equal(crc_join(crc32(a), crc32(b), b.length), crc32(join_bytes([a, b])))
+  test.equal(crc32(b, crc32(a)), crc32(join_bytes([a, b])))
+})
+test.run("a zip opens again with the same files", async fn() {
+  let text = "a game with many, many, many words ".repeat(200)
+  let made = await make_zip([{name: "folder/olá.txt", data: bytes_of(text)}, {name: "stored.bin", data: bytes_of("1234"), store: true, align: 4}])
+  let b = new globalThis.Uint8Array(await made.arrayBuffer())
+  let back = read_zip(b)
+  test.equal(back.map(x => x.name), ["folder/olá.txt", "stored.bin"])
+  test.equal(text_of(zlib.inflateRawSync(back[0].bytes)), text)
+  test.equal(back[1].at % 4, 0)
+  test.equal(back[0].crc, crc32(bytes_of(text)))
+})
+test.run("names with signs cannot break the papers of the Mac app", fn() {
+  let p = plist({CFBundleName: "Tom & <Jerry>"})
+  test.ok(p.includes("Tom &amp; &lt;Jerry&gt;"))
+})
+test.run("the download page has every file that the installers make", fn() {
+  let v = fs.read("apps/VERSION").trim()
+  let made = fs.read("apps/installers.velo")
+  for lang in ["en", "pt", "es"] {
+    let page = install_html(lang, v, "windows")
+    for s in keys(files(v)) {
+      for f in files(v)[s] { test.ok(page.includes("/releases/download/v{v}/{f[0]}\"")) }
+    }
+    test.ok(page.indexOf("data-system=\"windows\"") < page.indexOf("data-system=\"mac\""))
+  }
+  for piece in ["Cordel-Studio-Setup.exe", "Cordel-Studio-", ".dmg", "cordel-studio_", ".deb", ".tar.gz"] { test.ok(made.includes(piece)) }
+})
+test.run("the guides of the Studio say the same things in the three languages", fn() {
+  let shape = l => fs.read("docs/studio{l}.md").split("\n").map(x => RegExp("^(#+|[0-9]\\.|-|\\|)").exec(x)?.[0] ?? (x == "" ? "" : "text"))
+  test.equal(shape(".pt"), shape(""))
+  test.equal(shape(".es"), shape(""))
+})

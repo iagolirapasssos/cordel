@@ -235,7 +235,7 @@ check("a shared link opens the same blocks", async () => {
 })
 check("the pages open in the three languages, on a phone too", async () => {
   for l in ["en", "pt", "es"] {
-    for p in ["index.html", "docs.html", "maker.html", "garden.html", "programs.html"] {
+    for p in ["index.html", "docs.html", "maker.html", "garden.html", "programs.html", "install.html", "studio-guide.html"] {
       await on_page("{p}?lang={l}", async page => {
         await page.waitForTimeout(250)
         test.equal(await page.evaluate("document.documentElement.lang"), l)

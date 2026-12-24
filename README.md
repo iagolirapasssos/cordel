@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/logo.svg" width="84" alt=""></p>
 <h1 align="center">Cordel</h1>
 <p align="center">A block editor that you put on your own website, written entirely in <a href="https://github.com/iagolirapasssos/velo-lang">Velo</a>.</p>
-<p align="center"><a href="https://iagolirapasssos.github.io/cordel/studio.html"><b>Make a game in the Studio</b></a> · <a href="https://iagolirapasssos.github.io/cordel/programs.html">Studio for programs</a> · <a href="https://iagolirapasssos.github.io/cordel/maker.html">Block maker</a> · <a href="https://iagolirapasssos.github.io/cordel/docs.html">Guide</a> · <a href="https://iagolirapasssos.github.io/cordel/garden.html">Example site</a></p>
+<p align="center"><a href="https://iagolirapasssos.github.io/cordel/studio.html"><b>Make a game in the Studio</b></a> · <a href="https://iagolirapasssos.github.io/cordel/install.html">Install it</a> · <a href="https://iagolirapasssos.github.io/cordel/programs.html">Studio for programs</a> · <a href="https://iagolirapasssos.github.io/cordel/maker.html">Block maker</a> · <a href="https://iagolirapasssos.github.io/cordel/docs.html">Guide</a> · <a href="https://iagolirapasssos.github.io/cordel/garden.html">Example site</a></p>
 
 ![Cordel Studio with a platform game: blocks on the left, the stage on the right](docs/studio-games.png)
 
@@ -17,7 +17,9 @@ Blocks are cards that hang on a string. They become native Velo code that runs b
 - **Sounds.** Record, choose, invent an effect and change it. 16 instruments and 13 drums play in time.
 - **Extensions**: pen, music, gravity, camera, voice, memory and a small classifier that learns from examples. You can load your own pack of blocks too.
 - **Real code.** Each actor is a Velo program, and changing the code changes the blocks.
-- **Your game as an app**, built in the browser, without a server.
+- **Your game as an app**, built in the browser, without a server: a web page, a site that installs, Windows, Mac, Linux, Raspberry Pi, Android (.apk) and iPhone (.ipa, which you sign with your Apple account).
+
+It also [installs on Windows, Mac, Linux and Raspberry Pi](https://iagolirapasssos.github.io/cordel/install.html) and works without internet. The [Studio guide](https://iagolirapasssos.github.io/cordel/studio-guide.html) shows how to use everything.
 
 Projects stay in your browser. Save them to a file to keep them or to send them to someone.
 
@@ -81,9 +83,16 @@ To test in a real browser too: `npm install --no-save playwright && npx playwrig
 | `src/cordel/blocks` | The standard blocks, in 14 drawers |
 | `src/cordel/langs` | Velo, and a quick way to describe other languages |
 | `src/cordel/view` | Everything on the screen |
+| `src/stage` | The stage where games run, and its blocks |
+| `src/studio` | The Studio: actors, drawings, sounds, games, and `export` for the apps |
 | `src/site`, `src/*.velo` | The pages of the site |
+| `apps` | The empty programs that the Studio fills with a game, and the Studio for computers |
 | `build.velo` | The build, in Velo |
-| `docs` | The guide |
+| `docs` | The guides |
+
+### How a game becomes an app without a server
+
+GitHub Actions builds, once, an empty program for each system ([players.yml](.github/workflows/players.yml)), with `velo build --exe` for computers and Velo's `capacitor` library for phones. The site keeps them. In your browser, the Studio puts the game, the name, the icon and the signature inside a copy of that program. Nothing is compiled on your computer and nothing leaves it.
 
 Cordel is a new project with its own code and design. It is not a version of Blockly and has no code from it.
 
