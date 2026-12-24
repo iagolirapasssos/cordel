@@ -1,0 +1,73 @@
+# Cordel Studio for computers: the whole site inside one program, working without internet.
+#   --portable   just open, without installing
+#   --uninstall  take the program away (projects stay)
+use fs
+use path
+use "./shell" { unpack, open_app, data_dir, home }
+use "./files.gen" { FILES }
+use js "node:process" as proc
+use js "node:child_process" as child
+use js "node:fs" as node_fs
+
+let WIN = proc.platform == "win32"
+let ID = "cordel-studio"
+let SITE = "https://iagolirapasssos.github.io/cordel/"
+let me = proc.execPath
+let files = unpack(FILES)
+
+fn quiet(cmd, args) = child.spawnSync(cmd, args, {encoding: "utf8", windowsHide: true})
+
+# ---------- Windows: it installs itself for this person, without asking for an administrator ----------
+let folder = WIN ? path.join(proc.env.LOCALAPPDATA ?? home(), "Programs", "Cordel Studio") : ""
+let installed = path.join(folder, "Cordel Studio.exe")
+let KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\CordelStudio"
+fn shortcuts(make) {
+  let say = p => p.replaceAll("'", "''")
+  let places = ["[Environment]::GetFolderPath('Programs')", "[Environment]::GetFolderPath('Desktop')"]
+  let lines = places.map(p => make
+    ? "$l = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ({p}) 'Cordel Studio.lnk')); $l.TargetPath = '{say(installed)}'; $l.WorkingDirectory = '{say(folder)}'; $l.Save()"
+    : "Remove-Item -ErrorAction SilentlyContinue (Join-Path ({p}) 'Cordel Studio.lnk')")
+  quiet("powershell", ["-NoProfile", "-NonInteractive", "-Command", lines.join("; ")])
+}
+fn install_windows() {
+  node_fs.mkdirSync(folder, {recursive: true})
+  try { node_fs.copyFileSync(me, installed) } catch e {
+    # the old version is open: open that one
+    return fs.exists(installed)
+  }
+  shortcuts(true)
+  for row in [["DisplayName", "Cordel Studio"], ["DisplayIcon", installed], ["Publisher", "Francisco Iago Lira Passos"], ["URLInfoAbout", SITE], ["InstallLocation", folder], ["UninstallString", "\"{installed}\" --uninstall"]] { quiet("reg", ["add", KEY, "/f", "/v", row[0], "/t", "REG_SZ", "/d", row[1]]) }
+  for name in ["NoModify", "NoRepair"] { quiet("reg", ["add", KEY, "/f", "/v", name, "/t", "REG_DWORD", "/d", "1"]) }
+  return true
+}
+fn uninstall_windows() {
+  shortcuts(false)
+  quiet("reg", ["delete", KEY, "/f"])
+  # a program cannot delete itself while it is open: the command waits two seconds
+  child.spawn("cmd", ["/c", "timeout /t 2 /nobreak >nul & rmdir /s /q \"{folder}\""], {detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true}).unref()
+}
+
+if WIN and argv.includes("--uninstall") {
+  uninstall_windows()
+  exit(0)
+}
+if WIN and not argv.includes("--portable") and me.toLowerCase() != installed.toLowerCase() {
+  if install_windows() {
+    child.spawn(installed, [], {detached: true, stdio: "ignore"}).unref()
+    exit(0)
+  }
+}
+
+# The empty players (for making apps) come from the site the first time and stay on this computer.
+async fn player(name) {
+  if not RegExp("^players/[a-zA-Z0-9._-]+$").test(name) { return nil }
+  let keep = path.join(data_dir(ID), name)
+  if name != "players/list.json" and fs.exists(keep) { return node_fs.readFileSync(keep) }
+  let r = await fetch(SITE + name).catch(() => nil)
+  if r == nil or not r.ok { return fs.exists(keep) ? node_fs.readFileSync(keep) : nil }
+  let b = globalThis.Buffer.from(await r.arrayBuffer())
+  node_fs.mkdirSync(path.dir(keep), {recursive: true})
+  node_fs.writeFileSync(keep, b)
+  return b
+}
+await open_app({id: ID, title: "Cordel Studio", files: files, page: "studio.html", size: [1280, 820], extra: player})

@@ -1,0 +1,43 @@
+# Builds the empty players and the Studio for computers. First: velo run build.velo (in the folder above).
+#   velo run apps/build.velo players windows|linux|linux-arm|mac|mac-intel ...
+#   velo run apps/build.velo studio  windows|linux|linux-arm|mac|mac-intel ...
+# The programs go to apps/out/<what>-<system>. Bun, which Velo uses to make programs, must be on the PATH.
+use fs
+use os
+use path
+use js "node:zlib" as zlib
+use js "node:fs" as node_fs
+
+pub let SYSTEMS = {windows: "bun-windows-x64-baseline", linux: "bun-linux-x64-baseline", "linux-arm": "bun-linux-arm64", mac: "bun-darwin-arm64", "mac-intel": "bun-darwin-x64-baseline"}
+let PLAYER = ["player.html", "player.js", "velo-runtime.mjs"]
+
+fn pack(names, from) {
+  let rows = names.map(n => "  {JSON.stringify(n)}: \"{zlib.gzipSync(node_fs.readFileSync(path.join(from, n)), {level: 9}).toString("base64")}\",")
+  fs.write("apps/files.gen.velo", "# Made by apps/build.velo: the files of the page, squeezed.\npub let FILES = \{\n{rows.join("\n")}\n\}\n")
+}
+fn must(cmd, args) {
+  let r = os.run(cmd, args)
+  if r.code != 0 {
+    print(r.out + r.err)
+    exit(1)
+  }
+  return r
+}
+
+let what = argv.at(0)
+let systems = argv.slice(1)
+if not ["players", "studio"].includes(what) or systems.length == 0 or systems.some(s => SYSTEMS[s] == nil) {
+  print("velo run apps/build.velo players|studio " + keys(SYSTEMS).join("|"))
+  exit(1)
+}
+if what == "players" { pack(PLAYER, "dist") } else {
+  pack(fs.list("dist").filter(n => not n.startsWith("cordel.js") and fs.is_file(path.join("dist", n))), "dist")
+}
+let program = what == "players" ? "game" : "studio"
+for s in systems {
+  let out = "apps/out/{what}-{s}"
+  fs.mkdir(out)
+  must("velo", ["build", "apps/{program}.velo", "--exe", "--release", "--target", SYSTEMS[s], "-o", out])
+  for f in fs.list(out) { if f.endsWith(".mjs") or f.endsWith(".txt") { fs.remove(path.join(out, f)) } }
+  print("{out}: {fs.list(out).map(f => "{f} {round(node_fs.statSync(path.join(out, f)).size / 1048576, 1)} MB").join(", ")}")
+}

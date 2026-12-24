@@ -90,6 +90,8 @@ let until = async (page, what) => {
 }
 let code = page => page.evaluate("editor.code()")
 let jobs = []
+let heavy = []
+let later = (name, f) => { heavy.push([name, f]) }
 let check = (name, f) => jobs.push([name, f])
 
 check("blocks from the shelf hang where they are dropped, and undo takes them away", async () => {
@@ -285,7 +287,7 @@ check("another website can use cordel.js", async () => {
   fs.remove("dist/zz.json")
 })
 
-check("every example game of the Studio opens and plays", async () => {
+later("every example game of the Studio opens and plays", async () => {
   await on_page("studio.html?lang=pt", async page => {
     await page.waitForFunction("window.studio?.frame != nil".replace("nil", "null"))
     let ids = await page.evaluate("(async () => \{ studio.top; document.querySelector('.sd-extra').click(); const n = document.querySelectorAll('.sd-big .sd-card').length; document.querySelector('.cd-dialog header button').click(); return n \})()")
@@ -352,6 +354,9 @@ let work = async () => {
   }
 }
 await Promise.all([work(), work(), work(), work()])
+# this one keeps the whole computer busy
+jobs.push(...heavy)
+await work()
 await chrome.close()
 server.close()
 exit(bad > 0 ? 1 : 0)

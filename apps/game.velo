@@ -1,0 +1,19 @@
+# The empty player: the Studio puts a game at the end of this program (Windows and Linux) or beside it (Mac).
+use fs
+use path
+use "./shell" { unpack, payload, open_app }
+use "./files.gen" { FILES }
+use js "node:process" as proc
+
+let beside = path.join(path.dir(proc.execPath), "..", "Resources", "game.json")
+let game = payload() ?? (fs.exists(beside) ? globalThis.Buffer.from(fs.read(beside)) : nil)
+if game == nil {
+  print("This is the empty player of Cordel Studio. The Studio puts a game inside it: https://iagolirapasssos.github.io/cordel/studio.html")
+  exit(1)
+}
+let info = JSON.parse(game.toString("utf8"))
+let files = unpack(FILES)
+files["game.json"] = game
+let size = info.project.size ?? [480, 360]
+let zoom = min(1200 / size[0], 760 / size[1])
+await open_app({id: info.id ?? "cordel-" + info.project.id, title: info.project.name, files: files, page: "player.html", size: [round(size[0] * zoom), round(size[1] * zoom) + 34]})

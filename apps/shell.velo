@@ -1,0 +1,179 @@
+# The window of an app on a computer: a small server that only this computer can reach, and a window
+# without tabs or address bar from the browser that is already installed.
+use fs
+use path
+use js "node:http" as node_http
+use js "node:zlib" as zlib
+use js "node:child_process" as child
+use js "node:process" as proc
+use js "node:fs" as node_fs
+
+let KINDS = {html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", svg: "image/svg+xml", json: "application/json", png: "image/png", webmanifest: "application/manifest+json", txt: "text/plain; charset=utf-8", wasm: "application/wasm"}
+let WIN = proc.platform == "win32"
+let MAC = proc.platform == "darwin"
+let ENV = proc.env
+
+# files packed by pack() in build.velo
+pub fn unpack(files) {
+  let out = {}
+  for k, v in files { out[k] = zlib.gunzipSync(globalThis.Buffer.from(v, "base64")) }
+  return out
+}
+
+# What was put at the end of this program by the Studio: [...the program, the game, its size, "CORDEL01"]
+pub fn payload() {
+  let me = proc.execPath
+  let size = node_fs.statSync(me).size
+  let f = node_fs.openSync(me, "r")
+  try {
+    let end = globalThis.Buffer.alloc(12)
+    node_fs.readSync(f, end, 0, 12, size - 12)
+    if end.toString("latin1", 4) != "CORDEL01" { return nil }
+    let n = end.readUInt32LE(0)
+    if n > size - 12 { return nil }
+    let b = globalThis.Buffer.alloc(n)
+    node_fs.readSync(f, b, 0, n, size - 12 - n)
+    return b
+  } finally { node_fs.closeSync(f) }
+}
+
+pub fn home() = ENV.HOME ?? ENV.USERPROFILE ?? "."
+# where the app keeps its things
+pub fn data_dir(id) {
+  let base = WIN ? (ENV.LOCALAPPDATA ?? path.join(home(), "AppData", "Local")) : (MAC ? path.join(home(), "Library", "Application Support") : (ENV.XDG_DATA_HOME ?? path.join(home(), ".local", "share")))
+  return path.join(base, id)
+}
+fn port_of(id) {
+  var n = 7
+  for c in id { n = (n * 31 + ord(c)) % 20011 }
+  return 29000 + n
+}
+
+fn which(name) {
+  let r = child.spawnSync(WIN ? "where" : "which", [name], {encoding: "utf8", windowsHide: true})
+  return r.status == 0 ? r.stdout.split("\n")[0].trim() : nil
+}
+fn browsers() {
+  if WIN {
+    let roots = [ENV["ProgramFiles(x86)"], ENV.ProgramFiles, ENV.LOCALAPPDATA].filter(x => x != nil)
+    return ["Google\\Chrome\\Application\\chrome.exe", "Microsoft\\Edge\\Application\\msedge.exe", "BraveSoftware\\Brave-Browser\\Application\\brave.exe", "Chromium\\Application\\chrome.exe"].flatMap(f => roots.map(r => path.join(r, f))).filter(f => fs.exists(f))
+  }
+  if MAC {
+    return [["Google Chrome"], ["Microsoft Edge"], ["Brave Browser"], ["Chromium"], ["Vivaldi"]].flatMap(n => ["/Applications/{n[0]}.app/Contents/MacOS/{n[0]}", path.join(home(), "Applications/{n[0]}.app/Contents/MacOS/{n[0]}")]).filter(f => fs.exists(f))
+  }
+  return ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "vivaldi"].map(which).filter(x => x != nil)
+}
+
+# o: {id, title, files, page, size: [w, h], extra(name) -> bytes or nil}
+pub async fn open_app(o) {
+  let live = {n: 0, seen: false, left: 0}
+  let server = node_http.createServer(async (q, r) => {
+    let u = q.url.split("?")[0]
+    # only pages of this app: another site cannot use this address under another name
+    let host = str(q.headers.host ?? "")
+    if not RegExp("^(127\\.0\\.0\\.1|localhost)(:[0-9]+)?$").test(host) or q.method != "GET" {
+      r.writeHead(403)
+      return r.end()
+    }
+    if u == "/-/who" {
+      r.writeHead(200, {"content-type": "text/plain"})
+      return r.end(o.id)
+    }
+    if u == "/-/live" {
+      r.writeHead(200, {"content-type": "text/event-stream", "cache-control": "no-store"})
+      r.write(": \n\n")
+      live.n += 1
+      live.seen = true
+      q.on("close", () => {
+        live.n -= 1
+        live.left = Date.now()
+      })
+      return nil
+    }
+    var name = ""
+    try { name = decodeURIComponent(u).slice(1) } catch e { name = "?" }
+    if name == "" { name = o.page }
+    var body = Object.hasOwn(o.files, name) ? o.files[name] : nil
+    if body == nil and o.extra != nil {
+      try { body = await o.extra(name) } catch e { body = nil }
+    }
+    if body == nil {
+      r.writeHead(404)
+      return r.end()
+    }
+    let ext = name.split(".").at(-1)
+    if ext == "html" and not name.startsWith("player") and not name.startsWith("runner") or name == o.page { body = globalThis.Buffer.from(body.toString("utf8").replace("</head>", "<script src=\"/live.js\"></script></head>")) }
+    r.writeHead(200, {"content-type": KINDS[ext] ?? "application/octet-stream", "access-control-allow-origin": "null", "cache-control": "no-cache", "x-content-type-options": "nosniff", "content-length": body.length})
+    r.end(body)
+  })
+  o.files["live.js"] = globalThis.Buffer.from("new EventSource(\"/-/live\")")
+  let first = port_of(o.id)
+  var port = 0
+  for i in 0..20 {
+    let ok = await new Promise(done => {
+      server.once("error", () => done(false))
+      server.listen(first + i, "127.0.0.1", () => done(true))
+    })
+    if ok {
+      port = first + i
+      break
+    }
+    # the app is already open: ask it for one more window
+    let who = await fetch("http://127.0.0.1:{first + i}/-/who").then(r => r.text()).catch(() => "")
+    if who == o.id {
+      show("http://127.0.0.1:{first + i}/", o, {seen: true})
+      setTimeout(() => proc.exit(0), 4000)
+      return nil
+    }
+  }
+  if port == 0 { throw Error("no free port") }
+  let url = "http://127.0.0.1:{port}/"
+  if ENV.CORDEL_NO_WINDOW != nil { print(url) } else { show(url, o, live) }
+  # the program ends when its last page closes
+  let began = Date.now()
+  setInterval(() => {
+    let now = Date.now()
+    if live.seen and live.n == 0 and now - live.left > 4000 { proc.exit(0) }
+    if not live.seen and now - began > 90000 and ENV.CORDEL_NO_WINDOW == nil { proc.exit(1) }
+  }, 1000)
+  return url
+}
+
+fn show(url, o, live) {
+  let list = browsers()
+  let next = i => {
+    if i >= list.length {
+      let [cmd, args] = WIN ? ["cmd", ["/c", "start", "", url]] : (MAC ? ["open", [url]] : ["xdg-open", [url]])
+      child.spawn(cmd, args, {detached: true, stdio: "ignore", windowsHide: true}).on("error", () => print("Open {url}")).unref()
+      return nil
+    }
+    let b = list[i]
+    var place = path.join(data_dir(o.id), "window")
+    # browsers installed as snaps cannot read hidden folders
+    if not WIN and not MAC {
+      let real = node_fs.realpathSync(b)
+      if real.includes("/snap") or b.startsWith("/snap/") or snap_script(b) { place = path.join(home(), "snap", "chromium", "common", o.id) }
+    }
+    try { node_fs.mkdirSync(place, {recursive: true}) } catch e { place = path.join(fs.temp_dir(), o.id) }
+    let args = ["--app={url}", "--user-data-dir={place}", "--window-size={o.size[0]},{o.size[1]}", "--no-first-run", "--no-default-browser-check", "--disable-features=Translate", "--autoplay-policy=no-user-gesture-required"]
+    if not WIN and not MAC { args.push("--class={o.id}") }
+    # ignored by people; useful for automatic tests
+    if ENV.CORDEL_BROWSER_ARGS != nil { args.push(...ENV.CORDEL_BROWSER_ARGS.split(" ")) }
+    let began = Date.now()
+    var over = false
+    let p = child.spawn(b, args, {stdio: "ignore", windowsHide: false})
+    let ended = () => {
+      if over { return nil }
+      over = true
+      # it closed before showing anything: try another browser
+      if not live.seen and Date.now() - began < 15000 { setTimeout(() => { if not live.seen { next(i + 1) } }, 1500) }
+    }
+    p.on("error", ended)
+    p.on("exit", ended)
+  }
+  next(0)
+}
+fn snap_script(b) {
+  # on Ubuntu, /usr/bin/chromium-browser is a small script that opens the snap
+  try { return node_fs.statSync(b).size < 20000 and fs.read(b).includes("/snap/") } catch e { return false }
+}
