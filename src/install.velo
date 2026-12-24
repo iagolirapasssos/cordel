@@ -1,0 +1,10 @@
+# What moves in the download page: the language and the computer of who is looking.
+use "./site/common" { page_lang, choose_lang }
+use "./site/install_page" { install_html }
+
+let ua = navigator.userAgent
+let here = RegExp("Android|iPhone|iPad|CrOS").test(ua) ? nil : ua.includes("Windows") ? "windows" : ua.includes("Mac OS") ? "mac" : RegExp("aarch64|armv").test(ua) ? "raspberry" : ua.includes("Linux") ? "linux" : nil
+let lang = page_lang()
+document.documentElement.lang = lang
+document.body.innerHTML = install_html(lang, document.querySelector("main").dataset.version, here)
+choose_lang()

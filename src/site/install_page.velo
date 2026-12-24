@@ -1,0 +1,62 @@
+# The page to download the Studio for a computer, as text. The build writes it in English, and the
+# browser writes it again in the other languages and marks the computer of who is looking.
+use "./top" { at, top_bar, foot }
+use "./icons" { ic }
+use "./home_page" { safe }
+
+let REPO = "https://github.com/iagolirapasssos/cordel"
+pub fn files(version) = {
+  windows: [["Cordel-Studio-Setup.exe", "Windows 10, 11"]],
+  mac: [["Cordel-Studio-apple.dmg", "Apple M1, M2, M3..."], ["Cordel-Studio-intel.dmg", "Intel"]],
+  linux: [["cordel-studio_{version}_amd64.deb", ".deb"], ["cordel-studio-{version}-amd64.tar.gz", ".tar.gz"]],
+  raspberry: [["cordel-studio_{version}_arm64.deb", ".deb"], ["cordel-studio-{version}-arm64.tar.gz", ".tar.gz"]],
+}
+
+let T = {
+  title: ["Install Cordel Studio", "Instale o Cordel Studio", "Instala Cordel Studio"],
+  lead: ["The whole Studio on your computer: the games, the drawings and the sounds, working without internet. It is free.",
+    "O Studio inteiro no seu computador: os jogos, os desenhos e os sons, funcionando sem internet. É grátis.",
+    "Todo el Studio en tu computadora: los juegos, los dibujos y los sonidos, funcionando sin internet. Es gratis."],
+  yours: ["This computer", "Este computador", "Esta computadora"],
+  get: ["Download", "Baixar", "Descargar"],
+  online: ["Use it here, without installing", "Usar aqui, sem instalar", "Usarlo aquí, sin instalar"],
+  read: ["Read the Studio guide", "Ler o guia do Studio", "Leer la guía del Studio"],
+  other: ["All versions", "Todas as versões", "Todas las versiones"],
+  know_h: ["Good to know", "Bom saber", "Conviene saber"],
+}
+let SYSTEMS = [
+  ["windows", "desktop_windows", "Windows", ["Open the file. It installs only for you, without asking for an administrator, and puts Cordel Studio in the Start menu.", "Abra o arquivo. Ele instala só para você, sem pedir administrador, e põe o Cordel Studio no menu Iniciar.", "Abre el archivo. Se instala solo para ti, sin pedir administrador, y pone Cordel Studio en el menú Inicio."],
+    ["If the blue SmartScreen window shows up, choose **More info**, then **Run anyway**.", "Se aparecer a janela azul do SmartScreen, escolha **Mais informações** e depois **Executar assim mesmo**.", "Si aparece la ventana azul de SmartScreen, elige **Más información** y después **Ejecutar de todas formas**."]],
+  ["mac", "laptop_mac", "Mac", ["Open the file and drag Cordel Studio to Applications.", "Abra o arquivo e arraste o Cordel Studio para Aplicativos.", "Abre el archivo y arrastra Cordel Studio a Aplicaciones."],
+    ["The first time, the Mac says that it could not check the app. Go to **System Settings > Privacy & Security** and choose **Open Anyway**.", "Na primeira vez, o Mac diz que não conseguiu verificar o app. Vá em **Ajustes do Sistema > Privacidade e Segurança** e escolha **Abrir Mesmo Assim**.", "La primera vez, el Mac dice que no pudo verificar la app. Ve a **Ajustes del Sistema > Privacidad y seguridad** y elige **Abrir igualmente**."]],
+  ["linux", "terminal", "Linux", ["The .deb is for Ubuntu, Mint, Debian and the like: open it with a double click.", "O .deb é para Ubuntu, Mint, Debian e parecidos: abra com dois cliques.", "El .deb es para Ubuntu, Mint, Debian y similares: ábrelo con doble clic."],
+    ["For any other Linux, take the .tar.gz, extract it and run `./install.sh`.", "Para qualquer outro Linux, baixe o .tar.gz, extraia e rode `./install.sh`.", "Para cualquier otro Linux, descarga el .tar.gz, extráelo y ejecuta `./install.sh`."]],
+  ["raspberry", "developer_board", "Raspberry Pi", ["For Raspberry Pi 3, 4, 5 and 400 with the 64-bit system. Open the .deb with a double click.", "Para Raspberry Pi 3, 4, 5 e 400 com o sistema de 64 bits. Abra o .deb com dois cliques.", "Para Raspberry Pi 3, 4, 5 y 400 con el sistema de 64 bits. Abre el .deb con doble clic."],
+    ["Or in the terminal: `sudo apt install ./cordel-studio_*_arm64.deb`", "Ou no terminal: `sudo apt install ./cordel-studio_*_arm64.deb`", "O en la terminal: `sudo apt install ./cordel-studio_*_arm64.deb`"]],
+]
+let KNOW = [
+  ["It opens in its own window using Edge, Chrome, Chromium or Brave, whichever the computer already has. With another browser, it opens in a tab.", "Ele abre numa janela própria usando o Edge, o Chrome, o Chromium ou o Brave, o que o computador já tiver. Com outro navegador, abre numa aba.", "Se abre en su propia ventana usando Edge, Chrome, Chromium o Brave, el que la computadora ya tenga. Con otro navegador, se abre en una pestaña."],
+  ["Projects made in the program stay in the program. To bring one from the site, save it to a file and open the file there.", "Os projetos feitos no programa ficam no programa. Para trazer um do site, salve em um arquivo e abra o arquivo lá.", "Los proyectos hechos en el programa quedan en el programa. Para traer uno del sitio, guárdalo en un archivo y ábrelo allí."],
+  ["To make apps for Windows, Mac, Linux, Android and iPhone, it needs internet the first time for each kind. After that it keeps what it needs.", "Para criar apps para Windows, Mac, Linux, Android e iPhone, ele precisa de internet na primeira vez de cada tipo. Depois guarda o necessário.", "Para crear apps para Windows, Mac, Linux, Android y iPhone, necesita internet la primera vez de cada tipo. Después guarda lo necesario."],
+  ["The warnings of Windows and of the Mac show up because the program does not have a paid signature. The code is open, and GitHub builds the files from it.", "Os avisos do Windows e do Mac aparecem porque o programa não tem uma assinatura paga. O código é aberto, e o GitHub monta os arquivos a partir dele.", "Los avisos de Windows y del Mac aparecen porque el programa no tiene una firma de pago. El código es abierto, y GitHub arma los archivos a partir de él."],
+]
+let rich = s => safe(s).replace(RegExp("\\*\\*([^*]+)\\*\\*", "g"), "<b>$1</b>").replace(RegExp("`([^`]+)`", "g"), "<code>$1</code>")
+
+pub fn install_html(lang, version, here = nil) {
+  let s = k => safe(at(T[k], lang))
+  let all = files(version)
+  let card = x => """<li data-system="{x[0]}"{x[0] == here ? " class=\"here\"" : ""}><h2>{ic(x[1])}{x[2]}{x[0] == here ? "<small>{s("yours")}</small>" : ""}</h2>
+<div class="row">{all[x[0]].map((f, i) => "<a class=\"btn{x[0] == here and i == 0 ? " main" : ""}\" href=\"{REPO}/releases/download/v{version}/{f[0]}\">{ic("download")}{s("get")} {f[1]}</a>").join("")}</div>
+<p>{rich(at(x[3], lang))}</p><p>{rich(at(x[4], lang))}</p></li>"""
+  let order = SYSTEMS.filter(x => x[0] == here).concat(SYSTEMS.filter(x => x[0] != here))
+  return """{top_bar(lang, "install")}
+<main class="wrap install" data-version="{version}">
+<div class="hero"><h1>{s("title")}</h1><p>{s("lead")}</p>
+<div class="row"><a class="btn" href="studio.html">{ic("play_arrow")}{s("online")}</a><a class="btn" href="studio-guide.html">{ic("menu_book")}{s("read")}</a></div></div>
+<ul class="systems">{order.map(card).join("\n")}</ul>
+<h2>{s("know_h")}</h2>
+<ul class="know">{KNOW.map(k => "<li>{safe(at(k, lang))}</li>").join("")}</ul>
+<p><a href="{REPO}/releases">{s("other")}</a></p>
+</main>
+{foot(lang)}"""
+}

@@ -47,7 +47,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: release-computers, path: apps/out/release, compression-level: 0 }
       - uses: actions/upload-artifact@v4
-        with: { name: try-windows, path: apps/out/try-windows/game.zip, compression-level: 0 }
+        with: { name: dist, path: dist }
 
   windows:
     needs: computers
@@ -62,7 +62,8 @@ jobs:
         with: { name: site-computers, path: apps/out/site }
       - uses: actions/download-artifact@v4
         with: { name: release-computers, path: apps/out/release }
-      - run: velo run build.velo
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
       - name: A game opens in its own window
         run: velo run apps/try.velo windows run window
       - name: The Studio installs itself, opens and goes away
@@ -144,8 +145,7 @@ jobs:
           "$T/aapt2" dump badging apps/out/try-android/game.apk | head -30
       - uses: actions/upload-artifact@v4
         with: { name: site-android, path: apps/out/site, compression-level: 0 }
-      - name: The game opens on a phone
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with: { name: try-android, path: apps/out/try-android/game.apk, compression-level: 0 }
 
   phone:
@@ -159,6 +159,7 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -q imagemagick > /dev/null
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -169,8 +170,14 @@ jobs:
             adb shell am start -W -n br.cordel.olamundo/br.cordel.player.MainActivity
             sleep 25
             adb exec-out screencap -p > phone.png
+            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -4
             adb shell pidof br.cordel.olamundo
             adb logcat -d | grep -iE "Capacitor|chromium|AndroidRuntime" | tail -40
+      - name: The red square of the game is on the screen
+        run: |
+          convert phone.png -format "%wx%h\n" info:
+          convert phone.png -depth 8 +dither -format "%c" histogram:info: | sort -rn | head -12 | tee colors.txt
+          grep -qiE "#(FF0000|FE0000|FF0100)" colors.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: phone-picture, path: phone.png }

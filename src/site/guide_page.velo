@@ -79,10 +79,10 @@ pub fn markdown(text, lang) {
   return {html: out.join("\n"), toc: toc.join("\n")}
 }
 
-pub fn guide_html(read) {
+pub fn guide_html(read, here = "guide") {
   let part = lang => {
     let m = markdown(read(lang), lang)
     return "<main class=\"wrap guide\" data-for=\"{lang}\"{lang == "en" ? "" : " hidden"} lang=\"{lang}\"><nav class=\"toc\">{m.toc}</nav><article class=\"doc\">{m.html}</article></main>"
   }
-  return top_bar("en", "guide") + "\n" + ["en", "pt", "es"].map(part).join("\n") + "\n" + foot("en")
+  return top_bar("en", here) + "\n" + ["en", "pt", "es"].map(part).join("\n") + "\n" + foot("en")
 }

@@ -75,6 +75,17 @@ code{font-family:var(--mono);font-size:.9em}
 @media (prefers-color-scheme:dark){.knobs button[aria-pressed=true]{color:#1b0d05}}
 .foot{border-top:1px solid var(--line);padding:30px 0 46px;color:var(--soft);font-size:16px}
 .foot .row{gap:6px 22px;margin-bottom:10px}
+/* install */
+.install{padding-block:0 70px}
+.systems{list-style:none;margin:10px 0 44px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px}
+.systems li{border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:24px 26px}
+.systems li.here{border:2px solid var(--accent)}
+.systems h2{display:flex;align-items:center;gap:10px;font-size:26px;margin:0 0 16px;flex-wrap:wrap}
+.systems h2 .ic{width:30px;height:30px;color:var(--accent)}
+.systems small{font:700 14px/1 "Atkinson Hyperlegible",system-ui,sans-serif;color:var(--accent);margin-inline-start:auto}
+.systems p{margin:14px 0 0;color:var(--soft);font-size:16.5px}
+.know{padding-inline-start:22px;color:var(--soft);max-width:75ch}
+.know li{margin:10px 0}
 /* guide */
 .guide{display:grid;grid-template-columns:240px minmax(0,1fr);gap:48px;padding-block:38px 80px}
 .toc{position:sticky;top:84px;align-self:start;max-height:calc(100vh - 110px);overflow:auto;font-size:15.5px;line-height:1.4}

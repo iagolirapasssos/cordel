@@ -69,7 +69,7 @@ async fn mac(s) {
   must("codesign", ["--force", "--sign", "-", app])
   must("codesign", ["--verify", "--deep", "--strict", app])
   node_fs.symlinkSync("/Applications", path.join(box, "Applications"))
-  must("hdiutil", ["create", "-volname", "Cordel Studio", "-srcfolder", box, "-ov", "-format", "UDZO", path.join(OUT, "Cordel-Studio-{s == "mac" ? "apple" : "intel"}.dmg")])
+  must("hdiutil", ["create", "-volname", "Cordel Studio", "-srcfolder", box, "-size", "260m", "-fs", "HFS+", "-ov", "-format", "UDZO", path.join(OUT, "Cordel-Studio-{s == "mac" ? "apple" : "intel"}.dmg")])
 }
 for s in argv {
   if s == "windows" { windows() }

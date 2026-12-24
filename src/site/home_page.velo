@@ -15,6 +15,7 @@ let T = {
     "Atores, cenas, desenhos, sons, música, gravidade e câmera, com 37 jogos completos para abrir e mudar. Leve o seu como app: ele é montado no seu navegador, sem servidor.",
     "Actores, escenas, dibujos, sonidos, música, gravedad y cámara, con 37 juegos completos para abrir y cambiar. Llévate el tuyo como app: se arma en tu navegador, sin servidor."],
   games_a: ["See the games", "Ver os jogos", "Ver los juegos"], programs_a: ["Studio for programs", "Studio de programas", "Studio de programas"], games_alt: ["Cordel Studio with a platform game: blocks on the left, the stage on the right", "Cordel Studio com um jogo de plataforma: blocos à esquerda, palco à direita", "Cordel Studio con un juego de plataformas: bloques a la izquierda, escenario a la derecha"],
+  install_a: ["Install on your computer", "Instalar no computador", "Instalar en la computadora"],
   embed_h: ["Two lines put it on any page", "Duas linhas põem o editor em qualquer página", "Dos líneas lo ponen en cualquier página"],
   embed_p: ["Your page can be plain HTML, use any framework, or be written in Velo. There is nothing to install and no server to run.",
     "Sua página pode ser HTML puro, usar qualquer framework ou ser escrita em Velo. Não precisa instalar nada nem ter servidor.",
@@ -82,7 +83,7 @@ pub fn home_html(lang) {
 <div class="row"><a class="btn main" href="studio.html">{ic("play_arrow")}{s("open")}</a><a class="btn" href="docs.html">{ic("menu_book")}{s("read")}</a></div></div>
 <div class="wrap"><div class="stagebox" id="stage"></div><p class="cap">{s("stage")}</p></div>
 <section class="wrap string"><ol>
-<li style="--c:#7a3fc4"><h2>{s("games_h")}</h2><p>{s("games_p")}</p><div style="margin:22px 0 18px"><a href="studio.html#examples"><img class="shot" src="studio-games.png" width="1280" height="800" loading="lazy" alt="{s("games_alt")}"></a></div><div class="row"><a class="btn small" href="studio.html#examples">{ic("play_arrow")}{s("games_a")}</a><a class="btn small" href="programs.html">{ic("terminal")}{s("programs_a")}</a></div></li>
+<li style="--c:#7a3fc4"><h2>{s("games_h")}</h2><p>{s("games_p")}</p><div style="margin:22px 0 18px"><a href="studio.html#examples"><img class="shot" src="studio-games.png" width="1280" height="800" loading="lazy" alt="{s("games_alt")}"></a></div><div class="row"><a class="btn small" href="studio.html#examples">{ic("play_arrow")}{s("games_a")}</a><a class="btn small" href="install.html">{ic("download")}{s("install_a")}</a><a class="btn small" href="programs.html">{ic("terminal")}{s("programs_a")}</a></div></li>
 <li style="--c:#c2410c"><h2>{s("embed_h")}</h2><p>{s("embed_p")}</p><div style="margin-top:24px"><pre id="embed">{safe(EMBED)}</pre></div></li>
 <li style="--c:#6a5ae0"><h2>{s("look_h")}</h2><p>{s("look_p")}</p><div style="margin-top:24px"><div class="knobs" id="skins" role="group" aria-label="{s("knobs")}"></div><div class="knobs" id="themes"></div><div class="mini" id="looks" style="height:360px"></div></div></li>
 <li style="--c:#b7791f"><h2>{s("own_h")}</h2><p>{s("own_p")}</p><div class="two"><pre data-velo>{safe(OWN)}</pre><div><div class="mini" id="own" style="height:200px"></div><p style="margin-top:18px"><a class="btn small" href="maker.html">{ic("extension")}{s("own_a")}</a></p></div></div></li>

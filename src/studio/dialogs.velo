@@ -63,6 +63,8 @@ pub fn bar(app) {
       }})))},
       {label: say("language") + "...", icon: "translate", run: () => ed.menu(more, LANGS.map(l => ({label: l[1], on: app.lang == l[0], run: () => app.set_lang(l[0])})))},
       {line: true},
+      {label: say("install"), icon: "install_desktop", run: () => { window.location.href = "install.html" }},
+      {label: say("guide"), icon: "menu_book", run: () => window.open("studio-guide.html", "_blank")},
       {label: say("keys"), icon: "keyboard", run: () => ed.show_keys()},
       {label: say("programs"), icon: "terminal", run: () => { window.location.href = "programs.html" }},
       {label: say("site"), icon: "home", run: () => { window.location.href = "index.html" }},

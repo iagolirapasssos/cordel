@@ -8,6 +8,7 @@ use "./src/site/logo" { logo }
 use "./src/site/home_page" { home_html }
 use "./src/site/maker_page" { maker_html }
 use "./src/site/guide_page" { guide_html }
+use "./src/site/install_page" { install_html }
 use "./src/site/garden_page" { garden_html, GARDEN }
 use "./src/site/frame" { page }
 
@@ -16,7 +17,8 @@ let TMP = ".build"
 let BANNER = "// Cordel, a block editor kit written in Velo. Copyright (c) 2026 Francisco Iago Lira Passos.\n// Cordel License 1.0: https://github.com/iagolirapasssos/cordel/blob/main/LICENSE\n// Icons: Material Symbols by Google, Apache License 2.0.\n"
 
 fn must(cmd, args) {
-  let r = os.run(cmd, args)
+  # on Windows npm leaves a .cmd file, which only the command prompt opens
+  let r = os.name() == "windows" ? os.run("cmd", ["/d", "/c", cmd] + args) : os.run(cmd, args)
   if r.code != 0 {
     print(r.out, r.err)
     exit(1)
@@ -70,7 +72,7 @@ fn bundle(entry, to) {
   return done.length
 }
 var modules = bundle("src/embed.velo", "cordel.js")
-for name in ["home", "studio", "programs", "maker", "guide", "garden", "player"] { bundle("src/{name}.velo", name + ".js") }
+for name in ["home", "studio", "programs", "maker", "guide", "garden", "install", "player"] { bundle("src/{name}.velo", name + ".js") }
 
 # ---------- pages ----------
 put("index.html", page({name: "home", title: "Cordel - a block editor kit written in Velo", about: "Put a block editor on any website. Blocks hang on a string, every one can be redesigned, and they become native Velo code and come back.", body: home_html("en"), css: "site.css"}))
@@ -78,6 +80,8 @@ put("studio.html", page({name: "studio", title: "Cordel Studio - make games and 
 put("programs.html", page({name: "programs", title: "Studio for programs - Velo programs with blocks", about: "Try Cordel: blocks that turn into native Velo code, and code that turns into blocks.", body: "<div id=\"app\"></div>", css: "studio.css"}))
 put("maker.html", page({name: "maker", title: "Block maker - design your own blocks with Cordel", about: "Write a sentence, get a block. Design its look and its code, test it, and take it to your website.", body: maker_html(), css: "site.css"}))
 put("docs.html", page({name: "guide", title: "Cordel guide - for developers", about: "How to put Cordel on a website, make your own blocks, themes and languages.", body: guide_html(lang => fs.read(lang == "en" ? "docs/guide.md" : "docs/guide.{lang}.md")), css: "site.css"}))
+put("studio-guide.html", page({name: "guide", title: "Cordel Studio guide - make games with blocks", about: "How to make games and stories in Cordel Studio: actors, scenes, drawings, sounds, extensions and apps for computers and phones.", body: guide_html(lang => fs.read(lang == "en" ? "docs/studio.md" : "docs/studio.{lang}.md"), "learn"), css: "site.css"}))
+put("install.html", page({name: "install", title: "Install Cordel Studio - Windows, Mac, Linux and Raspberry Pi", about: "Download Cordel Studio for your computer and make games with blocks without internet.", body: install_html("en", fs.read("apps/VERSION").trim()), css: "site.css"}))
 put("garden.html", page({name: "garden", title: "Robot garden - a small website made with Cordel", about: "An example of a website with its own blocks, its own look and its own rules, made with Cordel.", body: garden_html(), css: "garden.css"}))
 
 put("site.css", SITE.trim() + "\n" + MAKER.trim() + "\n")
