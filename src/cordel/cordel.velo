@@ -6,6 +6,7 @@
 #   editor.on("change", fn(e) { print(editor.code()) })
 use "./view/editor" { Editor }
 use "./kit" { standard_kit, empty_kit }
+use "./langs/simple" as simple
 use "./themes" as themes
 use "./core/generate" as gen
 use "./core/doc" as docs
@@ -22,12 +23,17 @@ pub let version = "1.0.0"
 pub fn mount(target, options = {}) {
   let el = is_str(target) ? document.querySelector(target) : target
   if el == nil { throw Error("Cordel: there is no element {target}") }
-  return Editor(el, options.kit ?? standard_kit(), options)
+  let kit = options.kit ?? standard_kit()
+  let packs = options.packs ?? []
+  for p in is_list(packs) ? packs : [packs] { kit.load(p) }
+  return Editor(el, kit, options)
 }
 
 # ---------- making your own blocks ----------
 pub fn kit() = standard_kit()
 pub fn new_kit(name = "mine") = empty_kit(name)
+# Another language for the code: see langs/simple.velo
+pub fn simple_language(options = {}) = simple.simple_language(options)
 pub fn theme(name, colors) = themes.theme(name, colors)
 pub fn icon(name, path) { ICONS[name] = path }
 

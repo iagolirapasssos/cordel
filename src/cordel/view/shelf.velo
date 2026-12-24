@@ -16,11 +16,11 @@ pub fn install(ed) {
   var stale = true
 
   # On a phone the drawer opens over the canvas and closes after use.
-  let small = () => ed.root.classList.contains("narrow")
+  let small = () => ed.root.classList.contains("cd--narrow")
   let shut = () => {
-    if small() { ed.shelf.classList.remove("open") }
+    if small() { ed.shelf.classList.remove("cd--open") }
   }
-  ed.toggle_shelf = on => ed.shelf.classList.toggle("open", on)
+  ed.toggle_shelf = on => ed.shelf.classList.toggle("cd--open", on)
 
   let card_of = item => {
     let b = item.pack != nil ? clone(item.pack.blocks[0]) : kit.make(item.type, clone(item.vals ?? {}))
@@ -114,8 +114,8 @@ pub fn install(ed) {
       tab.dataset.group = g.id
       tab.style.setProperty("--c", color)
       tab.addEventListener("click", () => {
-        if small() and ed.shelf.classList.contains("open") and open == g.id { return ed.shelf.classList.remove("open") }
-        ed.shelf.classList.add("open")
+        if small() and ed.shelf.classList.contains("cd--open") and open == g.id { return ed.shelf.classList.remove("cd--open") }
+        ed.shelf.classList.add("cd--open")
         find_.value = ""
         open = g.id
         draw()
@@ -146,6 +146,16 @@ pub fn install(ed) {
     if found != nil and list.children.length == 0 { list.append(h("p", {class: "cd-none"}, ed.say("nothing_found"))) }
     list.scrollTop = found == nil ? keep : 0
     ed.flush()
+    fit_rows()
+  }
+  # Blocks wider than the drawer are drawn smaller, so they can be read whole.
+  let fit_rows = () => {
+    let room = list.clientWidth - 22
+    if room < 80 { return nil }
+    for c in list.querySelectorAll(".cd-srow > .cd-b > .cd-card") {
+      c.parentElement.style.zoom = ""
+      if c.offsetWidth > room { c.parentElement.style.zoom = str(max(0.6, room / c.offsetWidth)) }
+    }
   }
   # The tab of the drawer being seen lights up while scrolling.
   let mark = () => {
@@ -153,7 +163,7 @@ pub fn install(ed) {
     for s in list.querySelectorAll(".cd-dgroup") { if s.offsetTop <= top { open = s.dataset.drawer } }
     for t in rail.children {
       let on = t.dataset.group == open
-      t.classList.toggle("on", on)
+      t.classList.toggle("cd--on", on)
       t.setAttribute("aria-selected", on ? "true" : "false")
     }
   }
@@ -179,4 +189,10 @@ pub fn install(ed) {
   })
   ed.stage.addEventListener("pointerdown", shut)
   ed.redraw_shelf = draw
+  # the drawer opens and changes size on small screens
+  if window.ResizeObserver != nil {
+    let size = new window.ResizeObserver(() => fit_rows())
+    size.observe(list)
+    ed.on("destroy", () => size.disconnect())
+  }
 }

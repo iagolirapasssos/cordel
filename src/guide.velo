@@ -1,0 +1,21 @@
+# What moves in the guide: the language, the colors of the code and the live examples.
+use "./cordel/cordel" as cordel
+use "./site/common" { page_lang, choose_lang, when_seen, colored }
+use "./site/top" { top_bar, foot }
+
+let lang = page_lang()
+document.documentElement.lang = lang
+if lang != "en" {
+  document.querySelector("header.top").outerHTML = top_bar(lang, "guide")
+  document.querySelector("footer.foot").outerHTML = foot(lang)
+  for m in document.querySelectorAll("main") { m.hidden = m.dataset.for != lang }
+  if window.location.hash != "" { document.getElementById(window.location.hash.slice(1))?.scrollIntoView() }
+}
+choose_lang()
+for p in document.querySelectorAll("main:not([hidden]) pre[data-velo]") { colored(p) }
+document.querySelectorAll("main:not([hidden]) [data-code]").forEach((el, i) => {
+  el.id = "live{i}"
+  let code = el.textContent
+  el.textContent = ""
+  when_seen("#live{i}", x => cordel.mount(x, {lang: lang, theme: "auto", bar: false, shelf: false, side: [], map: false, code: code}))
+})

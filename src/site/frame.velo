@@ -1,0 +1,26 @@
+# What every page of the site has around it. The build uses it to write the .html files.
+let FONT = "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap\">"
+# Scripts only from the site itself, so text in a project can never run as code in the page.
+let CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+
+pub fn page(p) = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{CSP}">
+<title>{p.title}</title>
+<meta name="description" content="{p.about}">
+<meta property="og:title" content="{p.title}">
+<meta property="og:description" content="{p.about}">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+{FONT}
+<link rel="stylesheet" href="{p.css}">
+<link rel="modulepreload" href="velo-runtime.mjs">
+<script type="module" src="{p.name}.js"></script>
+</head>
+<body>
+{p.body}
+</body>
+</html>
+"""

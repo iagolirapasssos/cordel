@@ -1,0 +1,88 @@
+# The guide: docs/guide*.md becomes one page with the three languages, and a table of contents for each.
+use "./top" { at, top_bar, foot }
+
+let safe = s => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+
+fn inline(s) {
+  let keep = []
+  var t = s.replace(RegExp("`([^`]+)`", "g"), (m, code) => {
+    keep.push("<code>" + safe(code) + "</code>")
+    return "\u{E100}{keep.length - 1}\u{E101}"
+  })
+  t = safe(t)
+  t = t.replace(RegExp("\\*\\*([^*]+)\\*\\*", "g"), "<b>$1</b>")
+  t = t.replace(RegExp("\\[([^\\]]+)\\]\\(([^)\\s]+)\\)", "g"), "<a href=\"$2\">$1</a>")
+  return t.replace(RegExp("\\uE100([0-9]+)\\uE101", "g"), (m, i) => keep[int(i)])
+}
+fn slug(s) = s.toLowerCase().normalize("NFD").replace(RegExp("[\\u0300-\\u036f`]", "g"), "").replace(RegExp("[^a-z0-9]+", "g"), "-").replace(RegExp("^-|-$", "g"), "")
+
+# A small Markdown reader: titles, paragraphs, lists, tables and code. {html, toc}
+pub fn markdown(text, lang) {
+  let lines = text.split("\n")
+  let out = []
+  let toc = []
+  var i = 0
+  while i < lines.length {
+    let l = lines[i]
+    if l.startsWith("```") {
+      let kind = l.slice(3).trim()
+      let code = []
+      i += 1
+      while i < lines.length and not lines[i].startsWith("```") {
+        code.push(lines[i])
+        i += 1
+      }
+      i += 1
+      out.push(kind == "blocks" ? "<div class=\"live\" data-code>{safe(code.join("\n"))}</div>" : "<pre{kind == "velo" or kind == "js" ? " data-velo" : ""}>{safe(code.join("\n"))}</pre>")
+      continue
+    }
+    let head = RegExp("^(#\{1,3\}) (.+)$").exec(l)
+    if head != nil {
+      let n = head[1].length
+      let id = "{lang}-{slug(head[2])}"
+      if n > 1 { toc.push("<a href=\"#{id}\"{n == 3 ? " class=\"sub\"" : ""}>{inline(head[2])}</a>") }
+      out.push("<h{n} id=\"{id}\">{inline(head[2])}</h{n}>")
+      i += 1
+      continue
+    }
+    if l.startsWith("|") {
+      let rows = []
+      while i < lines.length and lines[i].startsWith("|") {
+        rows.push(lines[i].trim().replace(RegExp("^\\||\\|$", "g"), "").replaceAll("\\|", "\u{E102}").split("|").map(c => inline(c.trim().replaceAll("\u{E102}", "|"))))
+        i += 1
+      }
+      let row = (r, tag) => "<tr>" + r.map(c => "<{tag}>{c}</{tag}>").join("") + "</tr>"
+      out.push("<table><thead>{row(rows[0], "th")}</thead><tbody>{rows.slice(2).map(r => row(r, "td")).join("")}</tbody></table>")
+      continue
+    }
+    if RegExp("^(- |[0-9]+\\. )").test(l) {
+      let tag = l.startsWith("- ") ? "ul" : "ol"
+      let items = []
+      while i < lines.length and RegExp("^(- |[0-9]+\\. )").test(lines[i]) {
+        items.push("<li>{inline(lines[i].replace(RegExp("^(- |[0-9]+\\. )"), ""))}</li>")
+        i += 1
+      }
+      out.push("<{tag}>{items.join("")}</{tag}>")
+      continue
+    }
+    if l.trim() == "" {
+      i += 1
+      continue
+    }
+    let words = []
+    while i < lines.length and lines[i].trim() != "" and not RegExp("^(#|\\||```|- )").test(lines[i]) {
+      words.push(lines[i].trim())
+      i += 1
+    }
+    out.push("<p>{inline(words.join(" "))}</p>")
+  }
+  return {html: out.join("\n"), toc: toc.join("\n")}
+}
+
+pub fn guide_html(read) {
+  let part = lang => {
+    let m = markdown(read(lang), lang)
+    return "<main class=\"wrap guide\" data-for=\"{lang}\"{lang == "en" ? "" : " hidden"} lang=\"{lang}\"><nav class=\"toc\">{m.toc}</nav><article class=\"doc\">{m.html}</article></main>"
+  }
+  return top_bar("en", "guide") + "\n" + ["en", "pt", "es"].map(part).join("\n") + "\n" + foot("en")
+}

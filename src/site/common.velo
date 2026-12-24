@@ -1,0 +1,77 @@
+# Small things shared by the pages of the site.
+use base64
+use "../cordel/core/color" { color_code }
+
+pub let LANGS = ["en", "pt", "es"]
+
+# Values kept in this browser. Private windows may refuse: then nothing is kept.
+pub fn remember(key, value) {
+  try { localStorage.setItem("cordel.site." + key, value) } catch e { return nil }
+}
+pub fn recall(key) {
+  try { return localStorage.getItem("cordel.site." + key) } catch e { return nil }
+}
+
+# English first; ?lang=pt or the last choice changes it.
+pub fn page_lang() {
+  let asked = new URLSearchParams(window.location.search).get("lang")
+  if LANGS.includes(asked) {
+    remember("lang", asked)
+    return asked
+  }
+  let old = recall("lang")
+  return LANGS.includes(old) ? old : "en"
+}
+
+# A project inside the address of the page: nothing goes to any server.
+pub fn share_link(doc) {
+  let text = base64.url_encode(JSON.stringify(doc))
+  if text.length > 24000 { return nil }
+  return window.location.href.split("#")[0].split("?")[0] + "#p=" + text
+}
+pub fn read_shared(hash) {
+  if not hash.startsWith("p=") { return nil }
+  try {
+    let s = hash.slice(2).replaceAll("-", "+").replaceAll("_", "/")
+    return JSON.parse(base64.decode(s + "=".repeat((4 - s.length % 4) % 4)))
+  } catch e { return nil }
+}
+
+# The menu of languages at the top of the pages.
+pub fn choose_lang() {
+  let menu = document.querySelector("#lang")
+  if menu == nil { return nil }
+  menu.value = page_lang()
+  menu.addEventListener("change", () => {
+    remember("lang", menu.value)
+    let url = new URL(window.location.href)
+    url.searchParams.delete("lang")
+    if url.href == window.location.href { window.location.reload() } else { window.location.href = url.href }
+  })
+}
+
+# Do something when a part of the page is about to be seen, so the page opens fast.
+pub fn when_seen(selector, f) {
+  let el = document.querySelector(selector)
+  if el == nil { return nil }
+  if window.IntersectionObserver == nil { return f(el) }
+  let eye = new window.IntersectionObserver(list => {
+    if list.some(x => x.isIntersecting) {
+      eye.disconnect()
+      f(el)
+    }
+  }, {rootMargin: "300px"})
+  eye.observe(el)
+}
+
+# Velo code with colors.
+pub fn colored(pre) {
+  let text = pre.textContent
+  pre.replaceChildren(...color_code(text).map(p => {
+    if p.kind == "" { return document.createTextNode(p.text) }
+    let s = document.createElement("span")
+    s.className = "c-" + p.kind
+    s.textContent = p.text
+    return s
+  }))
+}

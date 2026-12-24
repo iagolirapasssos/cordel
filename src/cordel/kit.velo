@@ -12,6 +12,7 @@ pub fn standard_kit() {
   values_.install(kit)
   data.install(kit)
   world.install(kit)
+  for s in values(kit.blocks) { s.standard = true }
   # the order of the shelf
   let order = ["start", "talk", "decide", "repeat", "number", "text", "data", "list", "record", "mine", "draw", "page", "time", "code"]
   kit.groups.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))

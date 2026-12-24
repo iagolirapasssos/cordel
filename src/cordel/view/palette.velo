@@ -111,7 +111,7 @@ pub fn install(ed) {
     let show_at = () => {
       let rows = [...list.children]
       rows.forEach((r, i) => {
-        r.classList.toggle("on", i == at)
+        r.classList.toggle("cd--on", i == at)
         r.setAttribute("aria-selected", i == at ? "true" : "false")
       })
       if rows[at] != nil { rows[at].scrollIntoView({block: "nearest"}) }
@@ -141,7 +141,7 @@ pub fn install(ed) {
         } else {
           let b = make(c, c.values)[0]
           let pic = draw_block(ed.dc(false), b)
-          pic.classList.add("mini")
+          pic.classList.add("cd--mini")
           row.append(pic)
         }
         row.addEventListener("click", () => use_it(c))

@@ -4,6 +4,7 @@ use "./el" { h, icon, icon_button }
 use "./run" { Box }
 use "./draw" { look_of, sentence, title_of }
 use "./fields" { color_picker }
+use "../core/color" { color_code }
 use "../core/util" { pick, del, safe_color }
 use "../core/doc" { find, var_name }
 use "../core/generate" { generate }
@@ -30,14 +31,14 @@ pub fn install(ed) {
     now_ = id
     for k, p in panes { p.el.hidden = k != id }
     for k, b in buttons {
-      b.classList.toggle("on", k == id)
+      b.classList.toggle("cd--on", k == id)
       b.setAttribute("aria-selected", k == id ? "true" : "false")
     }
-    ed.side.classList.add("open")
+    ed.side.classList.add("cd--open")
     if panes[id].show != nil { panes[id].show() }
     ed.bus.emit("panel", id)
   }
-  ed.close_side = () => ed.side.classList.remove("open")
+  ed.close_side = () => ed.side.classList.remove("cd--open")
 
   let add = (id, pane) => {
     panes[id] = pane
@@ -89,18 +90,6 @@ pub fn install(ed) {
 }
 
 # ---------- code ----------
-
-let WORDS = RegExp("^(let|var|fn|return|if|else|while|for|in|break|continue|match|class|self|true|false|nil|and|or|not|try|catch|finally|throw|use|as|async|await|enum|pub|is|loop|step)$")
-# Split code in pieces with a color each: [{text, kind}]
-pub fn color_code(code) {
-  let out = []
-  let re = RegExp("(#[^\\n]*)|(\"(?:\\\\.|[^\"\\\\])*\")|([0-9]+(?:\\.[0-9]+)?)|([\\p\{L\}_][\\p\{L\}\\p\{N\}_]*)|([^\\S\\n]+|\\n|.)", "gu")
-  for m in code.matchAll(re) {
-    let k = m[1] != nil ? "note" : m[2] != nil ? "str" : m[3] != nil ? "num" : m[4] != nil ? (WORDS.test(m[4]) ? "key" : (code.charAt(m.index + m[0].length) == "(" ? "call" : "")) : ""
-    out.push({text: m[0], kind: k, at: m.index})
-  }
-  return out
-}
 
 fn code_pane(ed) {
   let pre = h("div", {class: "cd-code", tabindex: "0"})
@@ -154,7 +143,7 @@ fn code_pane(ed) {
       return nil
     }
     b("content_copy", "copy_code", () => {
-      window.navigator.clipboard?.writeText(made.code)
+      ed.copy_text(made.code)
       ed.toast(ed.say("copied"))
     })
     b("download", "download_code", () => ed.download(ed.file_name(ed.kit.langs[ed.opts.language].file ?? ".txt"), made.code, "text/plain"))
@@ -192,7 +181,7 @@ fn code_pane(ed) {
       let a = Number(l.dataset.at ?? 0)
       let z = a + l.textContent.length
       let on = ranges.some(r => r.from < z and r.to > a)
-      l.classList.toggle("hit", on)
+      l.classList.toggle("cd--hit", on)
       if on and first == nil { first = l }
     }
     if first != nil {
@@ -231,10 +220,10 @@ fn run_pane(ed) {
   var open_line = nil
 
   let light = (id, kind) => {
-    for x in ed.world.querySelectorAll(".cd-b.now, .cd-b.broke") { x.classList.remove("now", "broke") }
+    for x in ed.world.querySelectorAll(".cd-b.cd--now, .cd-b.cd--broke") { x.classList.remove("cd--now", "cd--broke") }
     if id == nil { return nil }
     let b = ed.el_of(id)
-    if b != nil { b.classList.add(kind) }
+    if b != nil { b.classList.add("cd--" + kind) }
   }
   let write = (text, cls) => {
     for i, part in str(text).split("\n") {
@@ -268,6 +257,7 @@ fn run_pane(ed) {
         if last != nil { light(last, "broke") }
         set_state("off", true)
       }
+      "tell" => { ed.bus.emit("tell", m.data) }
       "at" => {
         last = m.id
         if m.light == true {
@@ -320,9 +310,10 @@ fn run_pane(ed) {
     ed.bus.emit("run", s)
   }
 
+  # opts.paused: stop at the first block. opts.code: run this Velo code instead of the blocks.
   ed.run = (opts = {}) => {
-    let made = ed.generate("velo", {trace: true})
-    let clean = ed.generate("velo")
+    let made = opts.code != nil ? {code: opts.code} : ed.generate("velo", {trace: true})
+    let clean = opts.code != nil ? made : ed.generate("velo")
     if clean.code.trim() == "" {
       ed.toast(ed.say("no_start"))
       return nil

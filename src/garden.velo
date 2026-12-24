@@ -1,0 +1,252 @@
+# Robot garden: a whole website made with Cordel, in one file.
+# It has its own blocks, its own colors and its own rules. Copy it and make yours.
+use dom
+use "./cordel/cordel" as cordel
+use "./site/common" { page_lang, remember, recall }
+
+let lang = page_lang()
+document.documentElement.lang = lang
+let t = (en, pt, es) => ({en: en, pt: pt, es: es})
+let say = x => x[lang] ?? x.en
+
+# ---------- the gardens ----------
+# R robot (looking to the right), F dry flower, # bush, . grass
+let GARDENS = [
+  {map: ["......", "......", "R..F..", "......", "......"], goal: t("Take the robot to the flower and water it.", "Leve o robô até a flor e regue.", "Lleva el robot hasta la flor y riégala.")},
+  {map: ["......", ".##...", "R..#..", "#..#..", ".#.F..", "......"], goal: t("There are bushes in the way: the robot has to turn.", "Há arbustos no caminho: o robô precisa virar.", "Hay arbustos en el camino: el robot tiene que girar.")},
+  {map: ["......", "......", "RFFFFF", "......", "......"], goal: t("Five flowers in a row. Can you do it with a repeat block?", "Cinco flores em fila. Dá para fazer com um bloco de repetir?", "Cinco flores en fila. ¿Puedes hacerlo con un bloque de repetir?")},
+  {map: ["R...F", "....." , ".....", ".....", "F...F"], goal: t("One flower in each corner. The same steps, again and again.", "Uma flor em cada canto. Os mesmos passos, de novo e de novo.", "Una flor en cada esquina. Los mismos pasos, una y otra vez.")},
+  {map: ["#######", "#R.F..#", "#####.#", "#.F...#", "#.#####", "#..F.F#", "#######"], goal: t("A garden full of turns. Use \"if the way is free\" and \"if there is a flower\".", "Um jardim cheio de curvas. Use \"se o caminho está livre\" e \"se há uma flor\".", "Un jardín lleno de curvas. Usa \"si el camino está libre\" y \"si hay una flor\".")},
+]
+
+# This part runs inside the program of the person, in the closed box where programs run.
+let WORLD = r"""
+class Garden {
+  fn init(map) {
+    self.map = map.map(l => l.split(""))
+    self.w = self.map[0].length
+    self.h = self.map.length
+    self.size = 64
+    self.canvas = dom.create("canvas", {width: self.w * 128, height: self.h * 128, style: "max-width:100%;max-height:calc(100vh - 30px);border-radius:18px;display:block"})
+    dom.mount(self.canvas)
+    document.body.style.background = "#dcebc9"
+    self.g = self.canvas.getContext("2d")
+    self.g.scale(2, 2)
+    self.dir = 0
+    self.wet = set([])
+    self.way = []
+    for y, row in self.map { for x, c in row { if c == "R" {
+      self.x = x
+      self.y = y
+    } } }
+    self.way.push([self.x, self.y])
+    self.left = self.map.flat().filter(c => c == "F").length
+    self.draw(self.x, self.y, 0)
+  }
+  fn cell(x, y) = x < 0 or y < 0 or x >= self.w or y >= self.h ? "#" : self.map[y][x]
+  fn step_x() = [1, 0, -1, 0][self.dir]
+  fn step_y() = [0, 1, 0, -1][self.dir]
+  fn free() = self.cell(self.x + self.step_x(), self.y + self.step_y()) != "#"
+  fn flower() = self.cell(self.x, self.y) == "F" and not self.wet.has("{self.x},{self.y}")
+  async fn go() {
+    if not self.free() {
+      for i in 0..6 {
+        self.draw(self.x + (i % 2 == 0 ? 0.08 : -0.04) * self.step_x(), self.y + (i % 2 == 0 ? 0.08 : -0.04) * self.step_y(), 0)
+        await sleep(0.045)
+      }
+      self.draw(self.x, self.y, 0)
+      window.cordel_run?.tell({kind: "bump"})
+      throw Error(BUMP)
+    }
+    for i in 1..=8 {
+      self.draw(self.x + self.step_x() * i / 8, self.y + self.step_y() * i / 8, 0)
+      await sleep(0.026)
+    }
+    self.x += self.step_x()
+    self.y += self.step_y()
+    self.way.push([self.x, self.y])
+  }
+  async fn turn(by) {
+    for i in 1..=6 {
+      self.draw(self.x, self.y, by * i / 6)
+      await sleep(0.026)
+    }
+    self.dir = (self.dir + by + 4) % 4
+    self.draw(self.x, self.y, 0)
+  }
+  async fn water() {
+    let was = self.flower()
+    for i in 1..=8 {
+      self.draw(self.x, self.y, 0)
+      for k in 0..5 {
+        self.g.fillStyle = "#3b8fc4"
+        self.g.beginPath()
+        self.g.arc((self.x + 0.5) * 64 + (k - 2) * 11, (self.y + 0.1) * 64 + ((i * 9 + k * 13) % 50), 3.4, 0, 7)
+        self.g.fill()
+      }
+      await sleep(0.04)
+    }
+    if was {
+      self.wet.add("{self.x},{self.y}")
+      self.left -= 1
+    }
+    self.draw(self.x, self.y, 0)
+    if was and self.left == 0 { window.cordel_run?.tell({kind: "won"}) }
+  }
+  fn draw(rx, ry, turn) {
+    let g = self.g
+    let s = 64
+    for y in 0..self.h { for x in 0..self.w {
+      g.fillStyle = (x + y) % 2 == 0 ? "#b9d897" : "#c5e0a6"
+      g.fillRect(x * s, y * s, s, s)
+      let c = self.cell(x, y)
+      let cx = (x + 0.5) * s
+      let cy = (y + 0.5) * s
+      if c == "#" {
+        for p in [[-12, 6, 17], [12, 7, 16], [0, -8, 19]] {
+          g.fillStyle = p[2] == 19 ? "#3f8f52" : "#2f7a45"
+          g.beginPath()
+          g.arc(cx + p[0], cy + p[1], p[2], 0, 7)
+          g.fill()
+        }
+      }
+      if c == "F" {
+        let wet = self.wet.has("{x},{y}")
+        g.strokeStyle = wet ? "#2f7a45" : "#94875a"
+        g.lineWidth = 4
+        g.beginPath()
+        g.moveTo(cx, cy + 24)
+        g.quadraticCurveTo(cx + (wet ? 0 : 10), cy + 8, cx + (wet ? 0 : 13), cy + (wet ? -4 : 4))
+        g.stroke()
+        let fx = cx + (wet ? 0 : 13)
+        let fy = cy + (wet ? -8 : 6)
+        for k in 0..6 {
+          g.fillStyle = wet ? "#e4572e" : "#c0a98b"
+          g.beginPath()
+          g.arc(fx + Math.cos(k * pi / 3) * (wet ? 11 : 7), fy + Math.sin(k * pi / 3) * (wet ? 11 : 7), wet ? 7.5 : 5, 0, 7)
+          g.fill()
+        }
+        g.fillStyle = wet ? "#e0a51b" : "#8d7c5e"
+        g.beginPath()
+        g.arc(fx, fy, wet ? 7 : 5, 0, 7)
+        g.fill()
+      }
+    } }
+    # the way it came: a string on the grass
+    g.strokeStyle = "#fffdf8cc"
+    g.lineWidth = 4
+    g.lineJoin = "round"
+    g.lineCap = "round"
+    g.beginPath()
+    for i, p in self.way { if i == 0 { g.moveTo((p[0] + 0.5) * s, (p[1] + 0.5) * s) } else { g.lineTo((p[0] + 0.5) * s, (p[1] + 0.5) * s) } }
+    g.lineTo((rx + 0.5) * s, (ry + 0.5) * s)
+    g.stroke()
+    g.save()
+    g.translate((rx + 0.5) * s, (ry + 0.5) * s)
+    g.rotate((self.dir + turn) * pi / 2)
+    g.fillStyle = "#16351f"
+    g.beginPath()
+    g.roundRect(-20, -22, 34, 9, 4)
+    g.roundRect(-20, 13, 34, 9, 4)
+    g.fill()
+    g.fillStyle = "#1d6b45"
+    g.beginPath()
+    g.roundRect(-19, -17, 38, 34, 10)
+    g.fill()
+    g.fillStyle = "#f3f8e9"
+    g.beginPath()
+    g.arc(9, -7, 5, 0, 7)
+    g.arc(9, 7, 5, 0, 7)
+    g.fill()
+    g.fillStyle = "#16351f"
+    g.beginPath()
+    g.arc(11, -7, 2.2, 0, 7)
+    g.arc(11, 7, 2.2, 0, 7)
+    g.fill()
+    g.fillStyle = "#e0a51b"
+    g.beginPath()
+    g.arc(-9, 0, 5, 0, 7)
+    g.fill()
+    g.restore()
+  }
+}
+""".trim()
+
+let done = set((recall("garden.done") ?? "").split(",").filter(x => x != "").map(Number))
+var level = clamp(int(Number(recall("garden.level") ?? 0)), 0, GARDENS.length - 1)
+let world_code = () => WORLD.replace("BUMP", JSON.stringify(say(t("A bush is in the way.", "Há um arbusto no caminho.", "Hay un arbusto en el camino.")))) + "\nlet robot = Garden({JSON.stringify(GARDENS[level].map)})"
+
+# ---------- the blocks ----------
+let kit = cordel.kit()
+let new_blocks = () => {
+  kit.group("garden", {label: t("Robot", "Robô", "Robot"), icon: "smart_toy", color: "#1d6b45"})
+  let code = text => ({velo: {text: text, uses: ["dom"], before: world_code()}})
+  let turn = t("[side]", "[side]", "[side]")
+  kit.define("garden.go", {group: "garden", waits: true, say: t("go forward", "andar para a frente", "avanzar"), look: {icon: "arrow_upward"}, code: code("await robot.go()")})
+  kit.define("garden.turn", {
+    group: "garden", waits: true, say: t("turn [side]", "virar para a [side]", "girar a la [side]"), look: {icon: "turn_right"},
+    parts: {side: {field: "choice", value: "1", options: [["1", t("right", "direita", "derecha")], ["-1", t("left", "esquerda", "izquierda")]]}},
+    code: code("await robot.turn($side)"),
+  })
+  kit.define("garden.water", {group: "garden", waits: true, say: t("water", "regar", "regar"), look: {icon: "water_drop", color: "#2b7fae"}, code: code("await robot.water()")})
+  kit.define("garden.free", {group: "garden", gives: "bool", say: t("the way is free", "o caminho está livre", "el camino está libre"), code: {velo: {text: "robot.free()", strength: 18, uses: ["dom"], before: world_code()}}})
+  kit.define("garden.flower", {group: "garden", gives: "bool", say: t("there is a dry flower here", "há uma flor seca aqui", "hay una flor seca aquí"), look: {color: "#a8462a"}, code: {velo: {text: "robot.flower()", strength: 18, uses: ["dom"], before: world_code()}}})
+}
+new_blocks()
+# only some of the standard blocks, with other colors
+kit.group("repeat", {color: "#b7791f"})
+kit.group("decide", {color: "#7b4bb0"})
+kit.group("mine", {color: "#a8462a"})
+kit.groups.sort((a, b) => (a.id == "garden" ? 0 : 1) - (b.id == "garden" ? 0 : 1))
+kit.restyle("start.run", {look: {icon: "potted_plant", color: "#a8462a"}, say: t("when the robot wakes up", "quando o robô acordar", "cuando el robot despierte")})
+
+cordel.theme("garden", {bg: "#eef6e1", dot: "#eef6e1", panel: "#f8fbf0", card: "#ffffff", ink: "#16351f", soft: "#4f6b55", line: "#cfe0b8", accent: "#1d6b45", paper: "#ffffff", shade: "rgba(20,60,30,.16)"})
+
+let ed = cordel.mount("#garden", {lang: lang, kit: kit, theme: "garden", skin: "solid", bar: false, map: false, side: ["run", "code"], groups: ["garden", "repeat", "decide", "mine"]})
+window.garden = ed
+
+# ---------- the rules ----------
+let el = id => document.querySelector("#" + id)
+el("g-name").textContent = say(t("Robot garden", "Jardim do robô", "Jardín del robot"))
+el("g-made").querySelector("span").textContent = say(t("Made with Cordel", "Feito com Cordel", "Hecho con Cordel"))
+document.title = "{el("g-name").textContent} - Cordel"
+
+let draw_levels = () => {
+  el("g-levels").replaceChildren(...GARDENS.map((g, i) => {
+    let b = dom.create("button", {type: "button", class: (i == level ? "on " : "") + (done.has(i) ? "done" : ""), "aria-label": say(t("Garden", "Jardim", "Jardín")) + " {i + 1}", "aria-current": i == level ? "true" : "false"}, str(i + 1))
+    b.addEventListener("click", () => open_level(i))
+    return b
+  }))
+  el("g-goal").textContent = say(GARDENS[level].goal)
+}
+let keep = () => remember("garden.blocks.{level}", JSON.stringify(ed.save()))
+var ready = false
+let open_level = i => {
+  if ready { keep() }
+  ready = false
+  level = i
+  remember("garden.level", str(i))
+  new_blocks()
+  let old = recall("garden.blocks.{i}")
+  try { if old != nil { ed.load(old) } else { ed.start_new() } } catch e { ed.start_new() }
+  ed.refresh_kit()
+  draw_levels()
+  # show the garden before the first run
+  if not ed.root.classList.contains("cd--narrow") { ed.run({code: "use dom\n" + world_code()}) }
+  ready = true
+}
+ed.on("change", fn(e) { if ready { keep() } })
+ed.on("tell", fn(m) {
+  if m.kind != "won" { return nil }
+  done.add(level)
+  remember("garden.done", [...done].join(","))
+  draw_levels()
+  setTimeout(() => {
+    let last = level == GARDENS.length - 1
+    let text = dom.create("p", {}, last ? say(t("Every garden is in bloom. Now make a website of your own with Cordel.", "Todos os jardins floresceram. Agora faça um site seu com o Cordel.", "Todos los jardines han florecido. Ahora haz tu propio sitio con Cordel.")) : say(t("All the flowers here are in bloom.", "Todas as flores daqui abriram.", "Todas las flores de aquí se han abierto.")))
+    var win = nil
+    let buttons = last ? [{label: ed.say("close"), main: true, run: () => nil}] : [{label: say(t("Next garden", "Próximo jardim", "Siguiente jardín")), main: true, run: () => open_level(level + 1)}, {label: say(t("Stay here", "Ficar aqui", "Quedarme aquí")), run: () => nil}]
+    win = ed.dialog(say(t("Well done!", "Muito bem!", "¡Muy bien!")), text, buttons)
+  }, 500)
+})
+open_level(level)

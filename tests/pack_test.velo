@@ -1,0 +1,52 @@
+# Blocks made by other people: packs, templates, other languages, and the way back from code.
+use test
+use "../src/cordel/kit" { standard_kit, empty_kit }
+use "../src/cordel/core/to_blocks" { code_to_doc }
+use "../src/cordel/core/generate" { generate }
+use "../src/cordel/core/doc" { new_doc, put_thread, with_ids }
+use "../src/cordel/langs/simple" { simple_language }
+
+let PACK = {
+  name: "Robot",
+  groups: {robot: {label: "Robot", icon: "smart_toy", color: "#0b7285"}},
+  types: {place: {color: "#0b7285", form: "pill"}},
+  blocks: [
+    {id: "robot.go", group: "robot", say: {en: "move the robot (n) steps [way]", pt: "mover o robô (n) passos [way]"},
+      parts: {n: {type: "number", value: 5}, way: {field: "choice", value: "forward", options: [["forward", "forward"], ["back", "back"]]}},
+      code: {velo: {text: "robot.$way($~n)", before: "let robot = Robot()", uses: ["random"]}}},
+    {id: "robot.where", group: "robot", gives: "number", say: "position of [axis]",
+      parts: {axis: {field: "choice", value: "x", options: [["x", "x"], ["y", "y"]]}}, code: ["robot.at(\"$axis\")", 18]},
+    {id: "robot.when", group: "robot", say: "do safely <do>", code: "robot.safe(() => $do)"},
+    {id: "robot.each", group: "robot", say: "for each step <do>", code: "while robot.moving() $do"},
+  ],
+}
+
+test.run("a pack adds blocks, and their code reads back into the same blocks", fn() {
+  let kit = standard_kit().load(PACK)
+  let code = "use random\n\nlet robot = Robot()\n\nvar n = 0\nrobot.forward(n + 1)\nrobot.back(3)\nwhile robot.moving() \{\n  n += robot.at(\"y\")\n  print(robot.at(\"x\"))\n\}\n"
+  let doc = code_to_doc(kit, code)
+  let types = doc.sheets[0].threads[0].blocks.map(b => b.type)
+  test.equal(types, ["start.run", "data.set", "robot.go", "robot.go", "robot.each"])
+  test.equal(doc.sheets[0].threads[0].blocks[3].vals.way, "back")
+  test.equal(doc.sheets[0].threads[0].blocks[4].bodies.do[0].slots.by.type, "robot.where")
+  test.equal(generate(kit, doc).code, code)
+})
+
+test.run("a pack from text is checked", fn() {
+  let kit = standard_kit()
+  var said = ""
+  try { kit.load("\{\"blocks\": [\{\"id\": \"no spaces here\"\}]\}") } catch e { said = e.message }
+  test.ok(said.includes("id"))
+})
+
+test.run("blocks can turn into other languages", fn() {
+  let kit = empty_kit("board")
+  kit.language("arduino", simple_language({label: "Arduino", file: ".ino", finish: (text, g) => "void loop() \{\n" + text + "\}\n"}))
+  kit.define("go", {role: "start", main: true, say: "always", code: {arduino: (b, g, rest) => g.steps(rest)}})
+  kit.define("led", {say: "light [state]", parts: {state: {field: "choice", value: "HIGH", options: [["HIGH", "on"], ["LOW", "off"]]}}, code: {arduino: "digitalWrite(13, $state);"}})
+  let doc = new_doc()
+  put_thread(doc.sheets[0], 0, 0, [kit.make("go"), kit.make("led"), kit.make("led", {state: "LOW"})])
+  let code = generate(kit, doc, "arduino").code
+  test.equal(code, "void loop() \{\ndigitalWrite(13, HIGH);\ndigitalWrite(13, LOW);\n\}\n")
+})
+

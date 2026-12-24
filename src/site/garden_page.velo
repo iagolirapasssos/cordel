@@ -1,0 +1,28 @@
+# The page of the Robot garden, an example of a small website made with Cordel.
+use "./logo" { logo }
+
+pub fn garden_html() = """<header class="g-top"><a class="g-brand" href="garden.html"><svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><rect x="7" y="11" width="26" height="20" rx="7" fill="#1d6b45"/><circle cx="15" cy="20" r="3.4" fill="#f3f8e9"/><circle cx="25" cy="20" r="3.4" fill="#f3f8e9"/><path d="M20 11V5" stroke="#1d6b45" stroke-width="3" stroke-linecap="round"/><path d="M20 6c4-5 9-3 9-3s-1 6-9 5z" fill="#e0a51b"/></svg><span id="g-name">Robot garden</span></a><nav id="g-levels" aria-label="Gardens"></nav><a class="g-made" id="g-made" href="docs.html">{logo(20)}<span></span></a></header>
+<p class="g-goal" id="g-goal" aria-live="polite"></p>
+<main id="garden"></main>"""
+
+pub let GARDEN = r"""
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:grid;grid-template-rows:auto auto minmax(0,1fr);height:100dvh;background:#dcebc9;color:#16351f;font:17px/1.45 "Bricolage Grotesque",system-ui,sans-serif}
+.g-top{display:flex;align-items:center;gap:8px 22px;flex-wrap:wrap;padding:10px 20px;background:#1d6b45;color:#f3f8e9}
+.g-top svg:first-child rect{fill:#f3f8e9}.g-top .g-brand svg circle{fill:#1d6b45}.g-top .g-brand svg path:first-of-type{stroke:#f3f8e9}
+.g-brand{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;font-weight:800;font-size:22px;letter-spacing:-.02em}
+#g-levels{display:flex;gap:6px;flex-wrap:wrap}
+#g-levels button{font:700 16px "Bricolage Grotesque",system-ui,sans-serif;width:42px;height:42px;border-radius:50%;border:2px solid #f3f8e955;background:none;color:inherit;cursor:pointer}
+#g-levels button.done{background:#e0a51b;border-color:#e0a51b;color:#16351f}
+#g-levels button.on{border-color:#fff;box-shadow:0 0 0 3px #1d6b45,0 0 0 5px #fff}
+.g-made{margin-inline-start:auto;display:flex;align-items:center;gap:8px;color:inherit;font-size:15px}
+.g-made svg{background:#fffdf8;border-radius:6px;padding:2px;width:26px;height:26px}
+.g-goal{margin:0;padding:12px 22px;font-size:18px;max-width:90ch}
+#garden{min-height:0}
+#garden .cd{--cd-font:"Bricolage Grotesque",system-ui,sans-serif}
+#garden .cd-stage{background-image:none}
+#garden .cd-page{flex:4 1 0;max-height:none}
+:focus-visible{outline:3px solid #e0a51b;outline-offset:2px}
+@media (max-width:620px){.g-top{padding:8px 12px}#g-levels button{width:36px;height:36px}.g-goal{padding:9px 14px;font-size:16px}}
+"""

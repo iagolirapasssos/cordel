@@ -37,7 +37,7 @@ pub fn install(ed) {
       let ends = kit.role(last) == "end"
       for list in ed.world.querySelectorAll(".cd-list") {
         let kids = [...list.children].filter(x => x.classList.contains("cd-b"))
-        if kids.length > 0 and kids[0].classList.contains("value") { continue }
+        if kids.length > 0 and kids[0].classList.contains("cd--value") { continue }
         let r = list.getBoundingClientRect()
         let spot = i => list.dataset.list == "body" ? {to: "body", block: list.dataset.of, name: list.dataset.name, index: i} : {to: "thread", thread: list.dataset.of, index: i}
         let x = r.left + (ed.rtl ? r.width : 0)
@@ -48,8 +48,8 @@ pub fn install(ed) {
         }
         for i, k in kids {
           let b = k.getBoundingClientRect()
-          if i == 0 and not k.classList.contains("start") and not ends { out.push({x: b.left, y: b.top - 2, w: b.width, deep: deep, top: true, place: spot(0)}) }
-          let closed = k.classList.contains("end")
+          if i == 0 and not k.classList.contains("cd--start") and not ends { out.push({x: b.left, y: b.top - 2, w: b.width, deep: deep, top: true, place: spot(0)}) }
+          let closed = k.classList.contains("cd--end")
           if not closed and not (ends and i < kids.length - 1) { out.push({x: b.left, y: b.bottom + 2, w: b.width, deep: deep, place: spot(i + 1)}) }
         }
       }
@@ -122,7 +122,7 @@ pub fn install(ed) {
       ed.sel = []
       ed.render()
     }
-    ed.root.classList.add("dragging")
+    ed.root.classList.add("cd--dragging")
     layer.replaceChildren()
     let ghost = kit.role(act.blocks[0]) == "value" and act.blocks.length == 1 ? draw_block(ed.dc(false), act.blocks[0]) : draw_list(ed.dc(false), act.blocks, {kind: "thread"})
     let holder = h("div", {class: "cd-ghost"}, ghost)
@@ -138,7 +138,7 @@ pub fn install(ed) {
     measure(act)
     ed.beep("pick")
     move(e)
-    if d.from == "canvas" { ed.shelf.classList.add("bin") }
+    if d.from == "canvas" { ed.shelf.classList.add("cd--bin") }
     ed.bus.emit("drag", true)
   }
   var last = nil
@@ -147,8 +147,8 @@ pub fn install(ed) {
     layer.style.transform = "translate({e.clientX - act.dx}px, {e.clientY - act.dy}px)"
     let over_shelf = inside(ed.shelf, e.clientX, e.clientY) and ed.shelf.isConnected
     act.bin = over_shelf
-    layer.classList.toggle("bin", over_shelf and act.from == "canvas")
-    ed.shelf.classList.toggle("hot", over_shelf and act.from == "canvas")
+    layer.classList.toggle("cd--bin", over_shelf and act.from == "canvas")
+    ed.shelf.classList.toggle("cd--hot", over_shelf and act.from == "canvas")
     let on_stage = inside(ed.stage, e.clientX, e.clientY)
     act.on_stage = on_stage
     act.spot = over_shelf or not on_stage ? nil : nearest(act, e.clientX, e.clientY)
@@ -173,10 +173,10 @@ pub fn install(ed) {
   }
   let finish = () => {
     layer.replaceChildren()
-    layer.classList.remove("bin")
+    layer.classList.remove("cd--bin")
     show_spot(nil)
-    ed.root.classList.remove("dragging")
-    ed.shelf.classList.remove("bin", "hot")
+    ed.root.classList.remove("cd--dragging")
+    ed.shelf.classList.remove("cd--bin", "cd--hot")
     act = nil
     ed.bus.emit("drag", false)
   }

@@ -3,6 +3,7 @@
 #
 # A block's code is a sentence with $names, or a function:
 #   code: {velo: "for _ in 0..$times $do"}
+#   code: {velo: {text: "led.set($color)", uses: ["led"], before: "let led = Led()"}}
 #   code: {velo: fn(b, g) => ["{g.at(b, "a", 12)} + {g.at(b, "b", 13)}", 12]}
 # Values return [text, strength]: the strength says when parentheses are needed.
 use "./util" { base_name, uid, pick }
@@ -165,14 +166,28 @@ pub class Gen {
     if spec == nil { return self.lang.unknown(b) }
     var c = spec.code[self.lang.id]
     if c == nil { return self.lang.unknown(b) }
+    if is_map(c) {
+      self.bring(c)
+      # {text: "led.set($color)", strength: 18, uses: ["led"], before: "let led = Led()"}
+      c = [c.text ?? "", c.strength ?? (spec.role == "value" ? 0 : ATOM)]
+    }
     if is_fn(c) { return c(b, self) }
     var strength = 0
     if is_list(c) {
       strength = c[1]
       c = c[0]
     }
-    let text = c.replace(RegExp("\\$(~?)([a-zA-Z_][a-zA-Z0-9_]*)", "g"), (m, loose, name) => self.fill(b, m, loose == "~", name))
+    let text = self.template(b, c)
     return spec.role == "value" ? [text, strength] : text
+  }
+  # "led.set($color)" -> code. $name is a part of the block, $~name goes without parentheses,
+  # and $rest (in blocks that start a string) is everything that hangs below.
+  fn template(b, c, rest = nil) = c.replace(RegExp("\\$(~?)([a-zA-Z_][a-zA-Z0-9_]*)", "g"), (m, loose, name) =>
+    name == "rest" and rest != nil ? self.lang.wrap(rest) : self.fill(b, m, loose == "~", name))
+  # What a template needs before the program: modules and helper code.
+  fn bring(c) {
+    for u in c.uses ?? [] { self.need(self.lang.id == "velo" and not str(u).includes(" ") ? "use {u}" : str(u)) }
+    if c.before != nil and c.before != "" { self.helper(c.before, c.before) }
   }
   fn fill(b, m, loose, name) {
     let kind = self.kit.names(b, self.doc).find(x => x.n == name)?.t
@@ -279,6 +294,15 @@ pub class Gen {
     let c = spec.code[self.lang.id]
     if c == nil { return self.steps(t.blocks.slice(1)) }
     let note = first.note != nil and first.note != "" ? self.lang.comment(first.note) + "\n" : ""
+    if not is_fn(c) {
+      # a block of a pack: "robot.on_start(async fn() $rest)"
+      if is_map(c) { self.bring(c) }
+      self.depth += 1
+      let rest = spec.main == true ? self.steps(t.blocks.slice(1)) : self.later(() => self.steps(t.blocks.slice(1)))
+      self.depth -= 1
+      let text = is_map(c) ? c.text ?? "$rest" : is_list(c) ? c[0] : c
+      return note + OPEN + first.id + NAMED + self.template(first, text, rest) + CLOSE
+    }
     return note + OPEN + first.id + NAMED + c(first, self, t.blocks.slice(1)) + CLOSE
   }
 

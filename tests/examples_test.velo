@@ -1,5 +1,5 @@
 use test
-use "../src/examples" { EXAMPLES, example_code }
+use "../src/site/examples" { EXAMPLES, example_code }
 use "../src/cordel/kit" { standard_kit }
 use "../src/cordel/core/to_blocks" { code_to_doc }
 use "../src/cordel/core/generate" { generate }

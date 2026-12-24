@@ -1,0 +1,22 @@
+# The bar and the foot that the pages share.
+use "./logo" { logo }
+
+let LINKS = [
+  ["studio.html", "studio", ["Studio", "Studio", "Studio"]],
+  ["maker.html", "maker", ["Block maker", "Criador de blocos", "Creador de bloques"]],
+  ["garden.html", "garden", ["Example site", "Site de exemplo", "Sitio de ejemplo"]],
+  ["docs.html", "guide", ["Guide", "Guia", "Guía"]],
+  ["https://github.com/iagolirapasssos/cordel", "github", ["GitHub", "GitHub", "GitHub"]],
+]
+let LANGS = [["en", "English"], ["pt", "Português"], ["es", "Español"]]
+
+pub fn at(list, lang) = list[lang == "pt" ? 1 : lang == "es" ? 2 : 0]
+
+pub fn top_bar(lang, here) {
+  let links = LINKS.map(l => "<a href=\"{l[0]}\"{l[1] == here ? " aria-current=\"page\"" : ""}>{at(l[2], lang)}</a>").join("")
+  let options = LANGS.map(l => "<option value=\"{l[0]}\"{l[0] == lang ? " selected" : ""}>{l[1]}</option>").join("")
+  return "<header class=\"top\"><div class=\"wrap\"><a class=\"brand\" href=\"index.html\">{logo(30)}Cordel</a><nav>{links}<select id=\"lang\" aria-label=\"{at(["Language", "Idioma", "Idioma"], lang)}\">{options}</select></nav></div></header>"
+}
+
+pub fn foot(lang) = """<footer class="foot"><div class="wrap"><div class="row"><a href="https://github.com/iagolirapasssos/cordel">{at(["Source code", "Código-fonte", "Código fuente"], lang)}</a><a href="https://github.com/iagolirapasssos/cordel/blob/main/LICENSE">{at(["License", "Licença", "Licencia"], lang)}</a><a href="https://iagolirapasssos.github.io/velo-lang/">{at(["Velo language", "Linguagem Velo", "Lenguaje Velo"], lang)}</a><a href="https://www.youtube.com/@prof.iagolira">YouTube</a></div>
+{at(["Cordel is written only in Velo, by Francisco Iago Lira Passos. The websites and blocks that you make with it are yours.", "O Cordel é escrito só em Velo, por Francisco Iago Lira Passos. Os sites e blocos que você fizer com ele são seus.", "Cordel está escrito solo en Velo, por Francisco Iago Lira Passos. Los sitios y bloques que hagas con él son tuyos."], lang)}</div></footer>"""

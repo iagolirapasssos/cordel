@@ -45,7 +45,7 @@ pub fn install(ed) {
   let more = icon_button("more_vert", ed.say("menu"), () => open_more())
   let blocks = icon_button("widgets", ed.say("shelf"), () => ed.toggle_shelf(), "cd-only-narrow")
   let side = icon_button("dock_to_left", ed.say("result"), () => {
-    if ed.side.classList.contains("open") { ed.close_side() } else { ed.open_side(ed.last_side ?? "code") }
+    if ed.side.classList.contains("cd--open") { ed.close_side() } else { ed.open_side(ed.last_side ?? "code") }
   })
   ed.on("panel", id => { ed.last_side = id })
 
@@ -108,7 +108,7 @@ pub fn install(ed) {
   if brand != nil { bar.append(is_str(brand) ? h("b", {class: "cd-brand"}, brand) : brand) }
   bar.append(blocks, title, sheets, h("span", {class: "cd-grow"}))
   for x in ed.opts.bar_items ?? [] {
-    let b = h("button", {type: "button", class: "cd-btn small"}, icon(x.icon ?? "widgets", 17), h("span", {}, pick(x.label, ed.lang)))
+    let b = h("button", {type: "button", class: "cd-btn small cd-extra", title: pick(x.label, ed.lang)}, icon(x.icon ?? "widgets", 17), h("span", {}, pick(x.label, ed.lang)))
     b.addEventListener("click", () => x.run(ed, b))
     ed.on("lang", () => { b.querySelector("span").textContent = pick(x.label, ed.lang) })
     bar.append(b)

@@ -62,6 +62,11 @@ window.cordel_run = {
       last_rest = performance.now()
     }
   },
+  # A program can send something to the website around the editor: editor.on("tell", fn(data) { ... })
+  tell: data => {
+    flush()
+    send({kind: "tell", data: data})
+  },
   ask: async text => {
     flush()
     send({kind: "ask", text: str(text).trim()})
@@ -111,7 +116,7 @@ async fn start(m) {
   flush()
   if r.ok {
     if speed == 10 { await rest(20) }
-    let stays = document.body.querySelector("canvas, button, input, .vu") != nil or RegExp("dom\\.on|dom\\.every|dom\\.frame").test(m.clean)
+    let stays = document.body.querySelector("button, input, .vu") != nil or RegExp("dom\\.on|dom\\.every|dom\\.frame").test(m.clean)
     send({kind: "done", stays: stays, vars: last_vars == nil ? nil : show(last_vars)})
   }
 }

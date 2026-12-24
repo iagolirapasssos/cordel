@@ -3,6 +3,13 @@ use fs
 use path
 use os
 use process
+use "./src/site/styles" { SITE, STUDIO, MAKER, RUNNER }
+use "./src/site/logo" { logo }
+use "./src/site/home_page" { home_html }
+use "./src/site/maker_page" { maker_html }
+use "./src/site/guide_page" { guide_html }
+use "./src/site/garden_page" { garden_html, GARDEN }
+use "./src/site/frame" { page }
 
 let OUT = "dist"
 let TMP = ".build"
@@ -15,72 +22,79 @@ fn must(cmd, args) {
   }
   return r.out
 }
+fn folder(file) = file.includes("/") ? file.slice(0, file.lastIndexOf("/") + 1) : ""
+fn put(name, text) {
+  fs.mkdir(folder(OUT + "/" + name))
+  fs.write(path.join(OUT, name), text)
+}
 
-fs.remove(OUT)
-fs.remove(TMP)
+if fs.exists(OUT) { fs.remove(OUT) }
+if fs.exists(TMP) { fs.remove(TMP) }
 fs.mkdir(OUT)
 
-# ---------- pages ----------
-let FONT = "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap\">"
-# Scripts only from the site itself, so text in a project can never run as code in the page.
-let CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
-
-let PAGES = {
-  studio: {title: "Cordel Studio - build Velo programs with blocks", about: "Try Cordel: a block editor written in Velo that turns blocks into native Velo code, and code into blocks.", body: "<div id=\"app\"></div>", css: "studio.css"},
-}
-
-let files = set([])
-for name in ["embed", ...keys(PAGES)] {
-  must("velo", ["build", "src/{name}.velo", "--web", "--precompile", "--release", "-o", TMP])
-  for f in fs.walk(TMP) {
-    let rel = path.normalize(f).slice(TMP.length + 1).replaceAll("\\", "/")
-    if ["index.html", "velo-page.css"].includes(rel) { continue }
-    var text = fs.read(f)
-    # source maps are for debugging; without them the files are half the size
-    text = text.replace(RegExp("\\n//# sourceMappingURL=[^\\n]*", "g"), "")
-    let to = rel == "app.js" ? (name == "embed" ? "cordel.js" : name + ".js") : rel
-    fs.mkdir(path.dir(path.join(OUT, to)))
-    fs.write(path.join(OUT, to), text)
-    if to.endsWith(".mjs") { files.add(to) }
+# ---------- programs ----------
+# `velo build --web --precompile` gives one file per module. A page that loads forty files one after
+# the other is slow, so here they become one: each module turns into a function that gives its exports.
+fn bundle(entry, to) {
+  let out = path.join(TMP, to)
+  must("velo", ["build", entry, "--web", "--precompile", "--release", "-o", out])
+  let clean = text => text.replace(RegExp("\\n//# sourceMappingURL=[^\\n]*", "g"), "")
+  let ids = {}
+  let done = []
+  let add = file => {
+    if ids[file] != nil { return ids[file] }
+    var text = clean(fs.read(path.join(out, file)))
+    let needs = [m for m in text.matchAll(RegExp("await __v\\.importVelo\\(\"([^\"]+)\\.velo\", import\\.meta\\.url\\)", "g"))]
+    for m in needs {
+      let other = path.normalize(folder(file) + m[1] + ".velo.mjs").replaceAll("\\", "/")
+      let id = add(other)
+      text = text.replace(m[0], () => id)
+    }
+    if text.includes("importVelo(") { throw Error("{file}: a module that the build does not know how to join") }
+    let names = [m[1] for m in text.matchAll(RegExp("^export (?:async )?(?:const|let|var|function\\*?|class) ([^\\s(=;]+)", "gm"))]
+    text = text.replace(RegExp("^export ", "gm"), "").replace(RegExp("^const __v = globalThis\\.__velo;\\n"), "")
+    let id = "m{done.length}"
+    ids[file] = id
+    let live = names.map(n => "get {n}() \{ return {n}; \}").join(", ")
+    done.push("// {file.replace(".mjs", "")}\nconst {id} = await (async () => \{\n{text.trim()}\nreturn \{ {live} \};\n\})();")
+    return id
   }
-  fs.remove(TMP)
+  let start = clean(fs.read(path.join(out, "app.js")))
+  let main = path.base(entry) + ".mjs"
+  add(main)
+  let call = "await import(\"./{main}\");"
+  if not start.includes(call) { throw Error("The starting file of Velo changed: look at bundle() in build.velo") }
+  put(to, start.replace(call, () => "const __v = globalThis.__velo;\n" + done.join("\n")))
+  if not fs.exists(path.join(OUT, "velo-runtime.mjs")) { put("velo-runtime.mjs", clean(fs.read(path.join(out, "velo-runtime.mjs")))) }
+  return done.length
 }
+var modules = bundle("src/embed.velo", "cordel.js")
+for name in ["home", "studio", "maker", "guide", "garden"] { bundle("src/{name}.velo", name + ".js") }
 
-fn html(p, name) = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="{CSP}">
-<title>{p.title}</title>
-<meta name="description" content="{p.about}">
-<link rel="icon" href="logo.svg" type="image/svg+xml">
-{FONT}
-<link rel="stylesheet" href="{p.css}">
-{preload(name)}
-<script type="module" src="{name}.js"></script>
-</head>
-<body>
-{p.body}
-</body>
-</html>
-"""
-# The browser learns about every file at once instead of finding them one after the other.
-fn preload(name) = [f for f in files if used_by(name, f)].map(f => "<link rel=\"modulepreload\" href=\"{f}\">").join("\n")
-fn used_by(name, f) = not keys(PAGES).some(p => f == p + ".velo.mjs" and p != name) and f != "embed.velo.mjs"
+# ---------- pages ----------
+put("index.html", page({name: "home", title: "Cordel - a block editor kit written in Velo", about: "Put a block editor on any website. Blocks hang on a string, every one can be redesigned, and they become native Velo code and come back.", body: home_html("en"), css: "site.css"}))
+put("studio.html", page({name: "studio", title: "Cordel Studio - build Velo programs with blocks", about: "Try Cordel: blocks that turn into native Velo code, and code that turns into blocks.", body: "<div id=\"app\"></div>", css: "studio.css"}))
+put("maker.html", page({name: "maker", title: "Block maker - design your own blocks with Cordel", about: "Write a sentence, get a block. Design its look and its code, test it, and take it to your website.", body: maker_html(), css: "site.css"}))
+put("docs.html", page({name: "guide", title: "Cordel guide - for developers", about: "How to put Cordel on a website, make your own blocks, themes and languages.", body: guide_html(lang => fs.read(lang == "en" ? "docs/guide.md" : "docs/guide.{lang}.md")), css: "site.css"}))
+put("garden.html", page({name: "garden", title: "Robot garden - a small website made with Cordel", about: "An example of a website with its own blocks, its own look and its own rules, made with Cordel.", body: garden_html(), css: "garden.css"}))
 
-for name, p in PAGES { fs.write(path.join(OUT, name + ".html"), html(p, name)) }
+put("site.css", SITE.trim() + "\n" + MAKER.trim() + "\n")
+put("studio.css", STUDIO.trim() + "\n")
+put("garden.css", GARDEN.trim() + "\n")
+put("runner.css", RUNNER.trim() + "\n")
+put("logo.svg", logo())
+put(".nojekyll", "")
 
 # ---------- the box where programs run ----------
 must("velo", ["build", "src/runner.velo", "--web", "-o", TMP])
 for f in ["velo.js", "velo-libs.json", "velo-pq.mjs"] { fs.copy(path.join(TMP, f), path.join(OUT, f)) }
-fs.remove(TMP)
 let runner = fs.read("src/runner.velo").replace(RegExp("</script", "gi"), "<\\/script")
-fs.write(path.join(OUT, "runner.html"), """<!doctype html>
+put("runner.html", """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Program</title>
 <link rel="stylesheet" href="runner.css">
 <script src="velo.js"></script>
@@ -92,8 +106,5 @@ fs.write(path.join(OUT, "runner.html"), """<!doctype html>
 </body>
 </html>
 """)
-
-# ---------- styles and pictures ----------
-for f in fs.list("src/styles") { fs.copy("src/styles/" + f, path.join(OUT, f)) }
-
-print("Built {OUT}/ with {files.size} modules")
+fs.remove(TMP)
+print("Built {OUT}/: cordel.js joins {modules} modules")

@@ -1,0 +1,6 @@
+# The Block maker page, before its program starts.
+use "./top" { top_bar }
+
+pub fn maker_html() = """{top_bar("en", "maker")}
+<main class="maker"><section class="mk-form" id="form" aria-label="Block"></section>
+<section class="mk-view"><div class="mk-bar" id="bar"></div><div class="mk-try" id="try"></div><div class="mk-code"><pre id="code"></pre></div></section></main>"""

@@ -73,10 +73,10 @@ pub fn draw_block(dc, b) {
     el.dataset.form = look.form ?? info.form
     el.style.setProperty("--t", safe_color(info.color) ?? "#888")
   }
-  if b.off == true { el.classList.add("off") }
-  if b.fold == true { el.classList.add("fold") }
-  if b.stop == true { el.classList.add("stop") }
-  if spec == nil { el.classList.add("unknown") }
+  if b.off == true { el.classList.add("cd--off") }
+  if b.fold == true { el.classList.add("cd--fold") }
+  if b.stop == true { el.classList.add("cd--stop") }
+  if spec == nil { el.classList.add("cd--unknown") }
 
   if role != "value" {
     let bead = h("span", {class: "cd-bead", title: dc.live ? dc.ed.say("bead") : ""})
@@ -184,7 +184,7 @@ fn value_of(b, name, part, lang) {
 fn draw_field(dc, b, name, part) {
   let kind = dc.kit.fields[part.field] ?? FIELDS[part.field] ?? FIELDS.text
   let el = kind.draw({
-    value: value_of(b, name, part, dc.lang), part: part, live: dc.live, block: b, name: name, lang: dc.lang, ed: dc.ed, doc: dc.doc,
+    value: value_of(b, name, part, dc.lang), part: part, live: dc.live, full: dc.full, block: b, name: name, lang: dc.lang, ed: dc.ed, doc: dc.doc,
     label: base_name(name), set: (v, quiet) => dc.ed.set_value(b.id, name, v, quiet ?? false),
   })
   el.dataset.field = name
@@ -201,7 +201,7 @@ fn draw_socket(dc, b, name, part) {
   s.style.setProperty("--t", safe_color(info.color) ?? "#888")
   let inside = b.slots?.[name]
   if inside != nil {
-    s.classList.add("full")
+    s.classList.add("cd--full")
     s.append(draw_block(dc, inside))
     return s
   }
@@ -210,8 +210,8 @@ fn draw_socket(dc, b, name, part) {
   if part.editor != nil or (dc.kit.fields[types[0]] != nil) {
     # a socket can use any field as its editor: {type: "text", editor: "color"}
     let kind = dc.kit.fields[part.editor ?? types[0]] ?? FIELDS[part.editor] ?? FIELDS.text
-    s.classList.add("edit")
-    s.append(kind.draw({value: v, part: part, live: dc.live, block: b, name: name, lang: dc.lang, ed: dc.ed, doc: dc.doc, label: base_name(name), set: (x, quiet) => dc.ed.set_value(b.id, name, x, quiet ?? false)}))
+    s.classList.add("cd--edit")
+    s.append(kind.draw({value: v, part: part, live: dc.live, full: dc.full, block: b, name: name, lang: dc.lang, ed: dc.ed, doc: dc.doc, label: base_name(name), set: (x, quiet) => dc.ed.set_value(b.id, name, x, quiet ?? false)}))
     return s
   }
   if types.includes("bool") and types.length == 1 {
@@ -237,7 +237,7 @@ fn draw_socket(dc, b, name, part) {
     if types.length == 1 and types[0] == "number" {
       let t = raw.trim().replace(",", ".")
       if t != "" and Number.isFinite(Number(t)) { v2 = Number(t) }
-      s.classList.toggle("odd", t != "" and not Number.isFinite(Number(t)))
+      s.classList.toggle("cd--odd", t != "" and not Number.isFinite(Number(t)))
     }
     dc.ed.set_value(b.id, name, v2, quiet)
   }

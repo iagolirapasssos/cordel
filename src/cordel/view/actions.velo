@@ -430,15 +430,19 @@ pub fn install(ed) {
 
   # The next visible block in reading order.
   ed.walk_to = by => {
+    # up and down go from step to step; left and right go in and out of them
     let all = []
     for t in ed.sheet().threads.slice().sort((a, b) => a.y - b.y or a.x - b.x) {
       walk(kit, t.blocks, (b, p) => {
-        all.push(b.id)
+        if p.kind != "slot" { all.push(b.id) }
         return b.fold != true
       }, nil, ed.doc)
     }
     if all.length == 0 { return nil }
-    let i = all.indexOf(ed.sel.at(-1))
+    # from a value, first back to its step
+    var from = find(ed.doc, ed.sel.at(-1))
+    while from != nil and from.kind == "slot" { from = find(ed.doc, from.parent.id) }
+    let i = all.indexOf(from?.block.id)
     let n = i < 0 ? (by > 0 ? 0 : all.length - 1) : clamp(i + by, 0, all.length - 1)
     ed.select(all[n], {show: true, speak: true})
   }
@@ -454,7 +458,15 @@ pub fn install(ed) {
       if first == nil { first = x.id }
       return false
     }, ed.doc)
-    if first != nil { ed.select(first, {show: true, speak: true}) }
+    if first != nil { return ed.select(first, {show: true, speak: true}) }
+    # nothing inside: the next value of the same step
+    let all = []
+    walk(kit, ed.sheet().threads.map(t => t.blocks).flat(), (x, p) => {
+      all.push({id: x.id, kind: p.kind})
+      return x.fold != true
+    }, nil, ed.doc)
+    let after = all[all.findIndex(x => x.id == b.id) + 1]
+    if after != nil and after.kind == "slot" { ed.select(after.id, {show: true, speak: true}) }
   }
   ed.edit_first = () => {
     let el = ed.el_of(ed.sel.at(-1))
@@ -637,6 +649,16 @@ pub fn install(ed) {
   }
 
   # ---------- files ----------
+  ed.copy_text = text => {
+    # browsers can say no (no permission, or a page inside a page)
+    window.navigator.clipboard?.writeText(text).catch(e => {
+      let t = h("textarea", {}, text)
+      ed.over.append(t)
+      t.select()
+      document.execCommand("copy")
+      t.remove()
+    })
+  }
   ed.download = (name, content, mime) => {
     let blob = is_str(content) ? new Blob([content], {type: mime}) : content
     let url = URL.createObjectURL(blob)
@@ -654,11 +676,11 @@ pub fn install(ed) {
     let b = ed.bounds()
     if b == nil { return nil }
     let pad = 24
-    let w = ceil(b.x2 - b.x + pad * 2)
-    let hh = ceil(b.y2 - b.y + pad * 2)
+    var w = ceil(b.x2 - b.x + pad * 2)
+    var hh = ceil(b.y2 - b.y + pad * 2)
     let box = document.createElement("div")
     box.setAttribute("xmlns", "http://www.w3.org/1999/xhtml")
-    box.className = "cd shot"
+    box.className = "cd cd--shot"
     box.dataset.skin = ed.skin
     box.dataset.theme = ed.root.dataset.theme
     box.setAttribute("style", (ed.root.getAttribute("style") ?? "") + ";width:{w}px;height:{hh}px")
@@ -668,7 +690,7 @@ pub fn install(ed) {
     let world = document.createElement("div")
     world.className = "cd-world"
     world.style.transform = "translate({pad - b.x}px, {pad - b.y}px)"
-    let dc = ed.dc(false)
+    let dc = {...ed.dc(false), full: true}
     for t in ed.sheet().threads { world.append(draw_thread(dc, t, ed.is_draft(t))) }
     for n in ed.world.querySelectorAll(".cd-sticky") {
       let c = n.cloneNode(true)
@@ -680,6 +702,24 @@ pub fn install(ed) {
       world.append(c)
     }
     box.append(world)
+    # measured on the page, because pictures of blocks are not as big as the blocks that can be edited
+    box.style.position = "fixed"
+    box.style.left = "-99999px"
+    document.body.append(box)
+    var right = pad
+    var low = pad
+    let at = world.getBoundingClientRect()
+    for e in world.children {
+      let r = e.getBoundingClientRect()
+      right = max(right, r.right - at.left)
+      low = max(low, r.bottom - at.top)
+    }
+    box.remove()
+    box.style.position = "static"
+    w = ceil(right - b.x + pad * 2)
+    hh = ceil(low - b.y + pad * 2)
+    box.style.width = "{w}px"
+    box.style.height = "{hh}px"
     let html = new window.XMLSerializer().serializeToString(box)
     return {svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{hh}\"><foreignObject width=\"100%\" height=\"100%\">{html}</foreignObject></svg>", w: w, h: hh}
   }

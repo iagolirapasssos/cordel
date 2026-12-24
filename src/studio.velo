@@ -1,8 +1,8 @@
 # Cordel Studio: the whole editor on one page, to try Cordel and to write Velo programs with blocks.
 use dom
 use "./cordel/cordel" as cordel
-use "./examples" { EXAMPLES, example_code, example_title, example_about }
-use "./site" { page_lang, remember, recall, share_link, read_shared }
+use "./site/examples" { EXAMPLES, example_code, example_title, example_about }
+use "./site/common" { page_lang, remember, recall, share_link, read_shared }
 
 let W = {
   examples: {en: "Examples", pt: "Exemplos", es: "Ejemplos"},
@@ -36,7 +36,7 @@ let editor = cordel.mount("#app", {
     {label: W.share, icon: "link", run: ed => {
       let url = share_link(ed.save())
       if url == nil { return ed.toast(W.too_long[ed.lang]) }
-      window.navigator.clipboard?.writeText(url)
+      ed.copy_text(url)
       window.history.replaceState(nil, "", url)
       ed.toast(W.shared[ed.lang])
     }},
@@ -71,7 +71,7 @@ let first = () => {
   editor.load_code(example_code("spiral", lang), example_title(EXAMPLES[2], lang))
 }
 first()
-if not editor.root.classList.contains("narrow") { editor.open_side("run") }
+if not editor.root.classList.contains("cd--narrow") { editor.open_side("run") }
 
 var timer = nil
 editor.on("change", fn(e) {

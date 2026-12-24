@@ -15,6 +15,7 @@ let api = {
   newKit: name => cordel.new_kit(name ?? "mine"),
   theme: cordel.theme,
   icon: cordel.icon,
+  language: options => cordel.simple_language(options ?? {}),
   toCode: (doc, options) => cordel.to_code(doc, options ?? {}),
   fromCode: (code, options) => cordel.from_code(code, options ?? {}),
   problems: (doc, options) => cordel.problems(doc, options ?? {}),
@@ -36,7 +37,18 @@ let start = () => {
     if el.dataset.groups != nil { o.groups = el.dataset.groups.split(",").map(x => x.trim()) }
     let from = el.dataset.code != nil ? document.querySelector(el.dataset.code) : nil
     if from != nil { o.code = from.textContent }
-    api.editors.push(cordel.mount(el, o))
+    let packs = (el.dataset.pack ?? "").split(",").map(x => x.trim()).filter(x => x != "")
+    if packs.length == 0 {
+      api.editors.push(cordel.mount(el, o))
+      continue
+    }
+    # data-pack="robot.json": blocks of your own, made in the Block maker
+    Promise.all(packs.map(url => fetch(url).then(r => r.json()))).then(list => {
+      o.packs = list
+      let ed = cordel.mount(el, o)
+      api.editors.push(ed)
+      el.dispatchEvent(new window.CustomEvent("cordel:mount", {detail: ed, bubbles: true}))
+    }).catch(e => { el.textContent = "Cordel: {e.message}" })
   }
 }
 start()

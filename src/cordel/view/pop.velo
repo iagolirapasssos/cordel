@@ -100,7 +100,7 @@ pub fn install(ed) {
     })
     if find != nil { find.addEventListener("input", build) }
     let box = ed.pop(anchor, wrap, {class: "menu", closed: opts.closed})
-    let first = rows.find(r => r.classList.contains("on")) ?? rows.at(0)
+    let first = rows.find(r => r.classList.contains("cd--on")) ?? rows.at(0)
     if find != nil { find.focus() } else if first != nil { first.focus({preventScroll: false}) }
     return box
   }
@@ -146,7 +146,7 @@ pub fn install(ed) {
       }
     })
     ed.over.append(shade)
-    let first = box.querySelector("input, textarea, .cd-btn.main") ?? box.querySelector("button")
+    let first = box.querySelector("input, textarea, .cd-btn.cd--main") ?? box.querySelector("button")
     if first != nil { first.focus() }
     return {box: box, close: close}
   }
@@ -175,7 +175,7 @@ pub fn install(ed) {
   ed.toast = (text, kind = "") => {
     let t = h("div", {class: "cd-toast " + kind, role: "status"}, text)
     ed.toasts.append(t)
-    setTimeout(() => t.classList.add("bye"), 3200)
+    setTimeout(() => t.classList.add("cd--bye"), 3200)
     setTimeout(() => t.remove(), 3600)
   }
   # Said out loud by screen readers.

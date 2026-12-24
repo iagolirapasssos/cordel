@@ -4,7 +4,16 @@ use "./icons" { ICONS }
 
 let SVG = "http://www.w3.org/2000/svg"
 
-pub fn h(tag, props = {}, ...kids) = dom.create(tag, props, ...kids)
+# Short names for what an element is doing now ("on", "open") become cd--on, cd--open,
+# so the style sheet of the website around the editor never touches them.
+let STATES = set(("on value phone narrow in danger tiny main draft start end clause code shot bin dragging open bad small stop mini full odd edit " +
+  "number name big wait sel now broke off unknown hot menu wide bye hit said wrap warned text fold long step").split(" "))
+
+pub fn h(tag, props = {}, ...kids) {
+  let el = dom.create(tag, props, ...kids)
+  if props.class != nil { el.className = props.class.split(" ").map(c => STATES.has(c) ? "cd--" + c : c).join(" ") }
+  return el
+}
 
 # An icon as an SVG drawing (no font to download): a name from icons.velo, or one added with
 # cordel.icon(name, path). A path can also be {path: "...", box: "0 0 24 24"}.

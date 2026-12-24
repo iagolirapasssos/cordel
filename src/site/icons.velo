@@ -1,0 +1,4 @@
+# The few icons that the pages use, as text for HTML.
+use "../cordel/view/icons" { ICONS }
+
+pub fn ic(name) = "<svg class=\"ic\" viewBox=\"0 -960 960 960\" aria-hidden=\"true\"><path d=\"{ICONS[name]}\"/></svg>"

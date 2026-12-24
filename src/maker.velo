@@ -1,0 +1,451 @@
+# The Block maker: write a sentence, choose how it looks and what code it gives, try it, take it away.
+# Everything it makes is a pack: plain data that any Cordel editor can load.
+use dom
+use "./cordel/cordel" as cordel
+use "./cordel/core/kit" { read_say, TYPES }
+use "./cordel/core/util" { pick }
+use "./cordel/view/icons" { ICONS }
+use "./cordel/view/el" { icon }
+use "./site/common" { page_lang, remember, recall, choose_lang, colored }
+use "./site/top" { top_bar, at }
+
+let W = {
+  title: ["Block maker", "Criador de blocos", "Creador de bloques"],
+  intro: ["Every change shows up in the editor beside this form. What you make stays in this browser until you copy or download it.", "Cada mudança aparece no editor ao lado deste formulário. O que você criar fica neste navegador até você copiar ou baixar.", "Cada cambio aparece en el editor junto a este formulario. Lo que crees se queda en este navegador hasta que lo copies o descargues."],
+  add: ["New block", "Novo bloco", "Bloque nuevo"], copy: ["Duplicate", "Duplicar", "Duplicar"], remove: ["Delete", "Excluir", "Eliminar"],
+  sentence: ["The sentence", "A frase", "La frase"],
+  sentence_tip: ["(name) is a place for a value, [name] is a field, <name> is a place for more blocks. Use the same names in the three languages.", "(nome) é um lugar para um valor, [nome] é um campo, <nome> é um lugar para mais blocos. Use os mesmos nomes nos três idiomas.", "(nombre) es un lugar para un valor, [nombre] es un campo, <nombre> es un lugar para más bloques. Usa los mismos nombres en los tres idiomas."],
+  id: ["Id in the code of your site", "Id no código do seu site", "Id en el código de tu sitio"],
+  kind: ["What it is", "O que ele é", "Qué es"],
+  step: ["A step", "Um passo", "Un paso"], value: ["A value", "Um valor", "Un valor"], end: ["A last step", "Um último passo", "Un último paso"], start: ["The start of a string", "O começo de um cordão", "El comienzo de un cordel"],
+  gives: ["It gives", "Ele dá", "Da"],
+  parts: ["Its parts", "As partes dele", "Sus partes"], no_parts: ["Write a (name), a [name] or a <name> in the sentence to add parts.", "Escreva (nome), [nome] ou <nome> na frase para criar partes.", "Escribe (nombre), [nombre] o <nombre> en la frase para añadir partes."],
+  accepts: ["Accepts", "Aceita", "Acepta"], starts: ["Starts with", "Começa com", "Empieza con"], field: ["Field", "Campo", "Campo"],
+  options: ["Options, one per line: value = words", "Opções, uma por linha: valor = palavras", "Opciones, una por línea: valor = palabras"], least: ["Smallest", "Menor", "Mínimo"], most: ["Biggest", "Maior", "Máximo"],
+  inside: ["More blocks go inside", "Mais blocos vão dentro", "Dentro van más bloques"],
+  look: ["The look", "O visual", "El aspecto"], color: ["Color", "Cor", "Color"], skin: ["Skin", "Estilo", "Estilo"], pattern: ["Pattern", "Estampa", "Estampado"], size: ["Size", "Tamanho", "Tamaño"], form: ["Shape", "Forma", "Forma"], corners: ["Corners", "Cantos", "Esquinas"], icon: ["Icon", "Ícone", "Icono"], same: ["As the editor", "Como o editor", "Como el editor"],
+  code: ["The Velo code", "O código Velo", "El código Velo"],
+  code_tip: ["Click a part to put it in the code. In a block that starts a string, $rest is everything that hangs below.", "Clique numa parte para pôr no código. Num bloco que começa um cordão, $rest é tudo que fica pendurado.", "Haz clic en una parte para ponerla en el código. En un bloque que empieza un cordel, $rest es todo lo que cuelga."],
+  before: ["Code that must come before (a function, a class)", "Código que precisa vir antes (uma função, uma classe)", "Código que debe ir antes (una función, una clase)"], uses: ["Modules it uses, separated by commas", "Módulos que ele usa, separados por vírgula", "Módulos que usa, separados por comas"], waits: ["Its code waits (it has await)", "O código dele espera (tem await)", "Su código espera (tiene await)"],
+  tip: ["Help shown when the mouse stops on it", "Ajuda que aparece quando o mouse para nele", "Ayuda que aparece al detener el ratón"],
+  drawer: ["The drawer in the shelf", "A gaveta na estante", "El cajón del estante"], name: ["Name", "Nome", "Nombre"],
+  data: ["Pack (data)", "Pacote (dados)", "Paquete (datos)"], velo: ["Velo", "Velo", "Velo"], js: ["JavaScript", "JavaScript", "JavaScript"],
+  copy_code: ["Copy", "Copiar", "Copiar"], download: ["Download", "Baixar", "Descargar"], open: ["Open a pack", "Abrir um pacote", "Abrir un paquete"], copied: ["Copied", "Copiado", "Copiado"], bad: ["This file is not a pack of blocks.", "Este arquivo não é um pacote de blocos.", "Este archivo no es un paquete de bloques."],
+  none: ["None", "Nenhum", "Ninguno"],
+  bad_id: ["Use letters, numbers and dots, like robot.jump", "Use letras, números e pontos, como robot.jump", "Usa letras, números y puntos, como robot.jump"],
+}
+let FIELD_KINDS = ["choice", "text", "number", "name", "switch", "color", "slider", "angle", "date", "key", "grid", "long"]
+
+let lang = page_lang()
+document.documentElement.lang = lang
+let say = k => W[k] == nil ? k : at(W[k], lang)
+if lang != "en" { document.querySelector("header.top").outerHTML = top_bar(lang, "maker") }
+choose_lang()
+
+let first_pack = () => ({
+  name: "Magic", drawer: {label: at(["Magic", "Magia", "Magia"], lang), icon: "celebration", color: "#7a3fd0"},
+  blocks: [
+    {id: "magic.spell", kind: "step", say: {en: "cast [spell] with power (power)", pt: "lançar [spell] com poder (power)", es: "lanzar [spell] con poder (power)"},
+      parts: {spell: {field: "choice", value: "fire", options: "fire = fire\nice = ice\nwind = wind"}, power: {type: "number", value: "5"}},
+      look: {icon: "bolt"}, code: "print(\"$spell \" + \"*\".repeat($~power))", tip: ""},
+    {id: "magic.luck", kind: "value", gives: "number", say: {en: "luck of the day", pt: "sorte do dia", es: "suerte del día"}, parts: {}, look: {icon: "star"}, code: "random.int(1, 10)", uses: "random", tip: ""},
+  ],
+})
+fn restore() {
+  try {
+    let p = JSON.parse(recall("maker"))
+    return is_map(p) and is_list(p.blocks) and p.blocks.length > 0 ? p : first_pack()
+  } catch e { return first_pack() }
+}
+var work = restore()
+var now_ = 0
+var tab = "data"
+let block = () => work.blocks[now_]
+
+# ---------- the pack ----------
+fn number_or(x, other) = x != nil and str(x).trim() != "" and Number.isFinite(Number(x)) ? Number(x) : other
+fn names_in(b) {
+  let out = []
+  for l in ["en", "pt", "es"] {
+    for row in read_say(b.say[l] ?? "") { for it in row { if it.n != nil and not out.some(o => o.n == it.n) { out.push(it) } } }
+  }
+  return out
+}
+fn spec_of(b) {
+  let parts = {}
+  for it in names_in(b) {
+    if it.t == "body" { continue }
+    let p = b.parts[it.n] ?? {}
+    if it.t == "socket" {
+      let type_ = p.type ?? "any"
+      let o = {type: type_}
+      if str(p.value ?? "") != "" { o.value = type_ == "number" ? number_or(p.value, 0) : p.value }
+      parts[it.n] = o
+      continue
+    }
+    let kind = p.field ?? "text"
+    let o = {field: kind}
+    if kind == "choice" {
+      let list = str(p.options ?? "").split("\n").map(l => l.split("=").map(x => x.trim())).filter(x => x[0] != "").map(x => [x[0], x.length > 1 ? x.slice(1).join("=") : x[0]])
+      o.options = list.length > 0 ? list : [["a", "a"]]
+      o.value = o.options.some(x => x[0] == p.value) ? p.value : o.options[0][0]
+    } else if kind == "name" {
+      o.bind = "use"
+      if str(p.value ?? "") != "" { o.suggest = p.value }
+    } else if ["number", "slider", "angle"].includes(kind) {
+      o.value = number_or(p.value, 0)
+      for k in ["min", "max"] { if number_or(p[k], nil) != nil { o[k] = Number(p[k]) } }
+    } else if kind == "switch" { o.value = p.value == "true" or p.value == true }
+    else if str(p.value ?? "") != "" { o.value = p.value }
+    else if kind == "color" { o.value = "#d6456b" }
+    parts[it.n] = o
+  }
+  let say_ = {}
+  for l in ["en", "pt", "es"] { if str(b.say[l] ?? "").trim() != "" { say_[l] = b.say[l] } }
+  let out = {id: b.id, group: work.drawer.id ?? "mine_" + work.name.toLowerCase().replace(RegExp("[^a-z0-9]+", "g"), "_"), say: keys(say_).length == 1 ? values(say_)[0] : (keys(say_).length == 0 ? b.id : say_)}
+  if b.kind == "value" { out.gives = b.gives ?? "any" } else if b.kind != "step" { out.role = b.kind }
+  if keys(parts).length > 0 { out.parts = parts }
+  let look = {}
+  for k in ["icon", "color", "skin", "pattern", "size", "form"] { if str(b.look[k] ?? "") != "" { look[k] = b.look[k] } }
+  if number_or(b.look.radius, nil) != nil { look.radius = Number(b.look.radius) }
+  if keys(look).length > 0 { out.look = look }
+  if str(b.tip ?? "") != "" { out.tip = b.tip }
+  if b.waits == true { out.waits = true }
+  let code = str(b.code ?? "")
+  let uses = str(b.uses ?? "").split(",").map(x => x.trim()).filter(x => x != "")
+  let before = str(b.before ?? "").trim()
+  if uses.length > 0 or before != "" {
+    let c = {text: code}
+    if uses.length > 0 { c.uses = uses }
+    if before != "" { c.before = before }
+    out.code = {velo: c}
+  } else { out.code = code }
+  return out
+}
+fn make_pack() {
+  let specs = work.blocks.map(spec_of)
+  let g = {}
+  g[specs[0].group] = {label: work.drawer.label, icon: work.drawer.icon, color: work.drawer.color}
+  return {name: work.name, groups: g, blocks: specs}
+}
+
+# Data as Velo or JavaScript text.
+fn as_text(x, deep = 0) {
+  let velo_ = tab == "velo"
+  if is_str(x) {
+    let s = JSON.stringify(x)
+    return velo_ ? s.replaceAll("\{", "\\\{").replaceAll("\}", "\\\}") : s
+  }
+  if x == nil { return velo_ ? "nil" : "null" }
+  if is_list(x) { return "[" + x.map(v => as_text(v, deep + 1)).join(", ") + "]" }
+  if is_map(x) {
+    let inner = keys(x).map(k => (RegExp("^[a-zA-Z_][a-zA-Z0-9_]*$").test(k) ? k : as_text(k)) + ": " + as_text(x[k], deep + 1))
+    let one = "\{" + inner.join(", ") + "\}"
+    if one.length < 90 or deep > 2 { return one }
+    let pad = "  ".repeat(deep + 1)
+    return "\{\n" + inner.map(l => pad + l).join(",\n") + "\n" + "  ".repeat(deep) + "\}"
+  }
+  return str(x)
+}
+fn result() {
+  let p = make_pack()
+  if tab == "data" { return JSON.stringify(p, nil, 2) }
+  let g = keys(p.groups)[0]
+  let lines = tab == "velo" ? ["use \"./cordel/cordel\" as cordel", "", "let kit = cordel.kit()"] : ["const kit = Cordel.kit();"]
+  let end = tab == "velo" ? "" : ";"
+  lines.push("kit.group({as_text(g)}, {as_text(p.groups[g], 2)}){end}")
+  for b in p.blocks {
+    let o = {}
+    for k, v in b { if k != "id" { o[k] = v } }
+    lines.push("kit.define({as_text(b.id)}, {as_text(o)}){end}")
+  }
+  lines.push(tab == "velo" ? "\nlet editor = cordel.mount(\"#app\", \{kit: kit\})" : "\nconst editor = Cordel.mount(\"#app\", \{ kit \});")
+  return lines.join("\n") + "\n"
+}
+
+# ---------- trying it ----------
+let kit = cordel.kit()
+let try_doc = () => {
+  let doc = cordel.new_doc(work.name)
+  let good = work.blocks.filter(b => good_id(b.id))
+  let mine = good.filter(b => b.kind != "start" and b.kind != "value").map(b => kit.make(b.id))
+  for v in good.filter(b => b.kind == "value") {
+    let s = kit.make("talk.say")
+    s.slots.text = kit.make(v.id)
+    mine.push(s)
+  }
+  var y = 40
+  for b in good.filter(b => b.kind == "start") {
+    doc.sheets[0].threads.push({x: 40, y: y, blocks: [kit.make(b.id), kit.make("talk.say")]})
+    y += 180
+  }
+  doc.sheets[0].threads.push({x: 40, y: y, blocks: [kit.make("start.run"), ...mine]})
+  return doc
+}
+fn good_id(id) = RegExp("^[A-Za-z][A-Za-z0-9_.-]*$").test(str(id ?? ""))
+
+let ed = cordel.mount("#try", {lang: lang, theme: "auto", kit: kit, side: ["run", "code", "look", "problems"], map: false})
+var known = []
+var broken = nil
+let refresh = (fresh_doc = false) => {
+  remember("maker", JSON.stringify(work))
+  let p = make_pack()
+  for id in known { kit.remove(id) }
+  kit.groups = kit.groups.filter(g => g.from_maker != true)
+  known = p.blocks.map(b => b.id).filter(good_id)
+  try {
+    kit.load({...p, blocks: p.blocks.filter(b => good_id(b.id))})
+    for id in keys(p.groups) { kit.group(id, {from_maker: true}) }
+    # the new drawer goes first
+    kit.groups.sort((a, b) => (a.from_maker == true ? 0 : 1) - (b.from_maker == true ? 0 : 1))
+  } catch e { print(e.message) }
+  ed.refresh_kit()
+  if fresh_doc { ed.load(try_doc()) }
+  show_code()
+}
+let code_box = document.querySelector("#code")
+let show_code = () => {
+  code_box.textContent = result()
+  if tab == "velo" { colored(code_box) }
+}
+
+# ---------- the form ----------
+let form = document.querySelector("#form")
+let e = (tag, props = {}, ...kids) => {
+  let x = dom.create(tag, props)
+  x.append(...kids.filter(k => k != nil))
+  return x
+}
+var wait = nil
+let later = (doc = false) => {
+  clearTimeout(wait)
+  wait = setTimeout(() => refresh(doc), 180)
+}
+# A labeled input. where[key] is what it changes.
+let input = (label, where, key, o = {}) => {
+  let i = o.area == true ? e("textarea", {rows: str(o.rows ?? 3), spellcheck: "false"}) : e("input", {type: o.type ?? "text", spellcheck: "false"})
+  i.value = str(where[key] ?? o.value ?? "")
+  if o.hint != nil { i.placeholder = o.hint }
+  i.addEventListener("input", () => {
+    where[key] = i.value
+    if o.then != nil { o.then(i) }
+    later(o.doc == true)
+  })
+  let f = e("label", {class: "f"}, e("span", {}, label), i)
+  return f
+}
+let menu = (label, where, key, list, o = {}) => {
+  let s = e("select", {}, ...list.map(x => {
+    let one = e("option", {value: x[0]}, x[1])
+    if str(where[key] ?? o.value ?? "") == x[0] { one.selected = true }
+    return one
+  }))
+  s.addEventListener("change", () => {
+    where[key] = s.value
+    if o.draw != false { draw_form() }
+    refresh(o.doc == true)
+  })
+  return e("label", {class: "f"}, e("span", {}, label), s)
+}
+let icons_box = (where, none) => {
+  let box = e("div", {class: "mk-icons", role: "group", "aria-label": say("icon")})
+  for n in [...(none ? [""] : []), ...keys(ICONS)] {
+    let b = e("button", {type: "button", title: n == "" ? say("none") : n.replaceAll("_", " "), "aria-label": n == "" ? say("none") : n, class: (where.icon ?? "") == n ? "on" : ""}, icon(n == "" ? "block" : n, 22))
+    b.addEventListener("click", () => {
+      where.icon = n
+      for x in box.children { x.classList.toggle("on", x.isSameNode(b)) }
+      refresh()
+    })
+    box.append(b)
+  }
+  return e("div", {class: "f"}, e("span", {}, say("icon")), box)
+}
+let with_same = list => [["", say("same")], ...list.map(x => [x, ed.say(x)])]
+let type_names = () => keys(TYPES).map(x => [x, ed.say("type_" + x) == "type_" + x ? x : ed.say("type_" + x)])
+
+let part_form = (b, it) => {
+  if b.parts[it.n] == nil { b.parts[it.n] = {} }
+  let p = b.parts[it.n]
+  let box = e("div", {class: "part"}, e("b", {}, it.t == "socket" ? "({it.n})" : it.t == "field" ? "[{it.n}]" : "<{it.n}>"))
+  if it.t == "body" {
+    box.append(e("p", {class: "hint"}, say("inside")))
+    return box
+  }
+  if it.t == "socket" {
+    box.append(e("div", {class: "grid2"}, menu(say("accepts"), p, "type", type_names(), {value: "any", doc: true}), input(say("starts"), p, "value", {doc: true})))
+    return box
+  }
+  if p.field == nil { p.field = "choice" }
+  box.append(e("div", {class: "grid2"}, menu(say("field"), p, "field", FIELD_KINDS.map(k => [k, k]), {doc: true}), input(say("starts"), p, "value", {doc: true})))
+  if p.field == "choice" { box.append(input(say("options"), p, "options", {area: true, rows: 4, doc: true, hint: "red = red\nblue = blue"})) }
+  if ["number", "slider"].includes(p.field) { box.append(e("div", {class: "grid2"}, input(say("least"), p, "min", {doc: true}), input(say("most"), p, "max", {doc: true}))) }
+  return box
+}
+
+let draw_form = () => {
+  let b = block()
+  if b.parts == nil { b.parts = {} }
+  if b.look == nil { b.look = {} }
+  if b.say == nil { b.say = {} }
+  let top = form.scrollTop
+  form.replaceChildren(e("h1", {}, say("title")), e("p", {class: "hint"}, say("intro")))
+  let list = e("div", {class: "mk-list"})
+  work.blocks.forEach((x, i) => {
+    let c = e("button", {type: "button", class: i == now_ ? "on" : ""}, x.id == "" ? "?" : x.id)
+    c.addEventListener("click", () => {
+      now_ = i
+      draw_form()
+    })
+    list.append(c)
+  })
+  let tool = (name, key, run) => {
+    let c = e("button", {type: "button", title: say(key), "aria-label": say(key)}, icon(name, 18))
+    c.addEventListener("click", () => {
+      run()
+      draw_form()
+      refresh(true)
+    })
+    list.append(c)
+  }
+  tool("add", "add", () => {
+    work.blocks.push({id: fresh_id("my.block"), kind: "step", say: {en: "my block (x)"}, parts: {x: {type: "any", value: "1"}}, look: {}, code: "print($~x)", tip: ""})
+    now_ = work.blocks.length - 1
+  })
+  tool("content_copy", "copy", () => {
+    let c = JSON.parse(JSON.stringify(b))
+    c.id = fresh_id(b.id)
+    work.blocks.push(c)
+    now_ = work.blocks.length - 1
+  })
+  if work.blocks.length > 1 {
+    tool("delete", "remove", () => {
+      work.blocks.splice(now_, 1)
+      now_ = max(0, now_ - 1)
+    })
+  }
+  form.append(list)
+
+  # the parts under the sentence change while the sentence is typed
+  let parts = e("div")
+  let chips = e("div", {class: "chips"})
+  let code = input(say("code"), b, "code", {area: true, rows: 4})
+  let area = code.querySelector("textarea")
+  let draw_parts = () => {
+    let names = names_in(b)
+    parts.replaceChildren(...(names.length == 0 ? [e("p", {class: "hint"}, say("no_parts"))] : names.map(it => part_form(b, it))))
+    chips.replaceChildren(...[...names.map(x => "$" + x.n), ...(b.kind == "start" ? ["$rest"] : [])].map(n => {
+      let c = e("button", {type: "button"}, n)
+      c.addEventListener("click", () => {
+        area.setRangeText(n, area.selectionStart, area.selectionEnd, "end")
+        area.focus()
+        b.code = area.value
+        later()
+      })
+      return c
+    }))
+  }
+  form.append(e("h2", {}, say("sentence")), e("p", {class: "hint"}, say("sentence_tip")))
+  for l in [["en", "English"], ["pt", "Português"], ["es", "Español"]] { form.append(input(l[1], b.say, l[0], {doc: true, then: draw_parts})) }
+  let kinds = ["step", "value", "end", "start"].map(k => [k, say(k)])
+  form.append(e("div", {class: "grid2"}, menu(say("kind"), b, "kind", kinds, {doc: true}), b.kind == "value" ? menu(say("gives"), b, "gives", type_names(), {value: "any"}) : nil))
+  let wrong = e("p", {class: "hint bad"}, say("bad_id"))
+  wrong.hidden = good_id(b.id)
+  form.append(input(say("id"), b, "id", {doc: true, then: i => {
+    wrong.hidden = good_id(b.id)
+    list.children[now_].textContent = b.id
+  }}), wrong)
+
+  form.append(e("h2", {}, say("parts")), parts)
+  form.append(e("h2", {}, say("code")), e("p", {class: "hint"}, say("code_tip")), chips, code)
+  form.append(input(say("before"), b, "before", {area: true, rows: 3}), input(say("uses"), b, "uses", {hint: "random, math"}))
+  let waits = e("input", {type: "checkbox"})
+  waits.checked = b.waits == true
+  waits.addEventListener("change", () => {
+    b.waits = waits.checked
+    refresh()
+  })
+  form.append(e("label", {class: "f", style: "display:flex;gap:9px;align-items:center"}, waits, say("waits")))
+
+  let color = input(say("color"), b.look, "color", {type: "color", value: work.drawer.color})
+  form.append(e("h2", {}, say("look")), icons_box(b.look, true), e("div", {class: "grid3"}, color,
+    menu(say("skin"), b.look, "skin", [["", say("same")], ...["paper", "solid", "outline", "woodcut", "glass"].map(x => [x, ed.say("skin_" + x)])], {draw: false}),
+    menu(say("pattern"), b.look, "pattern", [["", say("none")], ...["dots", "stripes", "grid", "waves"].map(x => [x, ed.say("pattern_" + x)])], {draw: false}),
+    menu(say("size"), b.look, "size", ["", "small", "big"].map(x => [x, ed.say("size_" + (x == "" ? "normal" : x))]), {draw: false}),
+    b.kind == "value" ? menu(say("form"), b.look, "form", ["", "pill", "note", "cut", "bracket", "soft"].map(x => [x, x == "" ? say("same") : x]), {draw: false}) : nil,
+    input(say("corners"), b.look, "radius", {type: "number", hint: "12"})))
+  form.append(input(say("tip"), b, "tip"))
+
+  form.append(e("h2", {}, say("drawer")), e("div", {class: "grid2"}, input(say("name"), work.drawer, "label", {then: i => { work.name = i.value }}), input(say("color"), work.drawer, "color", {type: "color"})), icons_box(work.drawer, false))
+  draw_parts()
+  form.scrollTop = top
+}
+fn fresh_id(base) {
+  var i = 2
+  var id = work.blocks.some(b => b.id == base) ? base + i : base
+  while work.blocks.some(b => b.id == id) {
+    i += 1
+    id = base + i
+  }
+  return id
+}
+
+# ---------- taking it away ----------
+let bar = document.querySelector("#bar")
+let file = e("input", {type: "file", accept: ".json,application/json", hidden: true})
+file.addEventListener("change", async () => {
+  let f = file.files[0]
+  if f == nil { return nil }
+  try {
+    open_pack(JSON.parse(await f.text()))
+    now_ = 0
+    draw_form()
+    refresh(true)
+  } catch x { ed.toast(say("bad"), "bad") }
+  file.value = ""
+})
+# A pack back into the form.
+fn open_pack(p) {
+  let g = keys(p.groups ?? {})[0]
+  let info = g == nil ? {} : p.groups[g]
+  let blocks = p.blocks.map(b => {
+    let parts = {}
+    for k, v in b.parts ?? {} {
+      parts[k] = {...v}
+      if is_list(v.options) { parts[k].options = v.options.map(o => str(o[0]) + " = " + pick(o[1], lang)).join("\n") }
+      if v.suggest != nil { parts[k].value = pick(v.suggest, lang) }
+    }
+    let c = is_str(b.code) ? {text: b.code} : (is_str(b.code?.velo) ? {text: b.code.velo} : b.code?.velo ?? {})
+    return {id: str(b.id), kind: b.gives != nil ? "value" : b.role ?? "step", gives: is_list(b.gives) ? b.gives[0] : b.gives, say: is_str(b.say) ? {en: b.say} : {...b.say}, parts: parts, look: {...(b.look ?? {})}, code: c.text ?? "", uses: (c.uses ?? []).join(", "), before: c.before ?? "", tip: pick(b.tip, lang), waits: b.waits == true}
+  })
+  if blocks.length == 0 { throw Error("empty") }
+  work = {name: str(p.name ?? "pack"), drawer: {id: g, label: pick(info.label ?? g ?? "Pack", lang), icon: info.icon ?? "extension", color: info.color ?? "#6a5ae0"}, blocks: blocks}
+}
+let draw_bar = () => {
+  bar.replaceChildren(file)
+  for t in ["data", "velo", "js"] {
+    let b = e("button", {type: "button", class: "btn small" + (t == tab ? " main" : ""), "aria-pressed": t == tab ? "true" : "false"}, say(t))
+    b.addEventListener("click", () => {
+      tab = t
+      draw_bar()
+      show_code()
+    })
+    bar.append(b)
+  }
+  let b = (name, key, run) => {
+    let x = e("button", {type: "button", class: "btn small"}, icon(name, 18), say(key))
+    x.addEventListener("click", run)
+    bar.append(x)
+  }
+  bar.append(e("span", {class: "grow"}))
+  b("content_copy", "copy_code", () => {
+    ed.copy_text(result())
+    ed.toast(say("copied"))
+  })
+  b("download", "download", () => ed.download((work.name == "" ? "pack" : work.name.toLowerCase().replace(RegExp("[^a-z0-9]+", "g"), "-")) + {data: ".json", velo: ".velo", js: ".js"}[tab], result(), "text/plain"))
+  b("folder_open", "open", () => file.click())
+}
+
+draw_bar()
+draw_form()
+refresh(true)
+if ed.root.clientWidth > 1150 { ed.open_side("code") }

@@ -1,0 +1,89 @@
+# The first page, as text: the build writes it in English, the browser writes it again in the other languages.
+use "./top" { at, top_bar, foot }
+use "./icons" { ic }
+
+let T = {
+  title: ["Put a block editor on your website", "Ponha um editor de blocos no seu site", "Pon un editor de bloques en tu sitio web"],
+  lead: ["Cordel is a kit for making visual programming sites. Blocks hang on a string, you can redesign every one of them, and they become native Velo code that runs right there.",
+    "O Cordel é um kit para criar sites de programação visual. Os blocos ficam pendurados num cordão, você redesenha cada um deles, e eles viram código Velo nativo que roda ali mesmo.",
+    "Cordel es un kit para crear sitios de programación visual. Los bloques cuelgan de un cordel, puedes rediseñar cada uno, y se convierten en código Velo nativo que se ejecuta ahí mismo."],
+  open: ["Open the Studio", "Abrir o Studio", "Abrir el Studio"],
+  read: ["Read the guide", "Ler o guia", "Leer la guía"],
+  stage: ["This is a real editor. Press Run, change a number, drag a block.", "Este é um editor de verdade. Aperte Rodar, mude um número, arraste um bloco.", "Este es un editor de verdad. Pulsa Ejecutar, cambia un número, arrastra un bloque."],
+  embed_h: ["Two lines put it on any page", "Duas linhas põem o editor em qualquer página", "Dos líneas lo ponen en cualquier página"],
+  embed_p: ["Your page can be plain HTML, use any framework, or be written in Velo. There is nothing to install and no server to run.",
+    "Sua página pode ser HTML puro, usar qualquer framework ou ser escrita em Velo. Não precisa instalar nada nem ter servidor.",
+    "Tu página puede ser HTML puro, usar cualquier framework o estar escrita en Velo. No hay nada que instalar ni servidor que mantener."],
+  look_h: ["Every block can look the way you want", "Cada bloco pode ter a cara que você quiser", "Cada bloque puede verse como tú quieras"],
+  look_p: ["Skins, shapes, sizes, patterns, icons, pictures, fonts and themes. Change one block, one kind of block or all of them, and let the people who use your site do it too.",
+    "Estilos, formas, tamanhos, estampas, ícones, imagens, fontes e temas. Mude um bloco, um tipo de bloco ou todos, e deixe quem usa o seu site mudar também.",
+    "Estilos, formas, tamaños, estampados, iconos, imágenes, fuentes y temas. Cambia un bloque, un tipo de bloque o todos, y deja que quienes usan tu sitio también lo hagan."],
+  own_h: ["Write a sentence, get a block", "Escreva uma frase e ganhe um bloco", "Escribe una frase y obtén un bloque"],
+  own_p: ["Parentheses are places for values, brackets are menus and other fields, and <do> is a place for more blocks. The Block maker does it without any code.",
+    "Parênteses são lugares para valores, colchetes são menus e outros campos, e <do> é um lugar para mais blocos. O Criador de blocos faz isso sem código nenhum.",
+    "Los paréntesis son lugares para valores, los corchetes son menús y otros campos, y <do> es un lugar para más bloques. El Creador de bloques lo hace sin nada de código."],
+  own_a: ["Open the Block maker", "Abrir o Criador de blocos", "Abrir el Creador de bloques"],
+  code_h: ["Code turns back into blocks", "O código volta a ser blocos", "El código vuelve a ser bloques"],
+  code_p: ["Change the program on the left and watch the blocks follow. Students can move from blocks to text at their own pace, and nothing is lost on the way.",
+    "Mude o programa à esquerda e veja os blocos acompanharem. Os alunos passam dos blocos para o texto no ritmo deles, e nada se perde no caminho.",
+    "Cambia el programa de la izquierda y mira cómo lo siguen los bloques. Los alumnos pasan de los bloques al texto a su ritmo, y nada se pierde en el camino."],
+  work_h: ["Less dragging, more making", "Menos arrastar, mais fazer", "Menos arrastrar, más crear"],
+  site_h: ["A whole site made this way", "Um site inteiro feito assim", "Un sitio entero hecho así"],
+  site_p: ["Robot garden has its own blocks, its own look and its own rules. It is one Velo file, and you can start from it.",
+    "O Jardim do robô tem blocos, visual e regras próprios. É um arquivo Velo só, e você pode começar a partir dele.",
+    "El Jardín del robot tiene sus propios bloques, su propio aspecto y sus propias reglas. Es un solo archivo Velo, y puedes empezar a partir de él."],
+  site_a: ["Play in the Robot garden", "Jogar no Jardim do robô", "Jugar en el Jardín del robot"],
+  knobs: ["Skin", "Estilo", "Estilo"],
+}
+let WORK = [
+  ["bolt", ["Press / and type what you want: \"repeat 5\" or even \"x = 2 * 3\".", "Aperte / e escreva o que quer: \"repetir 5\" ou até \"x = 2 * 3\".", "Pulsa / y escribe lo que quieres: \"repetir 5\" o incluso \"x = 2 * 3\"."]],
+  ["drag_indicator", ["Drag a card and what hangs below comes along. Drag its bead and only that block moves.", "Arraste um cartão e o que está pendurado vem junto. Arraste a conta e só aquele bloco se move.", "Arrastra una tarjeta y lo que cuelga viene con ella. Arrastra su cuenta y solo se mueve ese bloque."]],
+  ["select_all", ["Wrap blocks in a loop, or change one block into another, without taking anything apart.", "Envolva blocos numa repetição, ou troque um bloco por outro, sem desmontar nada.", "Envuelve bloques en un bucle, o cambia un bloque por otro, sin desarmar nada."]],
+  ["footprint", ["Run slowly, pause on a block, go one step at a time and watch the variables.", "Rode devagar, pause num bloco, ande um passo por vez e veja as variáveis.", "Ejecuta despacio, pausa en un bloque, avanza un paso cada vez y mira las variables."]],
+  ["warning", ["Problems show up before you run, with a click to the block.", "Os problemas aparecem antes de rodar, com um clique até o bloco.", "Los problemas aparecen antes de ejecutar, con un clic hasta el bloque."]],
+  ["keyboard", ["Everything works with the keyboard, on phones, and in three languages.", "Tudo funciona pelo teclado, no celular e em três idiomas.", "Todo funciona con el teclado, en el móvil y en tres idiomas."]],
+]
+
+pub let EMBED = """<div data-cordel style="height: 600px"></div>
+<script type="module" src="https://iagolirapasssos.github.io/cordel/cordel.js"></script>"""
+
+pub let OWN = """kit.define("lamp.blink", \{
+  say: "blink the [color] lamp (times) times",
+  parts: \{
+    color: \{field: "choice", value: "red", options: [["red", "red"], ["blue", "blue"]]\},
+    times: \{type: "number", value: 3\},
+  \},
+  look: \{icon: "lightbulb", color: "#b7791f"\},
+  code: "lamp.blink(\\"$color\\", $times)",
+\})"""
+
+pub let BOTH = """let names = ["Ana", "Bia", "Caio"]
+for name in names \{
+  if len(name) > 3 \{
+    print("\{name\} has a long name")
+  \} else \{
+    print("\{name\} has a short name")
+  \}
+\}
+"""
+
+pub fn safe(s) = s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+
+pub fn home_html(lang) {
+  let s = k => safe(at(T[k], lang))
+  return """{top_bar(lang, "home")}
+<main>
+<div class="wrap hero"><h1>{s("title")}</h1><p>{s("lead")}</p>
+<div class="row"><a class="btn main" href="studio.html">{ic("play_arrow")}{s("open")}</a><a class="btn" href="docs.html">{ic("menu_book")}{s("read")}</a></div></div>
+<div class="wrap"><div class="stagebox" id="stage"></div><p class="cap">{s("stage")}</p></div>
+<section class="wrap string"><ol>
+<li style="--c:#c2410c"><h2>{s("embed_h")}</h2><p>{s("embed_p")}</p><div style="margin-top:24px"><pre id="embed">{safe(EMBED)}</pre></div></li>
+<li style="--c:#6a5ae0"><h2>{s("look_h")}</h2><p>{s("look_p")}</p><div style="margin-top:24px"><div class="knobs" id="skins" role="group" aria-label="{s("knobs")}"></div><div class="knobs" id="themes"></div><div class="mini" id="looks" style="height:360px"></div></div></li>
+<li style="--c:#b7791f"><h2>{s("own_h")}</h2><p>{s("own_p")}</p><div class="two"><pre data-velo>{safe(OWN)}</pre><div><div class="mini" id="own" style="height:200px"></div><p style="margin-top:18px"><a class="btn small" href="maker.html">{ic("extension")}{s("own_a")}</a></p></div></div></li>
+<li style="--c:#0c8f7d"><h2>{s("code_h")}</h2><p>{s("code_p")}</p><div class="two"><textarea id="both-code" spellcheck="false" aria-label="Velo"></textarea><div class="mini" id="both"></div></div></li>
+<li style="--c:#2f6fc4"><h2>{s("work_h")}</h2><ul class="work">{WORK.map(w => "<li>" + ic(w[0]) + "<span>" + safe(at(w[1], lang)) + "</span></li>").join("")}</ul></li>
+<li style="--c:#d6456b;padding-bottom:20px"><h2>{s("site_h")}</h2><p>{s("site_p")}</p><p style="margin-top:20px"><a class="btn" href="garden.html">{ic("smart_toy")}{s("site_a")}</a></p></li>
+</ol></section>
+</main>
+{foot(lang)}"""
+}

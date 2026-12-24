@@ -59,7 +59,7 @@ fn number_field(f) {
 
 fn area(f, cls) {
   let v = str(f.value ?? "")
-  if not f.live { return h("span", {class: "cd-fixed text " + cls}, v == "" ? "..." : v.split("\n")[0].slice(0, 24)) }
+  if not f.live { return h("span", {class: "cd-fixed text " + cls}, v == "" ? "..." : v.split("\n")[0].slice(0, f.full == true ? 400 : 24)) }
   let t = h("textarea", {class: "cd-area " + cls, rows: "1", spellcheck: "false", "aria-label": f.name})
   t.value = v
   let size = () => {
@@ -229,7 +229,7 @@ fn key_field(f) {
   if not f.live { return b }
   b.addEventListener("click", () => {
     b.textContent = "..."
-    b.classList.add("wait")
+    b.classList.add("cd--wait")
     let take = e => {
       e.preventDefault()
       e.stopPropagation()
@@ -240,7 +240,7 @@ fn key_field(f) {
     b.focus()
   })
   b.addEventListener("blur", () => {
-    b.classList.remove("wait")
+    b.classList.remove("cd--wait")
     b.textContent = f.value == " " ? "Space" : str(f.value ?? "?")
   })
   return b
@@ -259,7 +259,7 @@ fn grid_field(f) {
     for x in 0..w {
       let c = h("button", {type: "button", class: "cd-dot" + (str(v[y]).charAt(x) == "1" ? " on" : ""), "aria-label": "{x + 1}, {y + 1}"})
       let put = on => {
-        c.classList.toggle("on", on)
+        c.classList.toggle("cd--on", on)
         v[y] = str(v[y]).slice(0, x) + (on ? "1" : "0") + str(v[y]).slice(x + 1)
         f.set(v.slice(), true)
       }
@@ -267,7 +267,7 @@ fn grid_field(f) {
         c.addEventListener("pointerdown", e => {
           e.stopPropagation()
           if c.hasPointerCapture(e.pointerId) { c.releasePointerCapture(e.pointerId) }
-          paint = not c.classList.contains("on")
+          paint = not c.classList.contains("cd--on")
           put(paint)
         })
         c.addEventListener("pointerenter", e => { if e.buttons > 0 and paint != nil { put(paint) } })
@@ -275,7 +275,7 @@ fn grid_field(f) {
           if e.key == " " or e.key == "Enter" {
             e.preventDefault()
             e.stopPropagation()
-            put(not c.classList.contains("on"))
+            put(not c.classList.contains("cd--on"))
           }
         })
       }

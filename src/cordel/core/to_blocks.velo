@@ -4,6 +4,7 @@ use "./read" { Reader }
 use "./doc" { new_doc, add_var, var_by_name, with_ids, put_thread, find }
 use "./util" { uid }
 use "./generate" { indent }
+use "./patterns" { patterns_of, match_pattern }
 
 let KNOWN_USES = ["math", "random", "date", "dom", "maps", "json"]
 let CHANGES = ["sqrt", "abs", "round", "floor", "ceil"]
@@ -17,6 +18,24 @@ class Builder {
     self.src = src
     self.fns = {}
     self.notes = []
+    self.own = patterns_of(kit)
+    self.uses = set(values(kit.blocks).map(s => s.code?.velo?.uses ?? []).flat())
+  }
+
+  # Is this one of the blocks that somebody added to the kit?
+  fn own_block(node, kind) {
+    for p in self.own[kind] {
+      let got = match_pattern(self.kit, p, node)
+      if got == nil { continue }
+      let b = self.make(p.spec.id)
+      for k, v in got.vals {
+        let part = self.kit.part(b, k, self.doc)
+        b.vals[k] = part.field == "name" ? self.id(v) : v
+      }
+      for k, n in got.slots { self.put(b, k, n) }
+      for k, list in got.bodies { self.body(b, k, list) }
+      return b
+    }
   }
 
   fn id(name) = add_var(self.doc, name).id
@@ -77,6 +96,8 @@ class Builder {
 
   # ---------- values ----------
   fn value(n) {
+    let mine = self.own.value.length > 0 ? self.own_block(n, "value") : nil
+    if mine != nil { return mine }
     match n.t {
       "num" => { return self.make("number.value", {n: n.v}) }
       "str" => { return self.make(n.v.includes("\n") ? "text.long" : "text.value", {s: n.v}) }
@@ -284,7 +305,7 @@ class Builder {
   fn steps(list, low = -1) {
     let out = []
     for i, s in list {
-      if s.t == "use" and KNOWN_USES.includes(s.name) { continue }
+      if s.t == "use" and (KNOWN_USES.includes(s.name) or self.uses.has(s.name)) { continue }
       let from = i == 0 ? low : list[i - 1].to
       let mine = self.notes.filter(n => n.own and n.to <= s.from and n.from >= from and n.used != true)
       # comments right above a step belong to it, the others become note blocks
@@ -310,7 +331,7 @@ class Builder {
   }
   fn body(b, name, list) { b.bodies[name] = list.length == 0 ? [] : self.steps(list, self.src.lastIndexOf("\{", list[0].from)) }
 
-  fn step(s) = self.known_step(s) ?? self.make("code.step", {code: dedent(self.src.slice(s.from, s.to))})
+  fn step(s) = (self.own.step.length > 0 ? self.own_block(s, "step") : nil) ?? self.known_step(s) ?? self.make("code.step", {code: dedent(self.src.slice(s.from, s.to))})
 
   fn known_step(s) {
     match s.t {
@@ -580,7 +601,8 @@ pub fn code_to_doc(kit, code, name = "") {
   b.notes = r.notes
   let names = set([])
   # the helpers that Cordel itself writes are not part of the program
-  let mine = tree.filter(s => not (s.t == "raw" and s.s.startsWith("class Pen ")) and not (s.t == "set" and s.name == "pen" and code.includes("class Pen ")))
+  let before = values(kit.blocks).map(s => str(s.code?.velo?.before ?? "")).filter(x => x != "")
+  let mine = tree.filter(s => not before.some(x => x.includes(code.slice(s.from, s.to).trim())) and not (s.t == "raw" and s.s.startsWith("class Pen ")) and not (s.t == "set" and s.name == "pen" and code.includes("class Pen ")))
   collect(mine, names)
   collect_values(mine, names)
   for n in names { add_var(doc, n) }

@@ -97,8 +97,8 @@ pub class Editor {
   }
   fn resized() {
     let w = self.root.clientWidth
-    self.root.classList.toggle("narrow", w < 820)
-    self.root.classList.toggle("phone", w < 560)
+    self.root.classList.toggle("cd--narrow", w < 820)
+    self.root.classList.toggle("cd--phone", w < 560)
     self.bus.emit("resize")
   }
   # Listeners outside the editor's own elements, removed by destroy().
@@ -145,9 +145,7 @@ pub class Editor {
   }
   fn load(data) {
     let d = read_doc(data)
-    walk_doc(self.kit, d, (b, p) => {
-      if p.kind == "thread" and p.index == 0 { fill(self.kit, d, b, self.lang) }
-    })
+    walk_doc(self.kit, d, (b, p) => { if p.kind == "thread" { fill(self.kit, d, b, self.lang) } })
     self.doc = d
     self.sheet_at = 0
     self.sel = []
@@ -200,6 +198,13 @@ pub class Editor {
       if b != nil { b.vals[name] = value }
     }, "{id}/{name}", quiet)
     if not quiet { self.focus_part(id, name) }
+  }
+
+  # The kit changed while the editor is open: new blocks, other looks.
+  fn refresh_kit() {
+    self.redraw()
+    self.bus.emit("kit")
+    self.bus.emit("change", {label: "kit"})
   }
 
   # ---------- drawing ----------
@@ -272,7 +277,7 @@ pub class Editor {
   fn mark_bad(el, dc) {
     for b in el.querySelectorAll(".cd-b") {
       let now_ = dc.bad[b.dataset.id]
-      b.classList.toggle("warned", now_ != nil)
+      b.classList.toggle("cd--warned", now_ != nil)
     }
   }
   fn is_draft(t) = self.opts.loose != true and self.kit.role(t.blocks[0]) != "start" and self.kit.spec("start.run") != nil
@@ -300,11 +305,11 @@ pub class Editor {
     }
   }
   fn show_sel() {
-    for e in self.world.querySelectorAll(".cd-b.sel") { e.classList.remove("sel") }
+    for e in self.world.querySelectorAll(".cd-b.cd--sel") { e.classList.remove("cd--sel") }
     for id in self.sel {
       let e = self.el_of(id)
       if e != nil {
-        e.classList.add("sel")
+        e.classList.add("cd--sel")
         e.setAttribute("aria-selected", "true")
       }
     }
@@ -377,7 +382,7 @@ pub class Editor {
   }
   fn look_at_start() {
     let b = self.bounds()
-    let phone = self.root.classList.contains("phone")
+    let phone = self.root.classList.contains("cd--phone")
     let z = phone ? 0.85 : 1
     self.view = {z: z, x: 34 - (b?.x ?? 0) * z, y: 26 - (b?.y ?? 0) * z}
     self.apply_view()

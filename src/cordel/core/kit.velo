@@ -88,11 +88,27 @@ pub class Kit {
     let s = {...spec, id: id}
     s.parts = {...(spec.parts ?? {})}
     s.look = {...(spec.look ?? {})}
-    s.code = {...(spec.code ?? {})}
+    s.code = is_str(spec.code) or is_list(spec.code) or spec.code?.text != nil ? {velo: spec.code} : {...(spec.code ?? {})}
     s.clauses = (spec.clauses ?? []).map(c => ({...c, parts: c.parts ?? {}}))
     if s.role == nil { s.role = s.gives != nil ? "value" : "step" }
     self.blocks[id] = s
     if s.group != nil { self.into(s.group, id) }
+    return self
+  }
+
+  # Add blocks written as plain data (a "pack"), for example from a .json file:
+  #   {name: "Robot", groups: {robot: {label: "Robot", icon: "smart_toy", color: "#0b7285"}},
+  #    blocks: [{id: "robot.go", group: "robot", say: "move (n) steps", parts: {n: {type: "number", value: 5}}, code: "robot.go($n)"}]}
+  # A pack holds no functions, so opening one never runs somebody else's code in your page.
+  fn load(data) {
+    let p = is_str(data) ? JSON.parse(data) : JSON.parse(JSON.stringify(data))
+    if not is_map(p) or not is_list(p.blocks) { throw Error("This is not a pack of blocks") }
+    for id, info in p.types ?? {} { self.value_type(id, info) }
+    for id, info in p.groups ?? {} { self.group(id, {label: info.label ?? id, icon: str(info.icon ?? "widgets"), color: str(info.color ?? "#6b7280")}) }
+    for b in p.blocks {
+      if not RegExp("^[A-Za-z0-9_.-]+$").test(str(b.id ?? "")) { throw Error("A block needs an id like robot.go") }
+      self.define(b.id, b)
+    }
     return self
   }
 

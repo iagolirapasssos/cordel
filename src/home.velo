@@ -1,0 +1,68 @@
+# What moves on the first page.
+use dom
+use "./cordel/cordel" as cordel
+use "./site/common" { page_lang, choose_lang, when_seen, colored }
+use "./site/examples" { example_code }
+use "./site/home_page" { home_html, BOTH }
+
+let lang = page_lang()
+document.documentElement.lang = lang
+if lang != "en" { document.body.innerHTML = home_html(lang) }
+choose_lang()
+for p in document.querySelectorAll("pre[data-velo]") { colored(p) }
+
+when_seen("#stage", el => {
+  let ed = cordel.mount(el, {lang: lang, theme: "auto", bar: false, side: ["run", "code", "look"], code: example_code("spiral", lang)})
+  if not ed.root.classList.contains("cd--narrow") { ed.open_side("run") }
+})
+
+when_seen("#looks", el => {
+  let ed = cordel.mount(el, {lang: lang, bar: false, shelf: false, side: [], map: false, code: example_code("guess", lang)})
+  let knobs = (id, names, now_, set_) => {
+    let box = document.querySelector(id)
+    let draw = on => {
+      box.replaceChildren(...names.map(n => {
+        let b = dom.create("button", {type: "button", "aria-pressed": n[0] == on ? "true" : "false"}, n[1])
+        b.addEventListener("click", () => {
+          set_(n[0])
+          draw(n[0])
+        })
+        return b
+      }))
+    }
+    draw(now_)
+  }
+  knobs("#skins", ["paper", "solid", "outline", "woodcut", "glass"].map(s => [s, ed.say("skin_" + s)]), "paper", s => ed.set_skin(s))
+  knobs("#themes", ["paper", "night", "woodcut", "sea", "contrast"].map(s => [s, ed.say("theme_" + s)]), "paper", s => ed.set_theme(s))
+})
+
+when_seen("#own", el => {
+  let kit = cordel.kit()
+  kit.group("lamp", {label: "Lamp", icon: "lightbulb", color: "#b7791f"})
+  kit.define("lamp.blink", {
+    group: "lamp", say: {en: "blink the [color] lamp (times) times", pt: "piscar a lâmpada [color] (times) vezes", es: "parpadear la lámpara [color] (times) veces"},
+    parts: {color: {field: "choice", value: "red", options: [["red", {en: "red", pt: "vermelha", es: "roja"}], ["blue", {en: "blue", pt: "azul", es: "azul"}]]}, times: {type: "number", value: 3}},
+    look: {icon: "lightbulb", color: "#b7791f"},
+    code: "lamp.blink(\"$color\", $times)",
+  })
+  cordel.mount(el, {lang: lang, theme: "auto", kit: kit, bar: false, shelf: false, side: [], map: false, code: "lamp.blink(\"red\", 3)\nfor _ in 0..2 \{ lamp.blink(\"blue\", 1) \}"})
+})
+
+when_seen("#both", el => {
+  let ed = cordel.mount(el, {lang: lang, theme: "auto", bar: false, shelf: false, side: [], map: false, code: BOTH})
+  let area = document.querySelector("#both-code")
+  area.value = BOTH
+  var timer = nil
+  var mine = false
+  area.addEventListener("input", () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      mine = true
+      try { ed.load_code(area.value) } catch e { print(e.message) }
+      mine = false
+    }, 250)
+  })
+  ed.on("change", fn(e) {
+    if not mine and not document.activeElement?.isSameNode(area) { area.value = ed.code() }
+  })
+})

@@ -1,6 +1,0 @@
-html,body{margin:0;height:100%}
-#app{height:100dvh}
-.ex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
-.ex-card{display:grid;gap:4px;padding:14px 16px;text-align:start;border:1.5px solid var(--cd-line);border-radius:14px;background:var(--cd-card);align-content:start}
-.ex-card:hover{border-color:var(--cd-accent)}
-.ex-card span{color:var(--cd-soft)}
