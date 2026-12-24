@@ -52,6 +52,31 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: dist, path: dist }
 
+  # the same kind of processor and the same kind of system (64 bits) as a Raspberry Pi
+  raspberry:
+    needs: computers
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install -g $VELO
+      - uses: actions/download-artifact@v4
+        with: { name: site-computers, path: apps/out/site }
+      - uses: actions/download-artifact@v4
+        with: { name: release-computers, path: apps/out/release }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: velo run apps/try.velo linux-arm run
+      - name: Install the .deb and open it
+        run: |
+          sudo dpkg -i apps/out/release/*_arm64.deb
+          CORDEL_NO_WINDOW=1 cordel-studio > said.txt &
+          sleep 5
+          curl -sf -o page.html "$(cat said.txt)" && grep -q "Cordel Studio" page.html
+          kill %1
+
   windows:
     needs: computers
     runs-on: windows-latest
@@ -257,7 +282,7 @@ jobs:
         with: { name: phone-picture, path: phone.png }
 
   release:
-    needs: [computers, windows, apple, iphone, android, phone]
+    needs: [computers, raspberry, windows, apple, iphone, android, phone]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
