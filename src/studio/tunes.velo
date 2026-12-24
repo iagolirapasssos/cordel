@@ -1,0 +1,152 @@
+# Fields for music: a small piano to choose a note, and a grid to write a tune.
+use "../cordel/view/el" { h, icon }
+use "../stage/sound" { Player }
+use "../stage/synth" { note_number, read_tune }
+
+let NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+let SUNG = {pt: ["Dó", "Dó#", "Ré", "Ré#", "Mi", "Fá", "Fá#", "Sol", "Sol#", "Lá", "Lá#", "Si"], es: ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"]}
+let band = {player: nil}
+fn sing(midi, secs = 0.35) {
+  if band.player == nil { band.player = Player() }
+  band.player.note("piano", midi, secs)
+}
+fn name_of(midi) = NAMES[midi % 12] + str(floor(midi / 12) - 1)
+fn shown(midi, lang) = (SUNG[lang] ?? NAMES)[midi % 12] + " " + str(floor(midi / 12) - 1)
+
+fn note_field(f) {
+  let k = note_number(f.value) ?? 60
+  let b = h("button", {type: "button", class: "cd-choice"}, icon("music_note", 14), shown(k, f.lang))
+  if not f.live { return b }
+  b.addEventListener("click", () => {
+    let keys_ = h("div", {class: "sd-piano"})
+    for m in 48..85 {
+      let black = [1, 3, 6, 8, 10].includes(m % 12)
+      let p = h("button", {type: "button", class: (black ? "sd-black" : "") + (m == k ? " on" : ""), "aria-label": shown(m, f.lang)}, m % 12 == 0 ? str(floor(m / 12) - 1) : "")
+      p.addEventListener("click", () => {
+        sing(m)
+        f.set(m, true)
+        for x in keys_.children { x.classList.remove("cd--on") }
+        p.classList.add("cd--on")
+        b.replaceChildren(icon("music_note", 14), shown(m, f.lang))
+      })
+      keys_.append(p)
+    }
+    f.ed.pop(b, keys_)
+    keys_.scrollLeft = max(0, (k - 52) * 18)
+  })
+  return b
+}
+
+# Tunes are kept as text ("C4 E4 G4:2"), and drawn as a grid: up is higher, right is later.
+fn tune_field(f) {
+  let words = str(f.value ?? "")
+  let b = h("button", {type: "button", class: "cd-choice"}, icon("queue_music", 15), words.length > 26 ? words.slice(0, 25) + "…" : words)
+  if not f.live { return b }
+  b.addEventListener("click", () => {
+    var text = str(f.value ?? "")
+    let STEP = 0.5
+    var cells = []            # one entry for each half beat: a note, "hold" or nil
+    let from_text = () => {
+      cells = []
+      for n in read_tune(text) {
+        let long = max(1, round(n.beats / STEP))
+        cells.push(n.note)
+        for i in 1..long { cells.push(n.note == nil ? nil : "hold") }
+      }
+      while cells.length < 16 or cells.length % 8 != 0 { cells.push(nil) }
+    }
+    let to_text = () => {
+      let out = []
+      var i = 0
+      var last = cells.length
+      while last > 0 and cells[last - 1] == nil { last -= 1 }
+      while i < last {
+        let n = cells[i]
+        var long = 1
+        while i + long < last and (n == nil ? cells[i + long] == nil : cells[i + long] == "hold") { long += 1 }
+        let beats = long * STEP
+        out.push("{n == nil ? "-" : name_of(n)}{beats == 1 ? "" : ":{beats}"}")
+        i += long
+      }
+      text = out.join(" ")
+      line.value = text
+      f.set(text, true)
+      b.replaceChildren(icon("queue_music", 15), text.length > 26 ? text.slice(0, 25) + "…" : text)
+    }
+    let roll = h("div", {class: "sd-roll"})
+    let line = h("input", {type: "text", class: "cd-line", value: text, "aria-label": "C4 E4 G4", spellcheck: "false"})
+    let draw = () => {
+      let at = [roll.scrollLeft, roll.scrollTop]
+      roll.replaceChildren()
+      roll.style.gridTemplateColumns = "40px repeat({cells.length}, minmax(22px, 1fr))"
+      for r in 0..25 {
+        let m = 72 - r
+        roll.append(h("i", {}, shown(m, f.lang)))
+        for i in 0..cells.length {
+          var on = cells[i] == m
+          if cells[i] == "hold" {
+            var j = i
+            while cells.at(j) == "hold" { j -= 1 }
+            on = cells[j] == m
+          }
+          let c = h("button", {type: "button", class: (i % 4 < 2 ? "" : "sd-b") + (on ? " on" : ""), "aria-label": "{shown(m, f.lang)}, {i + 1}"})
+          c.addEventListener("pointerdown", e => {
+            e.preventDefault()
+            if on {
+              # take the note away, with what it was holding
+              var j = i
+              while cells.at(j) == "hold" { j -= 1 }
+              cells[j] = nil
+              j += 1
+              while cells.at(j) == "hold" {
+                cells[j] = nil
+                j += 1
+              }
+            } else {
+              # drawing over the end of the same note makes it longer
+              var j = i - 1
+              while j >= 0 and cells[j] == "hold" { j -= 1 }
+              let longer = j >= 0 and cells[j] == m and cells[i] == nil
+              cells[i] = longer ? "hold" : m
+              if not longer and cells.at(i + 1) == "hold" { cells[i + 1] = nil }
+              sing(m, 0.25)
+            }
+            if i > cells.length - 3 { for k in 0..8 { cells.push(nil) } }
+            to_text()
+            draw()
+          })
+          roll.append(c)
+        }
+      }
+      roll.scrollLeft = at[0]
+      roll.scrollTop = at[1]
+    }
+    line.addEventListener("input", () => {
+      text = line.value
+      f.set(text, true)
+      from_text()
+      draw()
+    })
+    let play = h("button", {type: "button", class: "cd-btn small main"}, icon("play_arrow", 16))
+    play.addEventListener("click", async () => {
+      if band.player == nil { band.player = Player() }
+      band.player.stop()
+      var at = 0
+      for n in read_tune(text) {
+        if n.note != nil { setTimeout(() => sing(n.note, n.beats * 0.6), at) }
+        at += n.beats * 600
+      }
+    })
+    from_text()
+    draw()
+    f.ed.pop(b, h("div", {class: "sd-tune"}, roll, h("div", {class: "sd-row"}, play, line)))
+    roll.scrollTop = 60
+    line.style.flex = "1"
+  })
+  return b
+}
+
+pub fn install(kit) {
+  kit.field("note", {draw: note_field})
+  kit.field("tune", {draw: tune_field})
+}

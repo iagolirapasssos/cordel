@@ -17,7 +17,7 @@ pub fn page(p) = """<!doctype html>
 {FONT}
 <link rel="stylesheet" href="{p.css}">
 <link rel="modulepreload" href="velo-runtime.mjs">
-<script type="module" src="{p.name}.js"></script>
+{p.before ?? ""}<script type="module" src="{p.name}.js"></script>
 </head>
 <body>
 {p.body}

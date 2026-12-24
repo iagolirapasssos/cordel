@@ -296,6 +296,11 @@ pub fn fill(kit, doc, b, lang) {
         b.vals[p.n] = add_var(doc, name).id
       } else { b.vals[p.n] = add_var(doc, want).id }
     }
+    # menus of things that people can add and remove remember which one was chosen
+    if b.vals[p.n] == nil and part.ref != nil and is_fn(part.options) {
+      let first = part.options(b, doc)[0]?.at(0)
+      if first != nil and first != "" { b.vals[p.n] = first }
+    }
     if b.vals[p.n] == nil and is_map(part.value) { b.vals[p.n] = pick(part.value, lang) }
   }
   for v in values(b.slots ?? {}) { fill(kit, doc, v, lang) }

@@ -1,0 +1,84 @@
+# Bytes: writing numbers, joining pieces, CRC-32.
+pub fn bytes_of(text) = new globalThis.TextEncoder().encode(text)
+pub fn text_of(bytes) = new globalThis.TextDecoder().decode(bytes)
+pub fn make(n) = new globalThis.Uint8Array(n)
+
+pub fn join_bytes(list) {
+  let out = make(list.reduce((n, x) => n + x.length, 0))
+  var at = 0
+  for x in list {
+    out.set(x, at)
+    at += x.length
+  }
+  return out
+}
+# numbers in the order that zip files and most programs use: the small end first
+pub fn u16(n) = make_from([n & 255, (n >> 8) & 255])
+pub fn u32(n) = make_from([n % 256, Math.floor(n / 256) % 256, Math.floor(n / 65536) % 256, Math.floor(n / 16777216) % 256])
+pub fn u64(n) = join_bytes([u32(n % 4294967296), u32(Math.floor(n / 4294967296))])
+pub fn make_from(list) = globalThis.Uint8Array.from(list)
+pub fn read16(b, at) = b[at] + b[at + 1] * 256
+pub fn read32(b, at) = b[at] + b[at + 1] * 256 + b[at + 2] * 65536 + b[at + 3] * 16777216
+pub fn write32(b, at, n) { b.set(u32(n), at) }
+# the big end first: pictures, icons of the Mac, certificates
+pub fn u32_big(n) = u32(n).reverse()
+
+let T = make_table()
+fn make_table() {
+  let t = new globalThis.Int32Array(256)
+  for n in 0..256 {
+    var c = n
+    for _ in 0..8 { c = (c & 1) == 1 ? 0xEDB88320 ^ ((c >> 1) & 0x7fffffff) : (c >> 1) & 0x7fffffff }
+    t[n] = c
+  }
+  return t
+}
+fn unsigned(n) = n < 0 ? n + 4294967296 : n
+# was: the CRC of what came before, to go on from there
+pub fn crc32(b, was = 0) {
+  let t = T
+  var c = was ^ -1
+  let n = b.length
+  var i = 0
+  while i < n {
+    c = t[(c ^ b[i]) & 255] ^ ((c >> 8) & 0xffffff)
+    i += 1
+  }
+  return unsigned(c ^ -1)
+}
+# The CRC of A followed by B, knowing only the CRC of each one and how long B is.
+pub fn crc_join(a, b, len_b) {
+  if len_b == 0 { return a }
+  # multiplying by a matrix of bits, squared again and again (the method of zlib)
+  let times = (m, v) => {
+    var sum_ = 0
+    for i in 0..32 { if ((v >> i) & 1) == 1 { sum_ = sum_ ^ m[i] } }
+    return sum_
+  }
+  let square = m => m.map(x => times(m, x))
+  var odd = [0xEDB88320 | 0]
+  for i in 0..31 { odd.push(1 << i) }
+  var even = square(odd)
+  odd = square(even)
+  var c = a | 0
+  var n = len_b
+  while n > 0 {
+    even = square(odd)
+    if n % 2 == 1 { c = times(even, c) }
+    n = Math.floor(n / 2)
+    odd = even
+  }
+  return unsigned(c ^ b)
+}
+
+pub async fn squeeze(b, how = "deflate-raw") = new globalThis.Uint8Array(await new globalThis.Response(new globalThis.Blob([b]).stream().pipeThrough(new globalThis.CompressionStream(how))).arrayBuffer())
+pub async fn unsqueeze(b, how = "deflate-raw") = new globalThis.Uint8Array(await new globalThis.Response(new globalThis.Blob([b]).stream().pipeThrough(new globalThis.DecompressionStream(how))).arrayBuffer())
+pub fn base64(b) {
+  var s = ""
+  var i = 0
+  while i < b.length {
+    s += globalThis.String.fromCharCode(...b.subarray(i, i + 8190))
+    i += 8190
+  }
+  return globalThis.btoa(s)
+}

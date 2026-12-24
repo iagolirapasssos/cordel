@@ -1,0 +1,18 @@
+# The kinds of apps that the Studio makes. make(app, codes, info, player, progress) -> {name, data, kind}
+use "./web" { one_page, site_files }
+use "./zip" { make_zip }
+
+pub fn file_name(info) = info.name.normalize("NFC").replace(RegExp("[^\\p\{L\}\\p\{N\}_-]+", "gu"), "-").replace(RegExp("^-+|-+$", "g"), "")
+
+pub let TARGETS = [
+  {
+    id: "page", group: "on_web", icon: "public", label: {en: "Web page", pt: "Página web", es: "Página web"},
+    about: {en: "One HTML file that opens anywhere, even without internet.", pt: "Um arquivo HTML que abre em qualquer lugar, até sem internet.", es: "Un archivo HTML que abre en cualquier lugar, incluso sin internet."},
+    make: async (app, codes, info) => ({name: file_name(info) + ".html", data: await one_page(app, codes, info), kind: "text/html"}),
+  },
+  {
+    id: "site", group: "on_web", icon: "apk_install", label: {en: "Site that installs", pt: "Site que se instala", es: "Sitio que se instala"},
+    about: {en: "A .zip for GitHub Pages or any host. Phones and computers can install it as an app.", pt: "Um .zip para o GitHub Pages ou outra hospedagem. Celular e computador instalam como app.", es: "Un .zip para GitHub Pages u otro hosting. Teléfono y computadora lo instalan como app."},
+    make: async (app, codes, info) => ({name: file_name(info) + "-site.zip", data: await make_zip(await site_files(app, codes, info)), kind: "application/zip"}),
+  },
+]

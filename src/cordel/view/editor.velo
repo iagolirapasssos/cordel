@@ -66,7 +66,8 @@ pub class Editor {
     keys_.install(self)
     panels.install(self)
     map_.install(self)
-    if self.opts.bar != false { bar.install(self) }
+    # bar: "own" leaves the place of the bar for the page to fill
+    if self.opts.bar == "own" { self.run_state = "off" } else if self.opts.bar != false { bar.install(self) }
     self.set_theme(self.opts.theme)
     self.set_skin(self.opts.skin)
     if self.opts.doc != nil { self.load(self.opts.doc) }

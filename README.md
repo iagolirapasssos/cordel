@@ -1,11 +1,25 @@
 <p align="center"><img src="docs/logo.svg" width="84" alt=""></p>
 <h1 align="center">Cordel</h1>
 <p align="center">A block editor that you put on your own website, written entirely in <a href="https://github.com/iagolirapasssos/velo-lang">Velo</a>.</p>
-<p align="center"><a href="https://iagolirapasssos.github.io/cordel/studio.html"><b>Try the Studio</b></a> · <a href="https://iagolirapasssos.github.io/cordel/maker.html">Block maker</a> · <a href="https://iagolirapasssos.github.io/cordel/docs.html">Guide</a> · <a href="https://iagolirapasssos.github.io/cordel/garden.html">Example site</a></p>
+<p align="center"><a href="https://iagolirapasssos.github.io/cordel/studio.html"><b>Make a game in the Studio</b></a> · <a href="https://iagolirapasssos.github.io/cordel/programs.html">Studio for programs</a> · <a href="https://iagolirapasssos.github.io/cordel/maker.html">Block maker</a> · <a href="https://iagolirapasssos.github.io/cordel/docs.html">Guide</a> · <a href="https://iagolirapasssos.github.io/cordel/garden.html">Example site</a></p>
 
-![Cordel Studio with a guessing game made of blocks, beside its result](docs/studio.png)
+![Cordel Studio with a platform game: blocks on the left, the stage on the right](docs/studio-games.png)
 
 Blocks are cards that hang on a string. They become native Velo code that runs beside them, and Velo code becomes blocks again.
+
+## Cordel Studio: games and stories
+
+[The Studio](https://iagolirapasssos.github.io/cordel/studio.html) is a place to make games with blocks, and it is also written only in Velo: the stage, the drawing room, the sound room and every sound in the library.
+
+- **A stage with actors and scenes.** Collisions by the painted points, copies of actors, messages, layers, transitions between scenes, 30 steps per second.
+- **37 complete games** to open and change: platform, maze, snake, race, tic-tac-toe that thinks, a story with choices, a beat machine and more, in three languages.
+- **Drawings that never blur.** Eleven tools, 37 ready actors and 16 scenes, or your own pictures.
+- **Sounds.** Record, choose, invent an effect and change it. 16 instruments and 13 drums play in time.
+- **Extensions**: pen, music, gravity, camera, voice, memory and a small classifier that learns from examples. You can load your own pack of blocks too.
+- **Real code.** Each actor is a Velo program, and changing the code changes the blocks.
+- **Your game as an app**, built in the browser, without a server.
+
+Projects stay in your browser. Save them to a file to keep them or to send them to someone.
 
 ## Put it on your page
 

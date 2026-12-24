@@ -160,6 +160,15 @@ pub fn install(ed) {
       for it in rows { part.append(card_of(it)) }
       list.append(part)
     }
+    # buttons after the drawers: {label, icon, run: fn(editor, element)}
+    for x in ed.opts.rail_items ?? [] {
+      let b = h("button", {type: "button", class: "cd-tab cd-tmore"}, icon(x.icon ?? "add", 21), h("span", {}, pick(x.label, ed.lang)))
+      b.addEventListener("click", () => {
+        shut()
+        x.run(ed, b)
+      })
+      rail.append(b)
+    }
     if found != nil and list.children.length == 0 { list.append(h("p", {class: "cd-none"}, ed.say("nothing_found"))) }
     list.scrollTop = found == nil ? keep : 0
     ed.flush()

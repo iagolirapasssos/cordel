@@ -1,0 +1,207 @@
+# The player: shows a stage project. It works in two places.
+#   Inside the Studio (player.html?studio): the Studio sends the project and the programs by message.
+#   In a finished game: the page holds the game in <script type="application/json" id="cordel-game">,
+#   or next to it in game.json, as {project, codes}.
+use "./stage/screen" { Screen, SCREEN }
+
+let SHELL = r"""
+html,body{height:100%;margin:0;background:var(--bg,#14181f);overflow:hidden;overscroll-behavior:none}
+body{display:grid;place-items:center;font-family:"Atkinson Hyperlegible",system-ui,sans-serif;color:#fff}
+#stage{width:min(100vw,100dvh*var(--r));height:min(100dvh,100vw/var(--r))}
+.pl-start{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0d1017b0;border:0;color:#fff;font-family:inherit;font-weight:700;font-size:clamp(20px,5vmin,40px);line-height:1.2;cursor:pointer;z-index:9;text-align:center;padding:20px}
+.pl-start[hidden]{display:none}.pl-start svg{width:clamp(76px,20vmin,140px);height:auto;filter:drop-shadow(0 4px 14px #0008);transition:transform .15s}.pl-start:hover svg{transform:scale(1.07)}.pl-start:focus-visible{outline:3px solid #fff;outline-offset:-8px}
+.pl-bar{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));display:flex;gap:6px;z-index:8;opacity:.35;transition:opacity .2s}.pl-bar:hover,.pl-bar:focus-within{opacity:1}
+.pl-bar button{width:40px;height:40px;border:0;border-radius:10px;background:#0d1017a0;color:#fff;cursor:pointer;display:grid;place-items:center}.pl-bar svg{width:22px;height:22px;fill:currentColor}
+.pl-err{position:fixed;left:8px;right:8px;bottom:8px;background:#8b1e1e;color:#fff;border-radius:10px;padding:10px 14px;font-family:inherit;font-weight:600;font-size:14px;line-height:1.4;z-index:10}
+@media(prefers-reduced-motion:reduce){.pl-start svg{transition:none}}
+"""
+let ICONS = {
+  again: "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z",
+  full: "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z",
+}
+fn css(text) {
+  let s = document.createElement("style")
+  s.textContent = text
+  document.head.append(s)
+}
+fn icon(d, box = "0 0 24 24") {
+  let s = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+  s.setAttribute("viewBox", box)
+  let p = document.createElementNS("http://www.w3.org/2000/svg", "path")
+  p.setAttribute("d", d)
+  s.append(p)
+  return s
+}
+css(SHELL)
+css(SCREEN)
+let root = document.createElement("div")
+root.id = "stage"
+document.body.append(root)
+
+if window.location.search.includes("studio") { inside_studio() } else { await finished_game() }
+
+# ---------- inside the Studio ----------
+fn inside_studio() {
+  let host = window.parent
+  let send = m => host.postMessage({cordel: 1, ...m}, "*")
+  let state = {kept: {}, loud: 0, chosen: nil, held: nil, grid: false}
+  let s = Screen(root, {
+    kept: state.kept, keep: (k, v) => send({kind: "keep", name: k, value: v}), loudness: () => state.loud,
+    error: (text, actor) => send({kind: "error", text: text, actor: actor}), ended: () => send({kind: "ended"}),
+    pick: (what, x, y) => {
+      let g = s.game
+      if what == "down" {
+        let a = g.actor_at(x, y)
+        state.held = a == nil ? nil : {a: a, dx: a.x - x, dy: a.y - y, moved: false}
+        if a != nil { state.chosen = a.def.id }
+        g.dirty = true
+        send({kind: "picked", id: a?.def?.id})
+      } else if what == "move" {
+        s.canvas.style.cursor = state.held != nil or g.actor_at(x, y) != nil ? "grab" : ""
+        if state.held == nil { return nil }
+        let h = state.held
+        h.moved = true
+        h.a.go(clamp(round(x + h.dx), -g.w / 2, g.w / 2), clamp(round(y + h.dy), -g.h / 2, g.h / 2))
+        send({kind: "moving", id: h.a.def.id, x: h.a.x, y: h.a.y})
+      } else {
+        let h = state.held
+        state.held = nil
+        if h != nil and h.moved { send({kind: "moved", id: h.a.def.id, x: h.a.x, y: h.a.y}) }
+      }
+    },
+    drawn: g => {
+      if g.running { return nil }
+      let a = g.actors.find(b => b.def.id == state.chosen)
+      if a == nil or not a.here { return nil }
+      let c = g.c
+      let k = g.canvas.width / g.w
+      let e = a.edges()
+      c.setTransform(k, 0, 0, k, g.canvas.width / 2, g.canvas.height / 2)
+      c.lineWidth = 3.5
+      c.strokeStyle = "#ffffffd0"
+      c.strokeRect(e.l - 4, -e.t - 4, e.r - e.l + 8, e.t - e.b + 8)
+      c.lineWidth = 1.7
+      c.strokeStyle = "#1f6feb"
+      c.strokeRect(e.l - 4, -e.t - 4, e.r - e.l + 8, e.t - e.b + 8)
+    },
+  })
+  # for tests and for the curious: the game that is running is stage.game
+  window.stage = s
+  window.addEventListener("message", async e => {
+    if not Object.is(e.source, host) { return nil }
+    let m = e.data
+    if not is_map(m) or m.cordel == nil { return nil }
+    match m.kind {
+      "load" => {
+        root.style.setProperty("--r", str((m.project.size ?? [4, 3])[0] / (m.project.size ?? [4, 3])[1]))
+        for k in keys(state.kept) { Reflect.deleteProperty(state.kept, k) }
+        Object.assign(state.kept, m.kept ?? {})
+        state.chosen = m.chosen
+        await s.load(m.project)
+        send({kind: "loaded"})
+        if m.codes != nil { await s.play(m.codes) }
+      }
+      "play" => { await s.play(m.codes) }
+      "try" => { await s.try_(m.id, m.code) }
+      "stop" => {
+        s.stop()
+        send({kind: "ended"})
+      }
+      "reset" => { s.reset() }
+      "choose" => {
+        state.chosen = m.id
+        if s.game != nil { s.game.dirty = true }
+      }
+      "loud" => { state.loud = m.value }
+      "volume" => { s.audio.wake(); s.audio.master.gain.value = m.value }
+      "picture" => { send({kind: "picture", src: s.canvas.toDataURL("image/png"), why: m.why}) }
+      _ => {}
+    }
+  })
+  # clicking inside the stage closes menus of the Studio
+  window.addEventListener("pointerdown", () => send({kind: "touched"}))
+  window.addEventListener("keydown", e => { if (e.ctrlKey or e.metaKey) and e.key == "Enter" or e.key == "Escape" { send({kind: "keys", key: e.key}) } })
+  send({kind: "ready"})
+}
+
+# ---------- a finished game ----------
+async fn finished_game() {
+  let inline = document.getElementById("cordel-game")
+  var data = nil
+  try { data = JSON.parse(inline != nil ? inline.textContent : await (await fetch("game.json")).text()) } catch e {
+    root.textContent = "game.json?"
+    return nil
+  }
+  let p = data.project
+  let place = "cordel-game:" + (p.id ?? p.name)
+  let size = p.size ?? [480, 360]
+  document.title = p.name
+  root.style.setProperty("--r", str(size[0] / size[1]))
+  document.body.style.setProperty("--bg", p.around ?? "#14181f")
+  var kept = {}
+  try { kept = JSON.parse(localStorage.getItem(place) ?? "\{\}") } catch e { kept = {} }
+  let s = Screen(root, {
+    kept: kept, pad_in: document.body, keep: () => { try { localStorage.setItem(place, JSON.stringify(kept)) } catch e { e } }, loudness: listen_loudness(),
+    error: (text, actor) => {
+      let e = document.createElement("div")
+      e.className = "pl-err"
+      e.textContent = "{actor}: {text}"
+      document.body.append(e)
+      setTimeout(() => e.remove(), 7000)
+    },
+    ended: () => { go.hidden = false },
+  })
+  let go = document.createElement("button")
+  go.className = "pl-start"
+  go.type = "button"
+  go.append(icon("M60 4a56 56 0 1 0 0 112A56 56 0 0 0 60 4zm-14 32 42 24-42 24z", "0 0 120 120"), p.name)
+  go.querySelector("svg").style.fill = "#fff"
+  go.querySelector("path").setAttribute("fill-rule", "evenodd")
+  let play = () => {
+    go.hidden = true
+    s.play(data.codes)
+  }
+  go.addEventListener("click", play)
+  let bar = document.createElement("div")
+  bar.className = "pl-bar"
+  let button = (name, label, f) => {
+    let b = document.createElement("button")
+    b.type = "button"
+    b.setAttribute("aria-label", label)
+    b.title = label
+    b.append(icon(ICONS[name]))
+    b.addEventListener("click", f)
+    bar.append(b)
+  }
+  let pt = str(p.lang ?? "en").slice(0, 2)
+  button("again", {pt: "Recomeçar", es: "Reiniciar"}[pt] ?? "Start again", play)
+  if document.documentElement.requestFullscreen != nil {
+    button("full", {pt: "Tela cheia", es: "Pantalla completa"}[pt] ?? "Full screen", () => { if document.fullscreenElement != nil { document.exitFullscreen() } else { document.documentElement.requestFullscreen() } })
+  }
+  document.body.append(go, bar)
+  await s.load(p)
+}
+
+# How loud the room is, 0 to 100. The microphone is only asked for when a script uses it.
+fn listen_loudness() {
+  let m = {on: false, level: nil}
+  return () => {
+    if not m.on {
+      m.on = true
+      window.navigator.mediaDevices?.getUserMedia?.({audio: true})?.then?.(stream => {
+        let c = new window.AudioContext()
+        let a = c.createAnalyser()
+        a.fftSize = 512
+        c.createMediaStreamSource(stream).connect(a)
+        let d = new window.Uint8Array(512)
+        m.level = () => {
+          a.getByteTimeDomainData(d)
+          var sum_ = 0
+          for x in d { sum_ += (x - 128) * (x - 128) }
+          return min(100, round(Math.sqrt(sum_ / 512) * 2.2))
+        }
+      })?.catch?.(() => nil)
+    }
+    return m.level?.() ?? 0
+  }
+}

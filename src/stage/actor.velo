@@ -1,0 +1,199 @@
+# One actor on the stage (or one copy of it).
+use "./me" { norm }
+let DEG = Math.PI / 180
+
+pub class Actor {
+  fn init(game, role, from = nil) {
+    let d = role.def
+    self.game = game
+    self.role = role
+    self.def = d
+    self.is_copy = from != nil
+    self.is_stage = d.stage == true
+    let s = from ?? {}
+    self.x = s.x ?? d.x ?? 0
+    self.y = s.y ?? d.y ?? 0
+    self.dir = s.dir ?? d.dir ?? 90
+    self.size = s.size ?? d.size ?? 100
+    self.shown = s.shown ?? (d.visible != false)
+    self.spin = s.spin ?? d.turns ?? "around"
+    self.costume = s.costume ?? min(d.costume ?? 0, max(0, (d.costumes ?? []).length - 1))
+    self.fx = {...(s.fx ?? {})}
+    self.volume = s.volume ?? 100
+    self.pitch = s.pitch ?? 0
+    self.pan = s.pan ?? 0
+    self.instrument = s.instrument ?? "piano"
+    self.pen = {on: false, color: "#1f6feb", size: 3, ...(s.pen ?? {})}
+    self.drags = s.drags ?? (d.drag == true)
+    self.pinned = s.pinned ?? false
+    self.body = s.body ?? "none"
+    self.bouncy = s.bouncy ?? 0
+    self.vx = s.vx ?? 0
+    self.vy = s.vy ?? 0
+    self.grounded = false
+    self.free = nil
+    self.bubble = nil
+    self.waits = {}
+    self.here = true
+    self.data = {}
+    let own = from != nil ? from.data : (role.data ?? {})
+    for k, v in own { self.data[k] = copy_value(v) }
+    self.rel = nil
+    self.fresh = false
+  }
+  fn changed(shape = false) {
+    self.rel = nil
+    self.touched()
+  }
+  # Something that people can see changed.
+  fn touched() {
+    if self.shown and self.here {
+      self.game.dirty = true
+      self.fresh = true
+    }
+  }
+  fn seen() = self.shown and self.here and not self.is_stage and (self.fx.ghost ?? 0) < 100
+  fn look() = self.game.costume((self.def.costumes ?? []).at(self.costume))
+  fn go(x, y) {
+    if self.is_stage { return nil }
+    let x0 = self.x
+    let y0 = self.y
+    self.x = Math.min(1e6, Math.max(-1e6, x))
+    self.y = Math.min(1e6, Math.max(-1e6, y))
+    if self.pen.on and not self.game.moving { self.game.line(self, x0, y0) }
+    self.touched()
+  }
+  fn face(d) {
+    self.dir = norm(d)
+    self.changed()
+  }
+  fn set_costume(i) {
+    let n = (self.def.costumes ?? []).length
+    if n == 0 { return nil }
+    if self.is_stage { return self.game.set_scene(i) }
+    self.costume = (Math.round(i) % n + n) % n
+    self.changed()
+  }
+  fn wear(which) {
+    let list = self.def.costumes ?? []
+    if which == "next" { return self.set_costume(self.costume + 1) }
+    if which == "previous" { return self.set_costume(self.costume - 1) }
+    if which == "random" { return self.set_costume(Math.floor(Math.random() * list.length)) }
+    let i = list.findIndex(c => c.name == str(which))
+    if i >= 0 { return self.set_costume(i) }
+    let n = Number(which)
+    if Number.isFinite(n) { self.set_costume(n - 1) }
+  }
+  fn speak(text, kind) {
+    var t = is_float(text) ? str(round(text, 2)) : str(text ?? "")
+    if t.length > 330 { t = t.slice(0, 330) }
+    self.bubble = t == "" ? nil : {text: t, kind: kind}
+    self.game.dirty = true
+    self.fresh = true
+  }
+  fn sound_opts(late = nil) = {volume: self.volume, pitch: self.pitch, pan: self.pan, who: self, late: late}
+
+  # ---------- shape ----------
+  fn angle() = self.spin == "around" ? (self.dir - 90) * DEG : 0
+  fn flip() = self.spin == "flip" and self.dir < 0 ? -1 : 1
+  # Where the painted part is, measured from the actor's own place.
+  fn reach() {
+    if self.rel != nil { return self.rel }
+    let k = self.size / 100
+    let a = self.angle()
+    let c = Math.cos(a) * k
+    let s = Math.sin(a) * k
+    let f = self.flip()
+    var l = 1e9
+    var r = -1e9
+    var b = 1e9
+    var t = -1e9
+    let pts = self.look()?.outline ?? [[0, 0]]
+    for p in pts {
+      let px = p[0] * f
+      let x = px * c - p[1] * s
+      let y = -(px * s + p[1] * c)
+      if x < l { l = x }
+      if x > r { r = x }
+      if y < b { b = y }
+      if y > t { t = y }
+    }
+    self.rel = {l: l, r: r, b: b, t: t}
+    return self.rel
+  }
+  fn edges() {
+    let r = self.reach()
+    return {l: self.x + r.l, r: self.x + r.r, b: self.y + r.b, t: self.y + r.t}
+  }
+  # Is this point of the stage painted by this actor?
+  fn covers(x, y) = self.probe()(x, y)
+  # A quick function to ask about many points.
+  fn probe() {
+    let look = self.look()
+    if look == nil { return (x, y) => false }
+    let k = self.size / 100
+    let a = self.angle()
+    let c = Math.cos(a) / k
+    let s = Math.sin(a) / k
+    let f = self.flip()
+    let ox = self.x
+    let oy = self.y
+    return (x, y) => {
+      let dx = x - ox
+      let dy = oy - y
+      return look.solid((dx * c + dy * s) * f, dy * c - dx * s)
+    }
+  }
+  fn meets(other) {
+    if Object.is(other, self) { return false }
+    let a = self.edges()
+    let b = other.edges()
+    let l = Math.floor(Math.max(a.l, b.l))
+    let r = Math.ceil(Math.min(a.r, b.r))
+    let lo = Math.floor(Math.max(a.b, b.b))
+    let hi = Math.ceil(Math.min(a.t, b.t))
+    if l >= r or lo >= hi { return false }
+    let mine = self.probe()
+    let theirs = other.probe()
+    # small shapes: every point. Big ones: every second or third point is enough.
+    let step = (r - l) * (hi - lo) > 16000 ? 3 : ((r - l) * (hi - lo) > 4000 ? 2 : 1)
+    var y = lo + 0.5
+    while y < hi {
+      var x = l + 0.5
+      while x < r {
+        if mine(x, y) and theirs(x, y) { return true }
+        x += step
+      }
+      y += step
+    }
+    return false
+  }
+  fn bounce() {
+    let e = self.edges()
+    let w = self.game.w / 2
+    let hh = self.game.h / 2
+    let out = [e.l + w, w - e.r, e.b + hh, hh - e.t]
+    let worst = min(...out)
+    if worst > 0 { return nil }
+    var dx = Math.sin(self.dir * DEG)
+    var dy = Math.cos(self.dir * DEG)
+    let i = out.indexOf(worst)
+    if i == 0 { dx = Math.max(0.2, Math.abs(dx)) }
+    else if i == 1 { dx = -Math.max(0.2, Math.abs(dx)) }
+    else if i == 2 { dy = Math.max(0.2, Math.abs(dy)) }
+    else { dy = -Math.max(0.2, Math.abs(dy)) }
+    self.face(Math.atan2(dx, dy) / DEG)
+    self.keep_inside()
+  }
+  fn keep_inside() {
+    let e = self.edges()
+    let w = self.game.w / 2
+    let hh = self.game.h / 2
+    var x = self.x
+    var y = self.y
+    if e.l < -w { x += -w - e.l } else if e.r > w { x -= e.r - w }
+    if e.b < -hh { y += -hh - e.b } else if e.t > hh { y -= e.t - hh }
+    if x != self.x or y != self.y { self.go(x, y) }
+  }
+}
+pub fn copy_value(v) = is_list(v) ? v.map(copy_value) : v

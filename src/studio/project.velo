@@ -1,0 +1,123 @@
+# Projects of the Studio: making, reading, keeping them in this browser.
+use "../cordel/core/util" { uid, pick }
+use "../cordel/core/doc" { new_doc, read_doc }
+use "../cordel/langs/velo" { velo }
+use "./library" { ACTORS, SCENES, SOUNDS }
+
+pub let FORMAT = "cordel-stage"
+let TAKEN = set("mouse random center edge any me none stage next previous".split(" "))
+# names that mean something else on a map of Velo
+let ODD = set("len keys values items length get set has size constructor prototype __proto__ toString valueOf nothing".split(" "))
+
+pub fn tidy_name(name, fallback = "Actor") {
+  let s = str(name ?? "").replace(RegExp("[\\u0000-\\u001f\\uE000-\\uE00F]", "g"), " ").trim().slice(0, 40)
+  return s == "" ? fallback : s
+}
+# "Cat", "Cat 2", "Cat 3"...
+pub fn unique(name, used) {
+  let clean = tidy_name(name)
+  let base = clean.replace(RegExp(" [0-9]+$"), "")
+  let bad = n => TAKEN.has(n.toLowerCase()) or used.some(u => u.toLowerCase() == n.toLowerCase())
+  if not bad(clean) { return clean }
+  var i = 2
+  while bad("{base} {i}") { i += 1 }
+  return "{base} {i}"
+}
+pub fn var_key(name, used) {
+  var k = velo.ident(name)
+  if ODD.has(k) or velo.reserved(k) { k = k + "_" }
+  let base = k
+  var i = 2
+  while used.includes(k) {
+    k = "{base}_{i}"
+    i += 1
+  }
+  return k
+}
+
+let fresh_ids = list => list.map(c => ({...c, id: uid("c"), rev: 0}))
+pub fn actor_from(id, lang, used = []) {
+  let a = ACTORS.find(x => x.id == id) ?? ACTORS[0]
+  return {
+    id: uid("a"), name: unique(pick(a.name, lang).split(",")[0], used), x: 0, y: 0, dir: 90, size: a.size ?? 100, visible: true, turns: a.turns ?? "around", drag: false,
+    costumes: fresh_ids(a.costumes()), costume: 0, sounds: [], doc: new_doc(), scenes: nil,
+  }
+}
+pub fn blank_actor(name, art = nil) = {id: uid("a"), name: name, x: 0, y: 0, dir: 90, size: 100, visible: true, turns: "around", drag: false, costumes: [{id: uid("c"), rev: 0, name: "1", art: art ?? {shapes: []}}], costume: 0, sounds: [], doc: new_doc(), scenes: nil}
+pub fn scene_from(id, lang, used = [], size = [480, 360]) {
+  let s = SCENES.find(x => x.id == id) ?? SCENES[0]
+  let kx = size[0] / 480
+  let ky = size[1] / 360
+  # the picture covers the stage, whatever its shape is
+  let k = max(kx, ky)
+  return {id: uid("s"), rev: 0, name: unique(pick(s.name, lang), used), fill: s.fill, moves: s.moves ?? "still", art: {shapes: s.shapes().map(x => k == 1 ? x : {...x, x: (x.x ?? 0) * k, y: (x.y ?? 0) * k, sx: (x.sx ?? 1) * k, sy: (x.sy ?? 1) * k})}}
+}
+pub fn sound_from(id, lang, used = []) {
+  let s = SOUNDS.find(x => x.id == id) ?? SOUNDS[0]
+  return {id: uid("z"), name: unique(pick(s.name, lang), used), synth: s.synth}
+}
+
+pub fn new_project(lang, size = [480, 360]) {
+  let a = actor_from("tito", lang)
+  return {
+    format: FORMAT, version: 1, id: uid("p"), name: "", lang: lang, size: size, ext: [], packs: [], vars: [], messages: [],
+    scenes: [scene_from("hills", lang, [], size)], scene: 0, stage: {id: "stage", doc: new_doc(), sounds: [sound_from("pop", lang)]}, actors: [a],
+  }
+}
+
+let is_words = x => is_str(x) and x.length < 200
+let clean_art = art => ({shapes: (is_list(art?.shapes) ? art.shapes : []).filter(s => is_map(s) and ["path", "rect", "oval", "text", "image"].includes(s.k) and (s.k != "image" or RegExp("^data:image/(png|jpeg|gif|webp|svg\\+xml);").test(str(s.src ?? ""))))})
+let clean_look = c => ({...c, id: is_words(c?.id) ? c.id : uid("c"), rev: 0, name: tidy_name(c?.name, "1"), art: clean_art(c?.art)})
+let clean_sound = s => ({...s, id: is_words(s?.id) ? s.id : uid("z"), name: tidy_name(s?.name, "1")})
+# Opens the text of a .cordel file. Anything strange is left out, never run.
+pub fn read_project(data) {
+  let p = is_str(data) ? JSON.parse(data) : data
+  if not is_map(p) or p.format != FORMAT or not is_list(p.actors) { throw Error("cordel-stage") }
+  let size = is_list(p.size) and p.size.length == 2 and p.size.every(n => is_int(n) and n >= 100 and n <= 1920) ? p.size : [480, 360]
+  let sprite = a => ({...a, doc: read_doc(a.doc ?? new_doc()), sounds: (a.sounds ?? []).map(clean_sound)})
+  let out = {
+    ...p, version: 1, id: is_words(p.id) ? p.id : uid("p"), name: str(p.name ?? "").slice(0, 80), size: size, ext: (p.ext ?? []).filter(is_str), packs: is_list(p.packs) ? p.packs : [],
+    vars: (p.vars ?? []).filter(v => is_words(v?.id) and is_words(v?.key)), messages: (p.messages ?? []).filter(m => is_words(m?.id)), scenes: (p.scenes ?? []).map(clean_look), scene: 0,
+    stage: sprite({...(p.stage ?? {}), id: "stage"}),
+    actors: p.actors.map(a => sprite({...a, id: is_words(a.id) ? a.id : uid("a"), name: tidy_name(a.name), costumes: (a.costumes ?? []).map(clean_look)})),
+  }
+  if out.scenes.length == 0 { out.scenes.push(scene_from("white", "en", [], size)) }
+  for a in out.actors { if a.costumes.length == 0 { a.costumes.push({id: uid("c"), rev: 0, name: "1", art: {shapes: []}}) } }
+  return out
+}
+
+# Only what a game needs to run: the blocks stay in the project.
+pub fn for_player(p) = {
+  id: p.id, name: p.name, lang: p.lang, size: p.size, vars: p.vars, scenes: p.scenes, scene: p.scene, around: p.around,
+  stage: {sounds: p.stage.sounds}, actors: p.actors.map(a => ({...a, doc: nil})),
+}
+
+# ---------- projects kept in this browser ----------
+let box = {db: nil}
+fn open_db() {
+  if box.db == nil {
+    box.db = new Promise((done, fail) => {
+      let r = window.indexedDB.open("cordel-studio", 1)
+      r.onupgradeneeded = () => r.result.createObjectStore("projects", {keyPath: "id"})
+      r.onsuccess = () => done(r.result)
+      r.onerror = () => fail(r.error)
+    })
+  }
+  return box.db
+}
+async fn ask_db(mode, f) {
+  let db = await open_db()
+  return await new Promise((done, fail) => {
+    let r = f(db.transaction("projects", mode).objectStore("projects"))
+    r.onsuccess = () => done(r.result)
+    r.onerror = () => fail(r.error)
+  })
+}
+pub async fn keep_project(p) { await ask_db("readwrite", s => s.put({id: p.id, name: p.name, at: Date.now(), text: JSON.stringify(p)})) }
+pub async fn kept_projects() {
+  try { return (await ask_db("readonly", s => s.getAll())).sort((a, b) => b.at - a.at) } catch e { return [] }
+}
+pub async fn kept_project(id) {
+  try { return read_project((await ask_db("readonly", s => s.get(id))).text) } catch e { return nil }
+}
+pub async fn drop_project(id) { await ask_db("readwrite", s => s.delete(id)) }

@@ -107,7 +107,7 @@ fn choice_field(f) {
   }
   if not f.live { return h("span", {class: "cd-choice"}, ...face(now_)) }
   let b = h("button", {type: "button", class: "cd-choice", "aria-haspopup": "listbox", "aria-label": option_text(now_, f.lang)}, ...face(now_), icon("arrow_drop_down", 16))
-  let open = () => f.ed.menu(b, list.map(o => ({label: option_text(o, f.lang), icon: is_map(o[1]) ? o[1].icon : nil, on: str(o[0]) == str(f.value), run: () => f.set(o[0], false)})), {search: list.length > 9})
+  let open = () => f.ed.menu(b, list.map(o => ({label: option_text(o, f.lang), icon: is_map(o[1]) ? o[1].icon : nil, on: str(o[0]) == str(f.value), run: () => f.set(o[0], false)})).concat((f.part.more ?? []).map(m => ({label: pick(m.label, f.lang), icon: m.icon, run: () => m.run(f)}))), {search: list.length > 9})
   b.addEventListener("click", open)
   # arrows change the value without opening the menu
   b.addEventListener("keydown", e => {

@@ -1,0 +1,340 @@
+# Drawings. An art is a list of shapes, written as plain data, with 0,0 in the middle:
+#
+#   {shapes: [{k: "oval", x, y, w, h, fill: "#f00"}, {k: "path", d: "M0 0 L10 10", stroke: "#000", width: 3}]}
+#
+# k: "path" (d), "rect" (w, h, r), "oval" (w, h), "text" (text, size, font), "image" (src, w, h).
+# Every shape can have x, y (its place), rot (degrees), sx, sy (stretch), fill, stroke, width, alpha.
+let DEG = Math.PI / 180
+
+# Pictures inside an art load only once.
+let pictures = new Map()
+pub fn picture(src) {
+  var p = pictures.get(src)
+  if p == nil {
+    let img = new window.Image()
+    p = {img: img, ok: false}
+    p.ready = new Promise(done => {
+      img.onload = () => {
+        p.ok = true
+        done(true)
+      }
+      img.onerror = () => done(false)
+    })
+    img.src = src
+    pictures.set(src, p)
+  }
+  return p
+}
+# Wait for every picture of these arts.
+pub async fn load_pictures(arts) {
+  let wait = []
+  for a in arts {
+    for s in a?.shapes ?? [] { if s.k == "image" and str(s.src ?? "").startsWith("data:image/") { wait.push(picture(s.src).ready) } }
+  }
+  await Promise.all(wait)
+}
+
+pub let FONTS = {
+  round: "\"Baloo 2\", \"Nunito\", \"Atkinson Hyperlegible\", system-ui, sans-serif", plain: "\"Atkinson Hyperlegible\", system-ui, sans-serif",
+  book: "Georgia, \"Times New Roman\", serif", code: "ui-monospace, Menlo, Consolas, monospace", hand: "\"Comic Neue\", \"Comic Sans MS\", cursive",
+}
+pub fn font_of(s) = "{s.bold == false ? 400 : 700} {s.size ?? 30}px {FONTS[s.font] ?? FONTS.round}"
+
+fn trace(c, s) {
+  if s.k == "path" { return new window.Path2D(str(s.d ?? "")) }
+  let p = new window.Path2D()
+  let w = s.w ?? 40
+  let hh = s.h ?? 40
+  if s.k == "rect" {
+    let r = clamp(s.r ?? 0, 0, min(abs(w), abs(hh)) / 2)
+    if r > 0 { p.roundRect(-w / 2, -hh / 2, w, hh, r) } else { p.rect(-w / 2, -hh / 2, w, hh) }
+  } else { p.ellipse(0, 0, abs(w / 2), abs(hh / 2), 0, 0, Math.PI * 2) }
+  return p
+}
+pub fn place_shape(c, s) {
+  c.translate(s.x ?? 0, s.y ?? 0)
+  if (s.rot ?? 0) != 0 { c.rotate(s.rot * DEG) }
+  if (s.sx ?? 1) != 1 or (s.sy ?? 1) != 1 { c.scale(s.sx ?? 1, s.sy ?? 1) }
+}
+pub fn draw_shape(c, s) {
+  c.save()
+  place_shape(c, s)
+  if s.alpha != nil { c.globalAlpha = c.globalAlpha * clamp(s.alpha, 0, 1) }
+  if s.k == "image" {
+    let p = picture(str(s.src ?? ""))
+    if p.ok { c.drawImage(p.img, -s.w / 2, -s.h / 2, s.w, s.h) }
+  } else if s.k == "text" {
+    c.font = font_of(s)
+    c.textAlign = "center"
+    c.textBaseline = "middle"
+    c.lineJoin = "round"
+    let lines = str(s.text ?? "").split("\n")
+    let step = (s.size ?? 30) * 1.15
+    for i, l in lines {
+      let y = (i - (lines.length - 1) / 2) * step
+      if s.stroke != nil and (s.width ?? 0) > 0 {
+        c.strokeStyle = s.stroke
+        c.lineWidth = s.width
+        c.strokeText(l, 0, y)
+      }
+      if s.fill != nil {
+        c.fillStyle = s.fill
+        c.fillText(l, 0, y)
+      }
+    }
+  } else {
+    let p = trace(c, s)
+    if s.fill != nil {
+      c.fillStyle = s.fill
+      c.fill(p, s.rule ?? "nonzero")
+    }
+    if s.stroke != nil and (s.width ?? 2) > 0 {
+      c.strokeStyle = s.stroke
+      c.lineWidth = s.width ?? 2
+      c.lineCap = s.cap ?? "round"
+      c.lineJoin = "round"
+      c.stroke(p)
+    }
+  }
+  c.restore()
+}
+pub fn draw_art(c, art) { for s in art?.shapes ?? [] { draw_shape(c, s) } }
+
+pub fn new_canvas(w, hh) {
+  let c = document.createElement("canvas")
+  c.width = max(1, ceil(w))
+  c.height = max(1, ceil(hh))
+  return c
+}
+
+# The box around what an art really paints: {x, y, w, h}. Measured in pixels, so lines, texts and
+# curves all count. LIMIT is how far from the middle a drawing can go.
+let LIMIT = 500
+pub fn art_box(art) {
+  let half = 2
+  let side = LIMIT * 2 / half
+  let cv = new_canvas(side, side)
+  let c = cv.getContext("2d", {willReadFrequently: true})
+  c.translate(side / 2, side / 2)
+  c.scale(1 / half, 1 / half)
+  draw_art(c, art)
+  let d = new window.Uint32Array(c.getImageData(0, 0, side, side).data.buffer)
+  var x0 = side
+  var x1 = -1
+  var y0 = side
+  var y1 = -1
+  for y in 0..side {
+    let row = y * side
+    for x in 0..side {
+      if d[row + x] != 0 {
+        if x < x0 { x0 = x }
+        if x > x1 { x1 = x }
+        if y < y0 { y0 = y }
+        y1 = y
+      }
+    }
+  }
+  if x1 < 0 { return {x: -1, y: -1, w: 2, h: 2, empty: true} }
+  return {x: x0 * half - LIMIT, y: y0 * half - LIMIT, w: (x1 - x0 + 1) * half, h: (y1 - y0 + 1) * half}
+}
+
+# A costume ready to be drawn and touched. It keeps one picture per zoom level, a map of which points
+# are painted (for collisions), and the outline (for the edges of the stage).
+pub class Costume {
+  fn init(art) {
+    self.art = art
+    self.box = art_box(art)
+    self.pics = {}
+    self.last_fx = nil
+    self.measure()
+  }
+  fn measure() {
+    let b = self.box
+    self.mw = max(1, ceil(b.w))
+    self.mh = max(1, ceil(b.h))
+    let c = new_canvas(self.mw, self.mh).getContext("2d", {willReadFrequently: true})
+    c.translate(-b.x, -b.y)
+    draw_art(c, self.art)
+    let d = c.getImageData(0, 0, self.mw, self.mh).data
+    let n = self.mw * self.mh
+    let mask = new window.Uint8Array(n)
+    for i in 0..n { if d[i * 4 + 3] > 40 { mask[i] = 1 } }
+    self.mask = mask
+    # the outline: the first and last painted point of some rows
+    let pts = []
+    let step = max(1, floor(self.mh / 40))
+    var y = 0
+    while y < self.mh {
+      var a = -1
+      var z = -1
+      for x in 0..self.mw { if mask[y * self.mw + x] == 1 {
+        if a < 0 { a = x }
+        z = x
+      } }
+      if a >= 0 {
+        pts.push([b.x + a, b.y + y])
+        pts.push([b.x + z + 1, b.y + y])
+        pts.push([b.x + a, b.y + y + 1])
+        pts.push([b.x + z + 1, b.y + y + 1])
+      }
+      y = y == self.mh - 1 ? self.mh : min(y + step, self.mh - 1)
+    }
+    if pts.length == 0 { pts.push([0, 0]) }
+    self.outline = pts
+  }
+  # Is this point of the drawing painted?
+  fn solid(x, y) {
+    let px = Math.floor(x - self.box.x)
+    let py = Math.floor(y - self.box.y)
+    return px >= 0 and py >= 0 and px < self.mw and py < self.mh and self.mask[py * self.mw + px] == 1
+  }
+  # A picture with enough pixels for this zoom. soft: one that will be read back, point by point.
+  fn pic(zoom, soft = false) {
+    var z = 1
+    while z < zoom and z < 8 { z *= 2 }
+    while z > 1 and max(self.box.w, self.box.h) * z > 2600 { z /= 2 }
+    let key = soft ? "soft{z}" : "z{z}"
+    if self.pics[key] != nil { return self.pics[key] }
+    let b = self.box
+    let cv = new_canvas(b.w * z + 2, b.h * z + 2)
+    let c = cv.getContext("2d", {willReadFrequently: soft})
+    c.translate(1, 1)
+    c.scale(z, z)
+    c.translate(-b.x, -b.y)
+    draw_art(c, self.art)
+    let p = {cv: cv, z: z}
+    self.pics[key] = p
+    return p
+  }
+  # The same picture with effects: {color, brightness, pixelate, whirl, fisheye, mosaic}
+  fn pic_fx(zoom, fx) {
+    let p = self.pic(zoom, true)
+    let key = "{p.z}/{fx.color}/{fx.brightness}/{fx.pixelate}/{fx.whirl}/{fx.fisheye}/{fx.mosaic}"
+    if self.last_fx?.key == key { return self.last_fx.pic }
+    let out = {cv: apply_fx(p.cv, fx, p.z), z: p.z}
+    self.last_fx = {key: key, pic: out}
+    return out
+  }
+}
+
+pub fn apply_fx(cv, fx, z) {
+  let w = cv.width
+  let hh = cv.height
+  let from = cv.getContext("2d", {willReadFrequently: true}).getImageData(0, 0, w, hh)
+  let src = from.data
+  let out = new_canvas(w, hh)
+  let oc = out.getContext("2d")
+  let made = oc.createImageData(w, hh)
+  let dst = made.data
+  let cx = w / 2
+  let cy = hh / 2
+  let whirl = (fx.whirl ?? 0) * DEG
+  let fish = max(0.01, 1 + (fx.fisheye ?? 0) / 100)
+  let pix = max(1, round(abs(fx.pixelate ?? 0) / 10 * z))
+  let tiles = clamp(round(abs(fx.mosaic ?? 0) / 10) + 1, 1, 64)
+  let bright = (fx.brightness ?? 0) * 2.55
+  let hue = ((fx.color ?? 0) % 200) / 200
+  let bends = whirl != 0 or fish != 1
+  for y in 0..hh {
+    for x in 0..w {
+      var sx = x
+      var sy = y
+      if tiles > 1 {
+        sx = (sx * tiles) % w
+        sy = (sy * tiles) % hh
+      }
+      if pix > 1 {
+        sx = (Math.floor(sx / pix) + 0.5) * pix
+        sy = (Math.floor(sy / pix) + 0.5) * pix
+      }
+      if bends {
+        var dx = (sx - cx) / cx
+        var dy = (sy - cy) / cy
+        let far = Math.sqrt(dx * dx + dy * dy)
+        if far < 1 {
+          if whirl != 0 {
+            let a = whirl * (1 - far) * (1 - far)
+            let s = Math.sin(a)
+            let k = Math.cos(a)
+            let nx = dx * k - dy * s
+            dy = dx * s + dy * k
+            dx = nx
+          }
+          if fish != 1 and far > 0 {
+            let r = Math.pow(far, fish) / far
+            dx *= r
+            dy *= r
+          }
+          sx = cx + dx * cx
+          sy = cy + dy * cy
+        }
+      }
+      let i = (Math.min(hh - 1, Math.max(0, Math.floor(sy))) * w + Math.min(w - 1, Math.max(0, Math.floor(sx)))) * 4
+      let o = (y * w + x) * 4
+      let a = src[i + 3]
+      if a == 0 { continue }
+      var r = src[i]
+      var g = src[i + 1]
+      var b = src[i + 2]
+      if hue != 0 {
+        let c = turn_hue(r, g, b, hue)
+        r = c[0]
+        g = c[1]
+        b = c[2]
+      }
+      dst[o] = r + bright
+      dst[o + 1] = g + bright
+      dst[o + 2] = b + bright
+      dst[o + 3] = a
+    }
+  }
+  oc.putImageData(made, 0, 0)
+  return out
+}
+
+# Move a color around the color wheel. by: 0 to 1 is one full turn.
+let back = [0, 0, 0]
+pub fn turn_hue(r, g, b, by) {
+  let hi = Math.max(r, g, b)
+  let lo = Math.min(r, g, b)
+  let d = hi - lo
+  var hue = 0
+  # greys have no hue: give them a little color, so the effect always shows
+  let s = hi == 0 ? 0 : Math.max(d / hi, 0.12)
+  let v = Math.max(hi, 28) / 255
+  if d > 0 {
+    if hi == r { hue = ((g - b) / d + 6) % 6 }
+    else if hi == g { hue = (b - r) / d + 2 }
+    else { hue = (r - g) / d + 4 }
+  }
+  hue = (hue / 6 + by + 1) % 1 * 6
+  let i = Math.floor(hue)
+  let f = hue - i
+  let p = v * (1 - s) * 255
+  let q = v * (1 - s * f) * 255
+  let t = v * (1 - s * (1 - f)) * 255
+  let w = v * 255
+  if i == 0 { back[0] = w; back[1] = t; back[2] = p }
+  else if i == 1 { back[0] = q; back[1] = w; back[2] = p }
+  else if i == 2 { back[0] = p; back[1] = w; back[2] = t }
+  else if i == 3 { back[0] = p; back[1] = q; back[2] = w }
+  else if i == 4 { back[0] = t; back[1] = p; back[2] = w }
+  else { back[0] = w; back[1] = p; back[2] = q }
+  return back
+}
+
+# "#rgb", "#rrggbb" or "rgb(1, 2, 3)" -> [r, g, b]
+pub fn rgb_of(text) {
+  let s = str(text ?? "").trim()
+  var m = RegExp("^#([0-9a-f]\{6\})", "i").exec(s)
+  if m != nil {
+    let n = Number.parseInt(m[1], 16)
+    return [n >> 16 & 255, n >> 8 & 255, n & 255]
+  }
+  m = RegExp("^#([0-9a-f])([0-9a-f])([0-9a-f])$", "i").exec(s)
+  if m != nil { return [1, 2, 3].map(i => Number.parseInt(m[i] + m[i], 16)) }
+  let nums = s.match(RegExp("-?[0-9.]+", "g"))
+  if nums != nil and nums.length >= 3 { return nums.slice(0, 3).map(x => clamp(round(Number(x)), 0, 255)) }
+  return [0, 0, 0]
+}
+pub fn hex_of(r, g, b) = "#" + [r, g, b].map(x => clamp(round(x), 0, 255).toString(16).padStart(2, "0")).join("")

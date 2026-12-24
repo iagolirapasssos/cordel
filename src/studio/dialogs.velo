@@ -1,0 +1,330 @@
+# The bar at the top and the windows of the Studio: library, extensions, variables, projects.
+use "../cordel/view/el" { h, icon, icon_button }
+use "../cordel/core/util" { uid, clone, pick }
+use "../cordel/themes" { THEMES }
+use "../stage/kit" { EXTENSIONS }
+use "../stage/synth" { make_sound }
+use "../site/common" { remember, recall }
+use "./library" { ACTORS, SCENES }
+use "./looks" { thumb }
+use "./project" { new_project, scene_from, tidy_name, var_key, unique, kept_projects, kept_project, drop_project }
+use "./games" { GAMES }
+use "./export" { export_window }
+
+let LANGS = [["en", "English"], ["pt", "Português"], ["es", "Español"]]
+
+pub fn bar(app) {
+  let ed = app.ed
+  let top = ed.top
+  let say = (k, n = nil) => app.say(k, n)
+  let logo = h("img", {src: "logo.svg", alt: ""})
+  let title = h("button", {type: "button", class: "cd-title", title: say("project_name")})
+  title.addEventListener("click", () => ed.ask_text(say("project_name"), app.p.name, name => {
+    app.p.name = tidy_name(name, "")
+    app.changed()
+  }))
+  let saved = h("span", {class: "sd-saved"})
+  let tabs = h("div", {class: "sd-tabs", role: "tablist"})
+  let tab_buttons = {}
+  for t in [["blocks", "widgets"], ["drawings", "brush"], ["sounds", "music_note"]] {
+    let b = h("button", {type: "button", role: "tab"}, icon(t[1], 18), h("span", {}, say(t[0])))
+    b.title = say(t[0])
+    b.addEventListener("click", () => app.open_tab(t[0]))
+    tab_buttons[t[0]] = b
+    tabs.append(b)
+  }
+  let undo = icon_button("undo", say("undo"), () => { if app.tab == "drawings" { app.paint.undo() } else { ed.undo() } })
+  let redo = icon_button("redo", say("redo"), () => { if app.tab == "drawings" { app.paint.redo() } else { ed.redo() } })
+  let wide = (name, label, f, main = false) => {
+    let b = h("button", {type: "button", class: "cd-btn small sd-extra" + (main ? " main" : ""), title: label}, icon(name, 17), h("span", {}, label))
+    b.addEventListener("click", f)
+    return b
+  }
+  let more = icon_button("more_vert", say("menu"), () => {
+    ed.menu(more, [
+      {label: say("my_projects"), icon: "folder_open", run: () => projects(app)},
+      {label: say("new_project"), icon: "note_add", run: () => ed.ask_yes(say("sure_new"), say("new_project"), () => {
+        app.stop()
+        app.keep_now()
+        app.load(app.fresh_project(app.p.size))
+        app.keep_soon()
+      })},
+      {label: say("open_file"), icon: "upload_file", run: () => app.pick_file(".cordel,.json,application/json", f => f.text().then(t => app.open_text(t)))},
+      {label: say("save_file"), icon: "download", keys: "Ctrl S", run: () => app.save_file()},
+      {line: true},
+      {label: say("stage_size") + "...", icon: "fit_screen", run: () => ed.menu(more, [["classic", [480, 360]], ["wide", [640, 360]], ["tall", [360, 640]], ["square", [480, 480]]].map(s => ({label: say(s[0]), on: app.p.size[0] == s[1][0] and app.p.size[1] == s[1][1], run: () => {
+        app.p.size = s[1]
+        app.changed()
+      }})))},
+      {label: say("theme") + "...", icon: "contrast", run: () => ed.menu(more, keys(THEMES).concat(["auto"]).map(t => ({label: ed.say("theme_" + t) == "theme_" + t ? pick(THEMES[t]?.label ?? t, app.lang) : ed.say("theme_" + t), on: ed.theme == t, run: () => ed.set_theme(t)})))},
+      {label: say("skin") + "...", icon: "style", run: () => ed.menu(more, ["paper", "solid", "outline", "woodcut", "glass"].map(s => ({label: ed.say("skin_" + s), on: ed.skin == s, run: () => {
+        ed.set_skin(s)
+        remember("skin", s)
+      }})))},
+      {label: say("language") + "...", icon: "translate", run: () => ed.menu(more, LANGS.map(l => ({label: l[1], on: app.lang == l[0], run: () => app.set_lang(l[0])})))},
+      {line: true},
+      {label: say("keys"), icon: "keyboard", run: () => ed.show_keys()},
+      {label: say("programs"), icon: "terminal", run: () => { window.location.href = "programs.html" }},
+      {label: say("site"), icon: "home", run: () => { window.location.href = "index.html" }},
+    ])
+  })
+  let side = icon_button("theaters", say("stage"), () => {
+    if ed.side.classList.contains("cd--open") and ed.last_side == "stage" { ed.close_side() } else { ed.open_side("stage") }
+  }, "cd-only-narrow")
+  ed.on("panel", id => { ed.last_side = id })
+  let shelf = icon_button("dock_to_left", say("stage"), () => { if ed.side.classList.contains("cd--open") { ed.close_side() } else { ed.open_side("stage") } }, "sd-wide-only")
+  top.append(h("a", {class: "sd-brand", href: "index.html"}, logo, h("span", {}, "Cordel Studio")), title, tabs, saved, h("span", {class: "cd-grow"}), undo, redo, wide("sports_esports", say("examples"), () => examples(app)), wide("rocket_launch", say("app"), () => export_window(app), true), side, shelf, more)
+  app.fresh_bar = () => {
+    title.textContent = str(app.p.name ?? "") == "" ? say("untitled") : app.p.name
+    saved.textContent = app.kept == true ? say("saved") : (app.kept == false ? say("not_saved") : "")
+    for k, b in tab_buttons {
+      b.classList.toggle("cd--on", app.tab == k)
+      b.setAttribute("aria-selected", app.tab == k ? "true" : "false")
+    }
+    undo.disabled = app.tab == "drawings" ? not app.paint.can_undo() : (app.tab == "sounds" or ed.hist.back.length == 0)
+    redo.disabled = app.tab == "drawings" ? not app.paint.can_redo() : (app.tab == "sounds" or ed.hist.ahead.length == 0)
+  }
+}
+
+# ---------- the library ----------
+pub fn new_scene(app, id) = scene_from(id, app.lang, app.p.scenes.map(s => s.name), app.p.size)
+pub fn copy_scene(s) = {...clone(s), id: uid("s")}
+pub fn surprise(app) { app.add_from_library(ACTORS[Math.floor(Math.random() * ACTORS.length)].id) }
+
+let shelf_looks = {}
+fn look_of(x, scene) {
+  let key = (scene ? "s-" : "a-") + x.id
+  if shelf_looks[key] == nil { shelf_looks[key] = scene ? {id: "lib-" + key, art: {shapes: x.shapes()}, fill: x.fill} : {...x.costumes()[0], id: "lib-" + key} }
+  return shelf_looks[key]
+}
+# what: "actor", "scene" or "costume"
+pub fn library(app, what, done = nil) {
+  let box = h("div")
+  let win = app.ed.dialog(app.say("from_library"), box, [], {class: "wide"})
+  let card = (x, scene) => {
+    let b = h("button", {type: "button", class: "sd-card" + (scene ? " sd-wide" : "")}, thumb(look_of(x, scene), scene ? {scene: true, w: 160, h: 120} : {w: 120, h: 90}), h("span", {}, pick(x.name, app.lang)))
+    b.addEventListener("click", () => {
+      win.close()
+      if done != nil { done(x) }
+      else if scene { app.add_scene(new_scene(app, x.id)) }
+      else { app.add_from_library(x.id) }
+    })
+    return b
+  }
+  if what == "scene" { box.append(h("div", {class: "sd-lib sd-big"}, ...SCENES.map(s => card(s, true)))) }
+  else {
+    for k in ["who", "thing", "place"] { box.append(h("h3", {class: "sd-dh"}, app.say(k)), h("div", {class: "sd-lib"}, ...ACTORS.filter(a => a.kind == k).map(a => card(a, false)))) }
+  }
+}
+# A picture from the computer becomes a drawing with one image. Big photos are made smaller.
+pub fn picture_file(app, done, fill = false) {
+  app.pick_file("image/png,image/jpeg,image/webp,image/gif,image/svg+xml", async f => {
+    let art = await picture_art(app, f, fill)
+    if art == nil { return app.ed.toast(app.say("bad_file"), "bad") }
+    done(art, tidy_name(f.name.replace(RegExp("\\.[a-zA-Z0-9]+$"), ""), "1"))
+  })
+}
+pub async fn picture_art(app, f, fill = false) {
+  let url = URL.createObjectURL(f)
+  let img = new window.Image()
+  let ok = await new Promise(done => {
+    img.onload = () => done(true)
+    img.onerror = () => done(false)
+    img.src = url
+  })
+  URL.revokeObjectURL(url)
+  if not ok { return nil }
+  let iw = img.naturalWidth == 0 ? 300 : img.naturalWidth
+  let ih = img.naturalHeight == 0 ? 300 : img.naturalHeight
+  let [w, hh] = app.p.size
+  let k = fill ? max(w / iw, hh / ih) : min(1, w * 0.6 / iw, hh * 0.6 / ih)
+  # twice the size on the stage is enough to look sharp
+  let z = min(1, k * 2.5)
+  let cv = document.createElement("canvas")
+  cv.width = max(1, round(iw * z))
+  cv.height = max(1, round(ih * z))
+  cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height)
+  let photo = f.type == "image/jpeg"
+  return {shapes: [{k: "image", x: 0, y: 0, w: round(iw * k, 1), h: round(ih * k, 1), src: cv.toDataURL(photo ? "image/jpeg" : "image/png", 0.86)}]}
+}
+
+# ---------- extensions ----------
+pub fn extensions(app) {
+  let grid = h("div", {class: "sd-ext"})
+  let draw = () => {
+    grid.replaceChildren(...EXTENSIONS.map(x => {
+      let on = app.p.ext.includes(x.id)
+      let b = h("button", {type: "button", role: "switch", "aria-checked": on ? "true" : "false", class: "sd-ex" + (on ? " on" : "")}, icon(x.icon, 30), h("b", {}, pick(x.label, app.lang)), icon(on ? "check" : "add", 20), h("p", {}, pick(x.about, app.lang)))
+      b.style.setProperty("--c", x.color)
+      b.addEventListener("click", () => {
+        app.p.ext = on ? app.p.ext.filter(e => e != x.id) : [...app.p.ext, x.id]
+        app.changed({names: true})
+        draw()
+        # keep the keyboard where it was
+        grid.children[EXTENSIONS.indexOf(x)].focus()
+      })
+      return b
+    }))
+    let mine = h("button", {type: "button", class: "sd-ex"}, icon("extension", 30), h("b", {}, app.say("pack")), icon("upload_file", 20), h("p", {}, app.say("pack_about")))
+    mine.style.setProperty("--c", "#6b7280")
+    mine.addEventListener("click", () => app.pick_file(".json,application/json", f => f.text().then(text => {
+      try {
+        let pack = JSON.parse(text)
+        app.kit.load(pack)
+        app.p.packs.push(pack)
+        app.changed({names: true})
+        app.ed.toast("{pack.name ?? "OK"}")
+      } catch e { app.ed.toast(app.say("bad_pack"), "bad") }
+    })))
+    grid.append(mine)
+  }
+  draw()
+  app.ed.dialog(app.say("extensions"), h("div", {}, h("p", {class: "sd-dh"}, app.say("ext_about")), grid), [{label: app.say("ok"), main: true}], {class: "wide"})
+}
+
+# ---------- variables, lists, messages ----------
+pub fn make(app, kind, done) {
+  let say = (k, n = nil) => app.say(k, n)
+  if kind == "message" {
+    return app.ed.ask_text(say("new_message"), "", name => {
+      let m = app.add_message(name)
+      if done != nil { done(m.id) }
+    })
+  }
+  let name = h("input", {type: "text", class: "cd-line", maxlength: "40", "aria-label": say("name"), placeholder: say("name")})
+  let all = h("input", {type: "radio", name: "of", checked: true})
+  let me = h("input", {type: "radio", name: "of"})
+  let show = h("input", {type: "checkbox"})
+  show.checked = true
+  let make_ = () => {
+    if name.value.trim() == "" { return false }
+    let v = app.add_var(kind, name.value, me.checked ? app.at : nil, {show: show.checked})
+    if done != nil { done(v.id) }
+  }
+  let form = h("div", {class: "sd-form"}, name, ...(app.on_stage() ? [] : [h("label", {}, all, say("for_all")), h("label", {}, me, say("for_me", app.now().name))]), h("label", {}, show, say("show_it")))
+  let win = app.ed.dialog(say(kind == "list" ? "new_list" : "new_value"), form, [{label: say("cancel")}, {label: say("ok"), main: true, run: make_}])
+  name.addEventListener("keydown", e => { if e.key == "Enter" and make_() != false { win.close() } })
+}
+pub fn manage(app) {
+  let say = (k, n = nil) => app.say(k, n)
+  let box = h("div")
+  let draw = () => {
+    box.replaceChildren()
+    for v in app.p.vars {
+      let name = h("input", {type: "text", value: v.name, maxlength: "40", "aria-label": say("name")})
+      name.style.width = "130px"
+      name.addEventListener("change", () => {
+        v.name = tidy_name(name.value, v.name)
+        v.key = var_key(v.name, app.p.vars.filter(x => not Object.is(x, v)).map(x => x.key))
+        app.changed({names: true})
+      })
+      let first = v.kind == "list" ? h("textarea", {rows: "2", "aria-label": say("starts_with"), placeholder: say("one_per_line")}) : h("input", {type: "text", "aria-label": say("starts_with")})
+      first.value = v.kind == "list" ? (v.value ?? []).join("\n") : str(v.value ?? "")
+      first.style.width = v.kind == "list" ? "170px" : "80px"
+      let number_or = t => RegExp("^-?[0-9]+([.,][0-9]+)?$").test(t.trim()) ? Number(t.trim().replace(",", ".")) : t
+      first.addEventListener("change", () => {
+        v.value = v.kind == "list" ? (first.value.trim() == "" ? [] : first.value.split("\n").map(number_or)) : number_or(first.value)
+        app.changed()
+      })
+      let show = h("input", {type: "checkbox"})
+      show.checked = v.show == true
+      show.addEventListener("change", () => {
+        v.show = show.checked
+        app.changed()
+      })
+      let look = h("select", {"aria-label": say("starts_with")}, ...["normal", "big", "bar", "slider"].map(k => {
+        let o = h("option", {value: k}, say("look_" + k))
+        o.selected = (v.look ?? "normal") == k
+        return o
+      }))
+      look.addEventListener("change", () => {
+        v.look = look.value
+        app.changed()
+        draw()
+      })
+      let range = h("input", {type: "text", value: (v.range ?? [0, 100]).join(" / "), "aria-label": say("from_to")})
+      range.style.width = "80px"
+      range.addEventListener("change", () => {
+        let n = range.value.split("/").map(x => Number(x.trim().replace(",", ".")))
+        if n.length == 2 and n.every(x => Number.isFinite(x)) and n[0] < n[1] {
+          v.range = n
+          app.changed()
+        }
+      })
+      let who = v.of == nil ? say("for_all") : say("for_me", v.of == "stage" ? say("stage") : app.p.actors.find(a => a.id == v.of)?.name ?? "?")
+      let row = h("div", {class: "sd-row"}, icon(v.kind == "list" ? "format_list_bulleted" : "inventory_2", 18), name, h("label", {}, say("starts_with"), first), h("label", {}, show, say("show_it")))
+      if v.kind != "list" { row.append(look) }
+      if v.look == "bar" or v.look == "slider" { row.append(h("label", {}, say("from_to"), range)) }
+      row.append(h("small", {class: "sd-xy"}, who), h("span", {class: "cd-grow"}), icon_button("delete", say("remove"), () => {
+        app.p.vars = app.p.vars.filter(x => not Object.is(x, v))
+        app.changed({names: true})
+        draw()
+      }))
+      box.append(row)
+    }
+    for m in app.p.messages {
+      let name = h("input", {type: "text", value: m.name, maxlength: "40", "aria-label": say("name")})
+      name.addEventListener("change", () => {
+        m.name = tidy_name(name.value, m.name)
+        app.changed({names: true})
+      })
+      box.append(h("div", {class: "sd-row"}, icon("mark_email_unread", 18), name, h("span", {class: "cd-grow"}), icon_button("delete", say("remove"), () => {
+        app.p.messages = app.p.messages.filter(x => not Object.is(x, m))
+        app.changed({names: true})
+        draw()
+      })))
+    }
+    if box.children.length == 0 { box.append(h("p", {class: "cd-none"}, say("nothing_here"))) }
+  }
+  draw()
+  app.ed.dialog(say("variables"), box, [{label: say("ok"), main: true}], {class: "wide"})
+}
+
+# ---------- projects ----------
+pub async fn projects(app) {
+  await app.keep_now()
+  let list = await kept_projects()
+  let box = h("div")
+  let win = app.ed.dialog(app.say("my_projects"), box, [], {class: "wide"})
+  for r in list {
+    let name = r.name == "" ? app.say("untitled") : r.name
+    let row = h("div", {class: "sd-row"}, icon("draft", 19), h("b", {}, name), h("small", {class: "sd-xy"}, Date(r.at).toLocaleString(app.lang)), h("span", {class: "cd-grow"}))
+    let open = h("button", {type: "button", class: "cd-btn small" + (r.id == app.p.id ? "" : " main")}, app.say("open"))
+    open.disabled = r.id == app.p.id
+    open.addEventListener("click", async () => {
+      let p = await kept_project(r.id)
+      win.close()
+      if p == nil { return app.ed.toast(app.say("bad_file"), "bad") }
+      app.load(p)
+      app.keep_soon()
+    })
+    row.append(open)
+    if r.id != app.p.id {
+      row.append(icon_button("delete", app.say("remove"), () => app.ed.ask_yes(app.say("sure_drop", name), app.say("remove"), async () => {
+        await drop_project(r.id)
+        row.remove()
+      })))
+    }
+    box.append(row)
+  }
+  if list.length == 0 { box.append(h("p", {class: "cd-none"}, app.say("nothing_here"))) }
+}
+
+pub fn examples(app) {
+  let box = h("div")
+  let win = app.ed.dialog(app.say("examples"), box, [], {class: "wide"})
+  let shelf = {}
+  for k in ["arcade", "puzzle", "create"] {
+    shelf[k] = h("div", {class: "sd-lib sd-big"})
+    box.append(h("h3", {class: "sd-dh"}, app.say("games_" + k)), shelf[k])
+  }
+  for g in GAMES {
+    let c = g.cover()
+    let b = h("button", {type: "button", class: "sd-card sd-wide"}, thumb({id: "game-" + g.id, art: c.art, fill: c.fill}, {scene: true, w: 160, h: 120}), h("b", {}, pick(g.title, app.lang)), h("small", {}, pick(g.about, app.lang)))
+    b.addEventListener("click", () => {
+      win.close()
+      app.open_example(g.id)
+    })
+    shelf[g.kind].append(b)
+  }
+}

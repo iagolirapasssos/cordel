@@ -1,0 +1,225 @@
+# Sounds made with math: effects, instruments and drums. Everything gives a Float32Array at RATE,
+# so the same functions work in the Studio, in the games and in the terminal.
+pub let RATE = 22050
+let TAU = Math.PI * 2
+
+# Noise that is always the same for the same seed.
+fn dice(seed) {
+  var s = seed
+  return () => {
+    s = (s * 1103515245 + 12345) % 2147483648
+    return s / 1073741824 - 1
+  }
+}
+fn wave(kind, p) {
+  if kind == "sine" { return Math.sin(p * TAU) }
+  let f = p - Math.floor(p)
+  if kind == "square" { return f < 0.5 ? 0.7 : -0.7 }
+  if kind == "saw" { return f * 2 - 1 }
+  if kind == "triangle" { return 1 - 4 * Math.abs(f - 0.5) }
+  return Math.sin(p * TAU)
+}
+
+# One sound effect:
+#   {wave, f: [from, to], t: seconds, a: attack, d: how fast it fades (1 to 12), vib: [speed, depth],
+#    steps: [1, 1.25, 1.5] (jumps of the note), gain, low: how soft (0 to 1), at: when it starts}
+# {parts: [...]} plays several together.
+pub fn make_sound(spec) {
+  let parts = spec.parts ?? [spec]
+  let total = parts.reduce((m, p) => Math.max(m, (p.at ?? 0) + (p.t ?? 0.3)), 0.02)
+  let out = new globalThis.Float32Array(Math.ceil(clamp(total, 0.02, 20) * RATE))
+  for p in parts { add_part(out, p) }
+  return out
+}
+fn add_part(out, p) {
+  let secs = p.t ?? 0.3
+  let n = Math.floor(secs * RATE)
+  let start = Math.floor((p.at ?? 0) * RATE)
+  let f0 = (p.f ?? [440])[0]
+  let f1 = (p.f ?? [440]).at(-1)
+  let noise = dice(p.seed ?? 7)
+  let gain = p.gain ?? 0.6
+  let fade = p.d ?? 4
+  let attack = Math.max(0.002, p.a ?? 0.004)
+  let steps = p.steps ?? [1]
+  let vib = p.vib ?? [0, 0]
+  let low = clamp(p.low ?? 0, 0, 0.99)
+  var phase = 0
+  var held = 0
+  var soft = 0
+  var last_cell = -1
+  for i in 0..n {
+    let at = i / RATE
+    let k = at / secs
+    let f = f0 * Math.pow(f1 / f0, k) * steps[Math.min(steps.length - 1, Math.floor(k * steps.length))] * (1 + Math.sin(at * vib[0] * TAU) * vib[1])
+    phase += f / RATE
+    var v = 0
+    if p.wave == "noise" {
+      let cell = Math.floor(phase * 2)
+      if cell != last_cell {
+        held = noise()
+        last_cell = cell
+      }
+      v = held
+    } else { v = wave(p.wave ?? "sine", phase) }
+    soft = soft * low + v * (1 - low)
+    let env = Math.min(1, at / attack) * Math.exp(-fade * k) * Math.min(1, (secs - at) / 0.012)
+    let j = start + i
+    if j < out.length { out[j] = clamp(out[j] + soft * env * gain, -1, 1) }
+  }
+}
+
+pub fn note_hz(midi) = 440 * Math.pow(2, (midi - 69) / 12)
+
+# harmonics: how loud each overtone is. a: attack, r: how fast it fades (0 holds), vib, wave
+pub let INSTRUMENTS = {
+  piano: {h: [1, 0.55, 0.3, 0.2, 0.1, 0.06], a: 0.004, r: 2.6, bright: true}, sanfona: {h: [1, 0.7, 0.75, 0.4, 0.5, 0.2, 0.25, 0.1], a: 0.05, r: 0, vib: [5.5, 0.006], two: 1.006},
+  viola: {string: 0.996, two: 2.003}, guitar: {string: 0.995}, bass: {string: 0.997, dull: 0.35}, flute: {h: [1, 0.25, 0.08], a: 0.06, r: 0, vib: [5, 0.005], air: 0.02},
+  violin: {wave: "saw", a: 0.09, r: 0, vib: [5.8, 0.008], low: 0.72}, trumpet: {h: [0.7, 1, 0.8, 0.6, 0.4, 0.25, 0.15], a: 0.03, r: 0, vib: [5, 0.003]},
+  marimba: {h: [1, 0, 0, 0.35, 0, 0, 0, 0, 0, 0.1], a: 0.002, r: 7}, box: {h: [1, 0, 0.4, 0, 0, 0.25], a: 0.002, r: 3.4},
+  bell: {odd: [[1, 1], [2.76, 0.6], [5.4, 0.35], [8.93, 0.2]], a: 0.002, r: 2.4}, organ: {h: [1, 0.8, 0, 0.6, 0, 0, 0, 0.4], a: 0.02, r: 0},
+  choir: {h: [1, 0.4, 0.5, 0.15, 0.1], a: 0.14, r: 0, vib: [4.6, 0.007], two: 1.004}, chip: {wave: "square", a: 0.002, r: 0.6}, lead: {wave: "saw", a: 0.01, r: 0.8, low: 0.5, two: 1.007}, pad: {wave: "triangle", a: 0.25, r: 0, two: 1.008},
+}
+pub fn make_note(name, midi, secs) {
+  let ins = INSTRUMENTS[name] ?? INSTRUMENTS.piano
+  let hz = note_hz(clamp(midi, 12, 120))
+  let tail = 0.12
+  let n = Math.floor((clamp(secs, 0.03, 12) + tail) * RATE)
+  let out = new globalThis.Float32Array(n)
+  let hold = secs
+  if ins.string != nil {
+    # a plucked string: a short noise that goes around and around
+    let voices = ins.two != nil ? [1, ins.two] : [1]
+    for v in voices {
+      let size = Math.max(2, Math.round(RATE / (hz * v)))
+      let ring = new globalThis.Float32Array(size)
+      let noise = dice(11 + round(midi))
+      var soft = 0
+      for i in 0..size {
+        soft = soft * (ins.dull ?? 0) + noise() * (1 - (ins.dull ?? 0))
+        ring[i] = soft
+      }
+      var k = 0
+      for i in 0..n {
+        let x = ring[k]
+        let k2 = k + 1 == size ? 0 : k + 1
+        ring[k] = (x + ring[k2]) * 0.5 * ins.string
+        k = k2
+        let at = i / RATE
+        out[i] += x * (at > hold ? Math.max(0, 1 - (at - hold) / tail) : 1) * 0.7 / voices.length
+      }
+    }
+    return out
+  }
+  let list = ins.odd ?? (ins.h ?? [1]).map((g, i) => [i + 1, g])
+  let loud = list.reduce((s, x) => s + x[1], 0)
+  let vib = ins.vib ?? [0, 0]
+  let noise = dice(5)
+  let low = ins.low ?? 0
+  for v in ins.two != nil ? [1, ins.two] : [1] {
+    for over in list {
+      let mult = over[0]
+      let g = over[1]
+      let f = hz * mult * v
+      if g == 0 or f > RATE / 2.2 { continue }
+      var phase = 0
+      var soft = 0
+      # the high overtones of a piano fade first
+      let fade = ins.r * (ins.bright == true ? 1 + (mult - 1) * 0.55 : 1)
+      for i in 0..n {
+        let at = i / RATE
+        phase += f * (1 + Math.sin(at * vib[0] * TAU) * vib[1] * Math.min(1, at * 3)) / RATE
+        let x = ins.wave != nil ? wave(ins.wave, phase) : Math.sin(phase * TAU)
+        soft = soft * low + x * (1 - low)
+        let env = Math.min(1, at / ins.a) * Math.exp(-fade * at) * (at > hold ? Math.max(0, 1 - (at - hold) / tail) : 1)
+        out[i] += soft * env * g / loud * (ins.two != nil ? 0.4 : 0.62)
+      }
+    }
+  }
+  if ins.air != nil { for i in 0..n { out[i] += noise() * ins.air * Math.min(1, i / RATE / ins.a) * (i / RATE > hold ? 0 : 1) } }
+  return out
+}
+
+pub let DRUMS = {
+  kick: {parts: [{wave: "sine", f: [150, 42], t: 0.32, d: 5, gain: 0.95}, {wave: "noise", f: [4000], t: 0.02, gain: 0.3}]}, snare: {parts: [{wave: "noise", f: [9000], t: 0.2, d: 6, gain: 0.55}, {wave: "triangle", f: [220, 150], t: 0.12, d: 5, gain: 0.5}]},
+  hat: {wave: "noise", f: [16000], t: 0.06, d: 6, gain: 0.35}, open_hat: {wave: "noise", f: [15000], t: 0.34, d: 5, gain: 0.32}, clap: {parts: [0, 0.012, 0.026].map(x => ({wave: "noise", f: [5200], t: 0.13, d: 8, gain: 0.42, at: x, seed: 3 + x * 100}))},
+  tom: {wave: "sine", f: [190, 85], t: 0.34, d: 5, gain: 0.85}, crash: {wave: "noise", f: [13000], t: 1.3, d: 5, gain: 0.42}, zabumba: {parts: [{wave: "sine", f: [105, 55], t: 0.5, d: 5, gain: 0.95}, {wave: "sine", f: [210, 120], t: 0.12, d: 6, gain: 0.3}]},
+  triangle: {parts: [{wave: "sine", f: [4100], t: 0.55, d: 5, gain: 0.25}, {wave: "sine", f: [6730], t: 0.5, d: 6, gain: 0.18}, {wave: "sine", f: [9200], t: 0.3, d: 6, gain: 0.1}]}, pandeiro: {parts: [{wave: "sine", f: [260, 170], t: 0.14, d: 6, gain: 0.55}, {wave: "noise", f: [14000], t: 0.16, d: 5, gain: 0.3}]},
+  shaker: {wave: "noise", f: [12500], t: 0.1, a: 0.03, d: 4, gain: 0.3}, wood: {parts: [{wave: "sine", f: [1250, 1150], t: 0.07, d: 6, gain: 0.7}]}, cowbell: {parts: [{wave: "square", f: [562], t: 0.3, d: 6, gain: 0.3}, {wave: "square", f: [845], t: 0.3, d: 6, gain: 0.3}]},
+}
+pub fn make_drum(name) = make_sound(DRUMS[name] ?? DRUMS.kick)
+
+# "C4", "F#3", "Bb5" or a number -> the number of the key on a piano (60 is the middle C)
+let KEYS_ = {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11}
+let SOLFA = {do: 0, re: 2, "ré": 2, mi: 4, fa: 5, "fá": 5, sol: 7, la: 9, "lá": 9, si: 11}
+pub fn note_number(x) {
+  if is_int(x) or is_float(x) { return x }
+  let s = str(x ?? "").trim()
+  if s != "" and Number.isFinite(Number(s)) { return Number(s) }
+  let m = RegExp("^([A-G])([#b]?)(-?[0-9])?$", "i").exec(s)
+  if m != nil { return KEYS_[m[1].toUpperCase()] + (m[2] == "#" ? 1 : (m[2] == "b" ? -1 : 0)) + (Number(m[3] ?? 4) + 1) * 12 }
+  let p = RegExp("^(do|re|ré|mi|fa|fá|sol|la|lá|si)([#b]?)([0-9])?$", "i").exec(s)
+  if p != nil { return SOLFA[p[1].toLowerCase()] + (p[2] == "#" ? 1 : (p[2] == "b" ? -1 : 0)) + (Number(p[3] ?? 4) + 1) * 12 }
+  return nil
+}
+# "C4 E4 G4:2 -:0.5 C5" -> [{note, beats}]. ":" says how many beats, "-" is a pause.
+pub fn read_tune(text) {
+  let out = []
+  for w in str(text ?? "").split(RegExp("[\\s,|]+")) {
+    if w == "" { continue }
+    let [n, b] = w.split(":")
+    let beats = b == nil or not Number.isFinite(Number(b)) ? 1 : clamp(Number(b), 0.05, 32)
+    if RegExp("^[-_.]+$").test(n) { out.push({note: nil, beats: beats}) }
+    else {
+      let k = note_number(n)
+      if k != nil { out.push({note: k, beats: beats}) }
+    }
+  }
+  return out
+}
+
+# ---------- changing a sound (the sound editor) ----------
+pub let CHANGES = {
+  faster: s => resample(s, 1.25), slower: s => resample(s, 0.8), louder: s => s.map(x => clamp(x * 1.4, -1, 1)), softer: s => s.map(x => x * 0.7),
+  backwards: s => s.slice().reverse(), fade_in: s => s.map((x, i) => x * min(1, i / (s.length * 0.4))), fade_out: s => s.map((x, i) => x * min(1, (s.length - i) / (s.length * 0.4))),
+  echo: s => {
+    let gap = Math.floor(RATE * 0.22)
+    let out = new globalThis.Float32Array(s.length + gap * 3)
+    for r in 0..4 { for i in 0..s.length { out[i + gap * r] += s[i] * Math.pow(0.5, r) } }
+    return out.map(x => clamp(x, -1, 1))
+  },
+  robot: s => s.map((x, i) => x * (Math.sin(i / RATE * 90 * TAU) > 0 ? 1 : 0.15) * 1.15),
+}
+pub fn resample(s, by) {
+  let n = Math.max(1, Math.floor(s.length / by))
+  let out = new globalThis.Float32Array(n)
+  for i in 0..n {
+    let p = i * by
+    let j = Math.floor(p)
+    out[i] = (s[j] ?? 0) + ((s[j + 1] ?? 0) - (s[j] ?? 0)) * (p - j)
+  }
+  return out
+}
+
+# Sound data as text, to save it in a project: 16 bits per point.
+pub fn pack_pcm(s) {
+  let ints = new globalThis.Int16Array(s.length)
+  for i in 0..s.length { ints[i] = Math.round(clamp(s[i], -1, 1) * 32767) }
+  let b = new globalThis.Uint8Array(ints.buffer)
+  var t = ""
+  var i = 0
+  while i < b.length {
+    t += String.fromCharCode(...b.subarray(i, i + 8192))
+    i += 8192
+  }
+  return btoa(t)
+}
+pub fn unpack_pcm(text) {
+  let t = atob(text)
+  let b = new globalThis.Uint8Array(t.length)
+  for i in 0..t.length { b[i] = t.charCodeAt(i) }
+  let ints = new globalThis.Int16Array(b.buffer, 0, Math.floor(b.length / 2))
+  let out = new globalThis.Float32Array(ints.length)
+  for i in 0..ints.length { out[i] = ints[i] / 32768 }
+  return out
+}

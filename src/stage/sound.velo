@@ -1,0 +1,110 @@
+# Plays sounds. A sound of a project is {id, name} plus one of:
+#   synth: {...} (see synth.velo)   pcm: text, rate   src: "data:audio/mpeg;base64,..."
+use "./synth" { make_sound, make_note, make_drum, unpack_pcm, RATE }
+
+pub class Player {
+  fn init() {
+    self.ctx = nil
+    self.ready = new Map()
+    self.playing = new Set()
+    self.master = nil
+  }
+  fn wake() {
+    if self.ctx == nil {
+      let Ctx = window.AudioContext ?? window.webkitAudioContext
+      if Ctx == nil { return nil }
+      self.ctx = new Ctx()
+      self.master = self.ctx.createGain()
+      self.master.connect(self.ctx.destination)
+    }
+    if self.ctx.state == "suspended" { self.ctx.resume() }
+    return self.ctx
+  }
+  fn from_points(points, rate = RATE) {
+    let c = self.wake()
+    if c == nil { return nil }
+    let b = c.createBuffer(1, max(1, points.length), rate)
+    b.copyToChannel(points, 0)
+    return b
+  }
+  # The sound, decoded. Gives nil when it is still loading.
+  fn buffer(s) {
+    let have = self.ready.get(s.id)
+    if have != nil and Object.is(have.of, s) { return have.buffer }
+    let slot = {of: s, buffer: nil, wait: nil}
+    self.ready.set(s.id, slot)
+    if s.src != nil {
+      slot.wait = self.decode(s.src).then(b => {
+        slot.buffer = b
+        return b
+      }).catch(() => nil)
+      return nil
+    }
+    slot.buffer = s.pcm != nil ? self.from_points(unpack_pcm(s.pcm), s.rate ?? RATE) : self.from_points(make_sound(s.synth ?? {}))
+    return slot.buffer
+  }
+  async fn decode(src) {
+    let c = self.wake()
+    let t = atob(str(src).split(",").at(1) ?? "")
+    let b = new window.Uint8Array(t.length)
+    for i in 0..t.length { b[i] = t.charCodeAt(i) }
+    return await c.decodeAudioData(b.buffer)
+  }
+  async fn load(list) {
+    for s in list {
+      self.buffer(s)
+      let w = self.ready.get(s.id)?.wait
+      if w != nil { await w }
+    }
+  }
+  # opts: {volume: 0 to 100, pitch: -360 to 360 (120 is one octave), pan: -100 to 100, who}
+  # Gives {done: Promise, stop()}
+  fn play(buffer, opts = {}) {
+    let c = self.wake()
+    if c == nil or buffer == nil { return {done: Promise.resolve(nil), stop: () => nil} }
+    let n = c.createBufferSource()
+    n.buffer = buffer
+    n.playbackRate.value = clamp(Math.pow(2, (opts.pitch ?? 0) / 120), 0.05, 16)
+    let g = c.createGain()
+    g.gain.value = clamp((opts.volume ?? 100) / 100, 0, 2)
+    n.connect(g)
+    var last = g
+    if (opts.pan ?? 0) != 0 and c.createStereoPanner != nil {
+      let p = c.createStereoPanner()
+      p.pan.value = clamp(opts.pan / 100, -1, 1)
+      g.connect(p)
+      last = p
+    }
+    last.connect(self.master)
+    let it = {node: n, gain: g, who: opts.who}
+    it.done = new Promise(done => {
+      it.end = () => {
+        self.playing.delete(it)
+        done(nil)
+      }
+      n.onended = it.end
+    })
+    it.stop = () => {
+      try { n.stop() } catch e { it.end() }
+    }
+    self.playing.add(it)
+    # late: how long ago it should have started. Everything plays a little after, so the beat stays even
+    n.start(opts.late == nil ? 0 : max(0, c.currentTime + 0.05 + opts.late))
+    return it
+  }
+  fn note(name, midi, secs, opts = {}) {
+    let key = "note/{name}/{midi}/{round(secs, 3)}"
+    return self.play(self.keep(key, () => self.from_points(make_note(name, midi, secs))), opts)
+  }
+  fn drum(name, opts = {}) = self.play(self.keep("drum/" + name, () => self.from_points(make_drum(name))), opts)
+  fn keep(key, make) {
+    let have = self.ready.get(key)
+    if have != nil { return have.buffer }
+    # notes are easy to make again: do not keep hundreds of them
+    if self.ready.size > 400 { for k in [...self.ready.keys()].filter(x => str(x).startsWith("note/")).slice(0, 200) { self.ready.delete(k) } }
+    let b = make()
+    self.ready.set(key, {buffer: b})
+    return b
+  }
+  fn stop(who = nil) { for it in [...self.playing] { if who == nil or it.who == who { it.stop() } } }
+}

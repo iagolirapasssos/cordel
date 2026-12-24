@@ -219,8 +219,13 @@ pub class Gen {
   fn body(b, name, locals = nil) {
     self.depth += 1
     let go = () => self.steps(b.bodies?.[name] ?? [])
-    let text = locals == nil ? go() : self.with_locals(locals, go)
+    var text = locals == nil ? go() : self.with_locals(locals, go)
     self.depth -= 1
+    # a language can end every round of a loop with something, like waiting for the next picture
+    if self.lang.turn != nil and self.kit.spec(b.type)?.loops == true {
+      let last = (b.bodies?.[name] ?? []).filter(x => x.off != true).at(-1)
+      if last == nil or self.kit.role(last) != "end" { text = (text == "" ? "" : text + "\n") + self.lang.turn(b) }
+    }
     return text
   }
   # Code that runs later (a click, a key): its variables must already exist when it runs.
@@ -247,7 +252,7 @@ pub class Gen {
     }, nil, self.doc)
     return found
   }
-  fn fn_waits(def_id) = self.trace or self.waits[def_id] == true
+  fn fn_waits(def_id) = self.trace or self.lang.waits == true or self.waits[def_id] == true
 
   # ---------- the whole program ----------
 

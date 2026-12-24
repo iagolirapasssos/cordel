@@ -1,0 +1,798 @@
+# The engine of the stage: it draws, listens, and moves every script forward 30 times a second.
+#
+#   let game = Game(project, host)
+#   game.role("Cat").on_flag(async fn(me) { me.move(10) })
+#   game.start()
+#
+# host: {root: element, audio: Player, looks: Map (pictures already made), kept: {}, and the functions
+# keep(name, value), error(text, actor), ended(), picked(id), moved(id, x, y), loudness(), camera()}
+use "./art" { Costume, new_canvas, apply_fx, rgb_of, draw_art }
+use "./actor" { Actor, copy_value }
+use "./me" { Me, value_of }
+
+let STEP = 1 / 30
+let MOST_COPIES = 500
+
+# An actor as the scripts register themselves in it.
+class Role {
+  fn init(game, def) {
+    self.game = game
+    self.def = def
+    self.scripts = []
+    self.data = {}
+  }
+  fn add(kind, arg, f, more = nil) { self.scripts.push({kind: kind, arg: arg, f: f, i: self.scripts.length, ...(more ?? {})}) }
+  fn on_flag(f) { self.add("flag", nil, f) }
+  fn on_key(k, f) { self.add("key", k, f) }
+  fn on_click(f) { self.add("click", nil, f) }
+  fn on_message(m, f) { self.add("message", m, f) }
+  fn on_scene(s, f) { self.add("scene", s, f) }
+  fn on_copy(f) { self.add("copy", nil, f) }
+  # cond: fn(me) -> bool. Runs f each time it becomes true.
+  fn on_when(cond, f) { self.add("when", nil, f, {cond: cond}) }
+}
+
+pub class Game {
+  fn init(project, host) {
+    self.project = project
+    self.host = host
+    self.audio = host.audio
+    let size = project.size ?? [480, 360]
+    self.w = size[0]
+    self.h = size[1]
+    self.scenes = project.scenes ?? []
+    self.scene = clamp(project.scene ?? 0, 0, max(0, self.scenes.length - 1))
+    self.data = {}
+    for v in project.vars ?? [] { if v.of == nil { self.data[v.key] = first_value(v) } }
+    self.stage_def = {id: "stage", name: "Stage", stage: true, ...(project.stage ?? {}), costumes: self.scenes}
+    self.roles = [self.stage_def, ...(project.actors ?? [])].map(d => {
+      let r = Role(self, d)
+      for v in project.vars ?? [] { if v.of == d.id { r.data[v.key] = first_value(v) } }
+      return r
+    })
+    self.moving = false
+    self.stage = Actor(self, self.roles[0])
+    self.actors = self.roles.slice(1).map(r => Actor(self, r))
+    self.time = 0
+    self.timer_from = 0
+    self.began = 0
+    self.tempo = 100
+    self.threads = []
+    self.fresh = []
+    self.waits = []
+    self.running = false
+    self.dirty = true
+    self.answer = ""
+    self.asks = []
+    self.mouse = {x: 0, y: 0, down: false}
+    self.keys = new Set()
+    self.gravity = -1
+    self.has_bodies = false
+    self.walls = false
+    self.cam = {x: 0, y: 0, z: 1, used: false}
+    self.follow = nil
+    self.shake = nil
+    self.change = nil
+    self.pen_layer = nil
+    self.lessons = []
+    self.sure = 0
+    self.shown_vars = {}
+    for v in project.vars ?? [] { self.shown_vars[v.id] = v.show == true }
+    self.scene_pics = {}
+    self.scene_small = {}
+    self.canvas = host.canvas
+    self.c = self.canvas.getContext("2d")
+    self.place_scene()
+  }
+  fn role(name) = self.roles.find(r => r.def.name == name or r.def.id == name) ?? self.roles[0]
+
+  # ---------- scripts ----------
+  fn start() {
+    self.running = true
+    self.time = 0
+    self.began = performance.now()
+    self.audio.wake()
+    self.fire("flag")
+    self.fire_scene()
+  }
+  fn stop(told = false) {
+    for t in self.threads { t.dead = true }
+    self.threads = []
+    self.fresh = []
+    self.waits = []
+    self.running = false
+    self.audio.stop()
+    window.speechSynthesis?.cancel?.()
+    self.asks = []
+    self.host.asking?.(nil)
+    self.mouse.down = false
+    self.keys.clear()
+    if told { self.host.ended?.() }
+  }
+  fn everyone() = [self.stage, ...self.actors]
+  # Starts every script of this type. Gives the scripts that started.
+  fn fire(kind, fits = nil, again = true) {
+    let out = []
+    for a in self.everyone() {
+      if not a.here and kind != "flag" { continue }
+      for s in a.role.scripts { if s.kind == kind and (fits == nil or fits(s.arg)) {
+        let t = self.launch(a, s, again)
+        if t != nil { out.push(t) }
+      } }
+    }
+    return out
+  }
+  fn launch(a, s, again = true) {
+    let old = self.threads.find(t => Object.is(t.actor, a) and Object.is(t.script, s) and not t.dead and not t.done)
+    if old != nil {
+      if not again { return nil }
+      old.dead = true
+      old.done = true
+    }
+    let t = {actor: a, script: s, dead: false, done: false, hurry: 0, beat: nil}
+    self.threads.push(t)
+    self.fresh.push(t)
+    if self.fresh.length == 1 { Promise.resolve().then(() => self.begin()) }
+    return t
+  }
+  # Runs what was just launched, unless this moment is already too full.
+  fn begin() {
+    if not self.running or performance.now() - self.began > 9 { return nil }
+    let list = self.fresh
+    self.fresh = []
+    for t in list { if not t.dead { self.run(t) } }
+  }
+  async fn run(t) {
+    let me = Me(self, t.actor, t)
+    try { await t.script.f(me) } catch e { if not t.dead { self.fail(e, t) } }
+    self.finish(t)
+  }
+  fn finish(t, now = true) {
+    if now {
+      t.done = true
+      self.threads = self.threads.filter(x => not Object.is(x, t))
+    }
+  }
+  fn fail(e, t) {
+    t.dead = true
+    self.host.error?.(str(e?.message ?? e), t.actor.def.name)
+  }
+  fn kill(fits) {
+    for t in self.threads { if fits(t) {
+      t.dead = true
+      t.done = true
+    } }
+    self.threads = self.threads.filter(t => not t.dead)
+  }
+  # Waits for the next step (and for cond, when there is one). A stopped script waits forever.
+  fn hold(t, cond = nil) {
+    if t.dead or not self.running { return new Promise(done => nil) }
+    return new Promise(done => { self.waits.push({t: t, cond: cond, done: done}) })
+  }
+  fn hold_for(t, promise) {
+    let slot = {v: false}
+    promise.then(() => { slot.v = true })
+    return self.hold(t, () => slot.v)
+  }
+
+  fn step(dt) {
+    self.time += dt
+    self.began = performance.now()
+    self.pads()
+    if self.has_bodies {
+      let pens = self.actors.filter(a => a.pen.on and a.body != "none").map(a => ({a: a, x: a.x, y: a.y}))
+      self.moving = true
+      try { self.physics() } finally { self.moving = false }
+      for p in pens { if p.a.x != p.x or p.a.y != p.y { self.line(p.a, p.x, p.y) } }
+    }
+    self.watch()
+    self.camera_step()
+    let list = self.waits
+    self.waits = []
+    for w in list {
+      if w.t.dead { continue }
+      var go = true
+      if w.cond != nil { try { go = w.cond() } catch e {
+        self.fail(e, w.t)
+        continue
+      } }
+      if go { w.done(nil) } else { self.waits.push(w) }
+    }
+    self.begin()
+  }
+  # "when ... becomes true"
+  fn watch() {
+    for a in self.everyone() {
+      if not a.here { continue }
+      for s in a.role.scripts { if s.kind == "when" {
+        var now = false
+        try { now = s.cond(Me(self, a, {actor: a, dead: false, hurry: 0})) == true } catch e { now = false }
+        if now and a.waits[s.i] != true { self.launch(a, s, false) }
+        a.waits[s.i] = now
+      } }
+    }
+  }
+  # The life of the page: call it for every frame of the screen.
+  fn frame(now) {
+    let gone = self.last == nil ? STEP : (now - self.last) / 1000
+    if self.dirty or self.change != nil or self.shake != nil {
+      # the scripts look at this flag to know if something changed since the last picture
+      self.dirty = false
+      self.draw()
+    }
+    if gone < STEP - 0.004 { return nil }
+    self.last = now
+    if self.running { self.step(min(gone, 0.12)) }
+  }
+
+  # ---------- actors ----------
+  fn find(who) {
+    if who == nil { return nil }
+    if who.def != nil { return who }
+    if who == "stage" or who == "Stage" { return self.stage }
+    return self.actors.find(a => a.def.name == who and not a.is_copy) ?? self.actors.find(a => a.def.id == who)
+  }
+  fn place_of(target, me) {
+    if target == "mouse" { return self.mouse }
+    if target == "random" { return {x: Math.round((Math.random() - 0.5) * self.w), y: Math.round((Math.random() - 0.5) * self.h)} }
+    if target == "center" { return {x: 0, y: 0} }
+    return self.find(target)
+  }
+  fn copy(a) {
+    if a == nil or a.is_stage or self.actors.length >= MOST_COPIES { return nil }
+    let b = Actor(self, a.role, a)
+    b.here = a.here
+    self.actors.splice(self.actors.indexOf(a), 0, b)
+    a.fresh = true
+    self.dirty = true
+    for s in b.role.scripts { if s.kind == "copy" { self.launch(b, s) } }
+  }
+  fn remove(a) {
+    self.kill(t => Object.is(t.actor, a))
+    self.actors = self.actors.filter(b => not Object.is(a, b))
+    self.dirty = true
+  }
+  fn layer(a, how) {
+    if a.is_stage { return nil }
+    let i = self.actors.indexOf(a)
+    self.actors.splice(i, 1)
+    let to = how == "front" ? self.actors.length : (how == "back" ? 0 : clamp(i + round(how), 0, self.actors.length))
+    self.actors.splice(to, 0, a)
+    self.dirty = true
+  }
+  fn send(msg) = self.fire("message", m => m == msg)
+
+  # ---------- scenes ----------
+  fn set_scene(which, how = "cut") {
+    let n = self.scenes.length
+    if n == 0 { return nil }
+    var i = self.scene
+    if is_int(which) or is_float(which) { i = (Math.round(which) % n + n) % n }
+    else if which == "next" { i = (i + 1) % n }
+    else if which == "previous" { i = (i + n - 1) % n }
+    else if which == "random" { i = Math.floor(Math.random() * n) }
+    else {
+      let k = self.scenes.findIndex(s => s.name == str(which) or s.id == which)
+      if k < 0 { return nil }
+      i = k
+    }
+    if how != "cut" and i != self.scene {
+      let was = new_canvas(self.canvas.width, self.canvas.height)
+      was.getContext("2d").drawImage(self.canvas, 0, 0)
+      self.change = {pic: was, how: how, from: performance.now()}
+    }
+    self.scene = i
+    self.place_scene()
+    self.dirty = true
+    if self.running { self.fire_scene() }
+  }
+  fn place_scene() {
+    let id = self.scenes.at(self.scene)?.id
+    for a in self.actors { a.here = a.def.scenes == nil or a.def.scenes.length == 0 or a.def.scenes.includes(id) }
+    self.stage.costume = self.scene
+    self.stage.fresh = true
+  }
+  fn fire_scene() {
+    let s = self.scenes.at(self.scene)
+    self.fire("scene", x => x == s?.name or x == s?.id)
+  }
+
+  # ---------- touching ----------
+  fn touching(a, what) {
+    if a.is_stage { return false }
+    if what == "mouse" { return a.covers(self.mouse.x, self.mouse.y) }
+    if what == "edge" {
+      let e = a.edges()
+      return e.l <= -self.w / 2 or e.r >= self.w / 2 or e.b <= -self.h / 2 or e.t >= self.h / 2
+    }
+    for b in self.actors { if b.seen() and (what == "any" or b.def.name == what or b.def.id == what) and a.meets(b) { return true } }
+    return false
+  }
+  # Does a painted point of a sit over this color? mine: only points of a with that color count.
+  fn touching_color(a, color, mine = nil) {
+    let e = a.edges()
+    let l = Math.max(-self.w / 2, Math.floor(e.l) - 1)
+    let r = Math.min(self.w / 2, Math.ceil(e.r) + 1)
+    let lo = Math.max(-self.h / 2, Math.floor(e.b) - 1)
+    let hi = Math.min(self.h / 2, Math.ceil(e.t) + 1)
+    let w = r - l
+    let hh = hi - lo
+    if w <= 0 or hh <= 0 { return false }
+    let [tr, tg, tb] = rgb_of(color)
+    let paint = only => {
+      let cv = self.spare(only ? 1 : 0, w, hh)
+      let c = cv.getContext("2d", {willReadFrequently: true})
+      c.setTransform(1, 0, 0, 1, 0, 0)
+      c.clearRect(0, 0, w, hh)
+      c.translate(-l, hi)
+      if only { self.paint_actor(c, a, 1, true) } else {
+        let pic = self.scene_pic(1)
+        c.fillStyle = "#fff"
+        c.fillRect(l, -hi, w, hh)
+        c.drawImage(pic, -self.w / 2, -self.h / 2)
+        if self.pen_layer != nil { c.drawImage(self.pen_layer.canvas, -self.w / 2, -self.h / 2, self.w, self.h) }
+        for b in self.actors { if b.seen() and not Object.is(a, b) { self.paint_actor(c, b, 1, true) } }
+      }
+      return c.getImageData(0, 0, w, hh).data
+    }
+    let under = paint(false)
+    let own = mine == nil ? nil : paint(true)
+    let [mr, mg, mb] = rgb_of(mine)
+    let inside = a.probe()
+    let near = (d, i, x, y, z) => Math.abs(d[i] - x) < 10 and Math.abs(d[i + 1] - y) < 10 and Math.abs(d[i + 2] - z) < 14
+    var i = 0
+    for y in 0..hh {
+      for x in 0..w {
+        if near(under, i, tr, tg, tb) and inside(l + x + 0.5, hi - y - 0.5) and (own == nil or near(own, i, mr, mg, mb)) { return true }
+        i += 4
+      }
+    }
+    return false
+  }
+  fn spare(i, w, hh) {
+    if self.spares == nil { self.spares = [new_canvas(8, 8), new_canvas(8, 8)] }
+    let cv = self.spares[i]
+    if cv.width < w { cv.width = w }
+    if cv.height < hh { cv.height = hh }
+    return cv
+  }
+  fn actor_at(x, y) {
+    for a in [...self.actors].reverse() {
+      if not a.seen() { continue }
+      let p = a.pinned ? self.unpin(x, y) : {x: x, y: y}
+      if a.covers(p.x, p.y) { return a }
+    }
+    return nil
+  }
+
+  # ---------- physics ----------
+  fn physics() {
+    let solids = self.actors.filter(a => a.body == "solid" and a.seen())
+    for a in self.actors {
+      if a.body == "moves" and a.here {
+        # goes by itself and carries nobody: a platform or an enemy
+        if a.vx != 0 or a.vy != 0 { a.go(a.x + a.vx, a.y + a.vy) }
+        continue
+      }
+      if a.body != "falls" or not a.here { continue }
+      let hits = () => solids.some(b => a.meets(b)) or self.past_walls(a)
+      # a script pushed it into something solid: climb a small step, or go back
+      if hits() {
+        let y0 = a.y
+        var up = 0
+        while up < 9 and hits() {
+          up += 1
+          a.go(a.x, y0 + up)
+        }
+        if hits() {
+          a.go(a.free?.x ?? a.x, a.free != nil and a.free.y > y0 ? a.free.y : y0)
+          var n = 0
+          while n < 40 and hits() {
+            n += 1
+            a.go(a.x, a.y + 4)
+          }
+        }
+      }
+      a.vy = Math.max(-40, a.vy + self.gravity)
+      self.slide(a, a.vx, hits)
+      let was = a.vy
+      a.grounded = false
+      let n = Math.ceil(Math.abs(a.vy) / 6)
+      for i in 0..n {
+        let y0 = a.y
+        a.go(a.x, y0 + a.vy / n)
+        if hits() {
+          # come as close as one point
+          let way = Math.sign(a.vy)
+          a.go(a.x, y0)
+          var near = 0
+          while near < 7 {
+            a.go(a.x, a.y + way)
+            if hits() {
+              a.go(a.x, a.y - way)
+              break
+            }
+            near += 1
+          }
+          if was * self.gravity > 0 { a.grounded = true }
+          a.vy = a.bouncy > 0 and Math.abs(was) > 2.5 ? -was * a.bouncy : 0
+          break
+        }
+      }
+      a.free = {x: a.x, y: a.y}
+    }
+  }
+  fn past_walls(a) {
+    if not self.walls { return false }
+    let e = a.edges()
+    return e.l < -self.w / 2 or e.r > self.w / 2 or e.b < -self.h / 2
+  }
+  fn slide(a, vx, hits) {
+    let n = Math.ceil(Math.abs(vx) / 6)
+    for i in 0..n {
+      let x0 = a.x
+      let y0 = a.y
+      a.go(x0 + vx / n, y0)
+      if not hits() { continue }
+      var up = 0
+      while up < 6 and hits() {
+        up += 1
+        a.go(a.x, y0 + up)
+      }
+      if hits() {
+        a.go(x0, y0)
+        a.vx = -a.vx * a.bouncy
+        return nil
+      }
+    }
+  }
+
+  # ---------- camera ----------
+  fn set_camera(x, y) {
+    self.cam.x = x
+    self.cam.y = y
+    self.cam.used = true
+    self.dirty = true
+  }
+  fn camera_step() {
+    let a = self.find(self.follow)
+    if a == nil { return nil }
+    let dx = a.x - self.cam.x
+    let dy = a.y - self.cam.y
+    if not self.cam.used or Math.abs(dx) + Math.abs(dy) > 0.3 { self.set_camera(self.cam.used ? self.cam.x + dx * 0.18 : a.x, self.cam.used ? self.cam.y + dy * 0.18 : a.y) }
+  }
+  # a point of the screen (pinned actors live there) <-> a point of the world
+  fn unpin(x, y) = {x: (x - self.cam.x) * self.cam.z, y: (y - self.cam.y) * self.cam.z}
+  fn world(x, y) = {x: x / self.cam.z + self.cam.x, y: y / self.cam.z + self.cam.y}
+
+  # ---------- pen ----------
+  fn pen_canvas() {
+    if self.pen_layer == nil {
+      let k = 2
+      let c = new_canvas(self.w * k, self.h * k).getContext("2d")
+      c.scale(k, k)
+      c.translate(self.w / 2, self.h / 2)
+      c.lineCap = "round"
+      self.pen_layer = c
+    }
+    self.dirty = true
+    return self.pen_layer
+  }
+  fn line(a, x0, y0) {
+    let c = self.pen_canvas()
+    c.strokeStyle = a.pen.color
+    c.lineWidth = a.pen.size
+    c.beginPath()
+    c.moveTo(x0, -y0)
+    c.lineTo(a.x, -a.y)
+    c.stroke()
+  }
+  fn dot(a) { self.line(a, a.x, a.y - 0.01) }
+  fn stamp(a) { self.paint_actor(self.pen_canvas(), a, 2) }
+  fn clear_pen() {
+    self.pen_layer = nil
+    self.dirty = true
+  }
+
+  # ---------- drawing ----------
+  # The picture of a costume, made once. rev changes when somebody edits the drawing.
+  fn costume(d) {
+    if d == nil { return nil }
+    let have = self.host.looks.get(d.id)
+    if have != nil and have.rev == (d.rev ?? 0) { return have.look }
+    let look = Costume(d.art)
+    self.host.looks.set(d.id, {rev: d.rev ?? 0, look: look})
+    return look
+  }
+  fn scene_pic(k) {
+    let s = self.scenes.at(self.scene)
+    let key = "{s?.id}/{s?.rev ?? 0}/{round(k, 3)}"
+    let store = k == 1 ? self.scene_small : self.scene_pics
+    if store[key] != nil { return store[key] }
+    let cv = new_canvas(round(self.w * k), round(self.h * k))
+    let c = cv.getContext("2d", {willReadFrequently: k == 1})
+    c.fillStyle = s?.fill ?? "#ffffff"
+    c.fillRect(0, 0, cv.width, cv.height)
+    c.scale(cv.width / self.w, cv.height / self.h)
+    c.translate(self.w / 2, self.h / 2)
+    draw_art(c, s?.art)
+    if keys(store).length > 6 { if k == 1 { self.scene_small = {} } else { self.scene_pics = {} } }
+    (k == 1 ? self.scene_small : self.scene_pics)[key] = cv
+    return cv
+  }
+  fn paint_actor(c, a, k, soft = false) {
+    let look = a.look()
+    if look == nil { return nil }
+    let z = a.size / 100
+    let fx = a.fx
+    let special = (fx.color ?? 0) != 0 or (fx.brightness ?? 0) != 0 or (fx.pixelate ?? 0) != 0 or (fx.whirl ?? 0) != 0 or (fx.fisheye ?? 0) != 0 or (fx.mosaic ?? 0) != 0
+    let p = special ? look.pic_fx(min(k * z, 2), fx) : look.pic(k * z, soft)
+    c.save()
+    c.translate(a.x, -a.y)
+    c.rotate(a.angle())
+    c.scale(z * a.flip(), z)
+    if (fx.ghost ?? 0) > 0 { c.globalAlpha = c.globalAlpha * (1 - fx.ghost / 100) }
+    c.drawImage(p.cv, look.box.x - 1 / p.z, look.box.y - 1 / p.z, p.cv.width / p.z, p.cv.height / p.z)
+    c.restore()
+  }
+  fn draw() {
+    let c = self.c
+    let cw = self.canvas.width
+    let ch = self.canvas.height
+    let k = cw / self.w
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.imageSmoothingQuality = "high"
+    self.draw_scene(c, cw, ch, k)
+    var sx = 0
+    var sy = 0
+    if self.shake != nil {
+      let s = self.shake
+      if self.time >= s.end or not self.running { self.shake = nil } else {
+        let f = s.force * (s.end - self.time) / s.long
+        sx = (Math.random() - 0.5) * 2 * f
+        sy = (Math.random() - 0.5) * 2 * f
+      }
+      self.dirty = true
+    }
+    let cam = self.cam
+    let world = () => c.setTransform(k * cam.z, 0, 0, k * cam.z, cw / 2 + (sx - cam.x * cam.z) * k, ch / 2 + (sy + cam.y * cam.z) * k)
+    let screen = () => c.setTransform(k, 0, 0, k, cw / 2, ch / 2)
+    world()
+    if self.pen_layer != nil { c.drawImage(self.pen_layer.canvas, -self.w / 2, -self.h / 2, self.w, self.h) }
+    for a in self.actors { if a.seen() {
+      if a.pinned { screen() } else { world() }
+      self.paint_actor(c, a, k * (a.pinned ? 1 : cam.z))
+    } }
+    for a in self.actors { if a.bubble != nil and a.shown and a.here {
+      screen()
+      self.draw_bubble(c, a)
+    } }
+    if self.change != nil { self.draw_change(c, cw, ch) }
+    self.host.drawn?.(self)
+  }
+  fn draw_scene(c, cw, ch, k) {
+    let s = self.scenes.at(self.scene)
+    var pic = self.scene_pic(k)
+    let fx = self.stage.fx
+    if keys(fx).some(n => n != "ghost" and fx[n] != 0) {
+      let key = JSON.stringify(fx) + (s?.id ?? "") + (s?.rev ?? 0)
+      if self.scene_fx?.key != key { self.scene_fx = {key: key, pic: apply_fx(self.scene_pic(1), fx, 1)} }
+      pic = self.scene_fx.pic
+    }
+    c.fillStyle = "#ffffff"
+    c.fillRect(0, 0, cw, ch)
+    if (fx.ghost ?? 0) > 0 { c.globalAlpha = 1 - fx.ghost / 100 }
+    if self.cam.used and s?.moves != nil and s.moves != "still" {
+      # the scene goes with the camera and repeats itself to the sides. "far" moves slower, like hills
+      let by = s.moves == "far" ? 0.4 : 1
+      let z = s.moves == "far" ? 1 : self.cam.z
+      let w = cw * z
+      let hh = ch * z
+      let off = ((self.cam.x * by * z * k) % w + w) % w
+      let top = (ch - hh) / 2 + (s.moves == "far" ? 0 : self.cam.y * z * k)
+      var x = (cw - w) / 2 - off
+      while x > 0 { x -= w }
+      while x < cw {
+        c.drawImage(pic, x, top, w + 1, hh)
+        x += w
+      }
+    } else { c.drawImage(pic, 0, 0, cw, ch) }
+    c.globalAlpha = 1
+  }
+  fn draw_change(c, cw, ch) {
+    let x = self.change
+    let t = min(1, (performance.now() - x.from) / 600)
+    let e = t * t * (3 - 2 * t)
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    if x.how == "slide" { c.drawImage(x.pic, -cw * e, 0, cw, ch) }
+    else if x.how == "curtain" {
+      c.drawImage(x.pic, 0, 0, x.pic.width / 2, x.pic.height, -cw / 2 * e, 0, cw / 2, ch)
+      c.drawImage(x.pic, x.pic.width / 2, 0, x.pic.width / 2, x.pic.height, cw / 2 + cw / 2 * e, 0, cw / 2, ch)
+    } else if x.how == "circle" {
+      c.save()
+      c.beginPath()
+      c.arc(cw / 2, ch / 2, Math.hypot(cw, ch) / 2 * (1 - e), 0, Math.PI * 2)
+      c.clip()
+      c.drawImage(x.pic, 0, 0, cw, ch)
+      c.restore()
+    } else {
+      c.globalAlpha = 1 - e
+      c.drawImage(x.pic, 0, 0, cw, ch)
+      c.globalAlpha = 1
+    }
+    self.dirty = true
+    if t >= 1 { self.change = nil }
+  }
+  fn draw_bubble(c, a) {
+    let size = 14
+    c.font = "600 {size}px \"Atkinson Hyperlegible\", system-ui, sans-serif"
+    c.textAlign = "left"
+    c.textBaseline = "middle"
+    if a.bubble.lines == nil or a.bubble.w == nil {
+      a.bubble.lines = wrap(c, a.bubble.text, 168)
+      a.bubble.w = max(30, ...a.bubble.lines.map(l => c.measureText(l).width))
+    }
+    let b = a.bubble
+    let w = b.w + 22
+    let hh = b.lines.length * 18 + 14
+    let e = a.edges()
+    let p = a.pinned ? {l: e.l, r: e.r, t: e.t} : {l: self.unpin(e.l, 0).x, r: self.unpin(e.r, 0).x, t: self.unpin(0, e.t).y}
+    let left = p.r + w > self.w / 2 and p.l - w > -self.w / 2
+    let x = clamp(left ? p.l - w + 10 : p.r - 10, -self.w / 2 + 3, self.w / 2 - w - 3)
+    let y = clamp(-p.t - hh - 10, -self.h / 2 + 3, self.h / 2 - hh - 14)
+    let tip = left ? x + w - 20 : x + 20
+    let lean = left ? 8 : -8
+    let path = new window.Path2D()
+    path.roundRect(x, y, w, hh, 11)
+    c.lineWidth = 2
+    c.lineJoin = "round"
+    c.strokeStyle = "rgba(24, 28, 40, .35)"
+    c.fillStyle = "#ffffff"
+    if b.kind == "say" {
+      c.beginPath()
+      c.moveTo(tip - 7, y + hh - 1)
+      c.lineTo(tip + lean, y + hh + 11)
+      c.lineTo(tip + 7, y + hh - 1)
+      c.stroke()
+      c.stroke(path)
+      c.fill(path)
+      c.fill()
+    } else {
+      c.stroke(path)
+      c.fill(path)
+      for i, r in [4.2, 2.6] {
+        c.beginPath()
+        c.arc(tip + lean * i * 0.7, y + hh + 6 + i * 7, r, 0, Math.PI * 2)
+        c.stroke()
+        c.fill()
+      }
+    }
+    c.fillStyle = "#1c2230"
+    for i, l in b.lines { c.fillText(l, x + 11, y + 16 + i * 18) }
+  }
+
+  # ---------- people ----------
+  fn point(x, y) {
+    let p = self.world(x, y)
+    self.mouse.x = round(p.x, 1)
+    self.mouse.y = round(p.y, 1)
+  }
+  fn press(x, y) {
+    self.point(x, y)
+    self.mouse.down = true
+    self.held = nil
+    if not self.running { return nil }
+    let a = self.actor_at(self.mouse.x, self.mouse.y)
+    let hit = a ?? self.stage
+    for s in hit.role.scripts { if s.kind == "click" { self.launch(hit, s) } }
+    if a != nil and a.drags { self.held = {a: a, dx: a.x - self.mouse.x, dy: a.y - self.mouse.y} }
+  }
+  fn drag(x, y) {
+    self.point(x, y)
+    if self.held != nil { self.held.a.go(self.mouse.x + self.held.dx, self.mouse.y + self.held.dy) }
+  }
+  fn release() {
+    self.mouse.down = false
+    self.held = nil
+  }
+  fn key_down(k) = k == "any" ? self.keys.size > 0 : self.keys.has(key_name(k))
+  fn key_press(k) {
+    let n = key_name(k)
+    if self.keys.has(n) { return nil }
+    self.keys.add(n)
+    if self.running { self.fire("key", x => x == "any" or key_name(x) == n, false) }
+  }
+  fn key_release(k) { self.keys.delete(key_name(k)) }
+  fn pads() {
+    let list = window.navigator?.getGamepads?.() ?? []
+    for p in list {
+      if p == nil { continue }
+      let on = i => Reflect.get(p.buttons, i)?.pressed == true
+      let now = {left: on(14) or p.axes[0] < -0.4, right: on(15) or p.axes[0] > 0.4, up: on(12) or p.axes[1] < -0.4, down: on(13) or p.axes[1] > 0.4, space: on(0), enter: on(1) or on(9), x: on(2), z: on(3)}
+      if self.pad_was == nil { self.pad_was = {} }
+      for k, v in now {
+        if v and self.pad_was[k] != true { self.key_press(k) }
+        if not v and self.pad_was[k] == true { self.key_release(k) }
+      }
+      self.pad_was = now
+      break
+    }
+  }
+  fn ask(a, text, t, done) {
+    self.asks.push({a: a, text: str(text ?? ""), t: t, done: done})
+    if self.asks.length == 1 { self.ask_next() }
+  }
+  fn ask_next() {
+    self.asks = self.asks.filter(q => not q.t.dead)
+    let q = self.asks.at(0)
+    if q == nil { return self.host.asking?.(nil) }
+    let quiet = q.a.is_stage or not q.a.seen()
+    if not quiet { q.a.speak(q.text, "say") }
+    self.host.asking?.(quiet ? q.text : "", text => {
+      self.answer = value_of(text)
+      if not quiet { q.a.speak("", "say") }
+      self.asks.shift()
+      q.done()
+      self.ask_next()
+    })
+  }
+
+  # ---------- sound, voice, memory ----------
+  fn play_sound(a, name) {
+    let s = (a.def.sounds ?? []).find(x => x.name == name or x.id == name) ?? (self.project.stage?.sounds ?? []).find(x => x.name == name or x.id == name)
+    return s == nil ? {done: Promise.resolve(nil)} : self.audio.play(self.audio.buffer(s), a.sound_opts())
+  }
+  fn speak(text, lang) = new Promise(done => {
+    let voice = window.speechSynthesis
+    if voice == nil or text == "" { return done(nil) }
+    let u = new window.SpeechSynthesisUtterance(text)
+    u.lang = lang ?? self.project.lang ?? "en"
+    u.onend = () => done(nil)
+    u.onerror = () => done(nil)
+    # some systems have no voice and never say so
+    setTimeout(() => done(nil), 2000 + text.length * 140)
+    voice.speak(u)
+  })
+  fn keep(name, value) {
+    self.host.kept[name] = value
+    self.host.keep?.(name, value)
+  }
+  fn kept(name) = self.host.kept[name] ?? 0
+  fn show_var(k, on, a = nil) {
+    let all = (self.project.vars ?? []).filter(v => v.key == k or v.id == k)
+    let v = all.find(x => x.of != nil and x.of == a?.def?.id) ?? all.find(x => x.of == nil) ?? all[0]
+    if v != nil { self.shown_vars[v.id] = on }
+  }
+}
+
+fn first_value(v) = v.kind == "list" ? copy_value(v.value ?? []) : (v.value ?? 0)
+let NAMES = {" ": "space", spacebar: "space", arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right", escape: "esc"}
+pub fn key_name(k) {
+  let s = str(k ?? "").toLowerCase()
+  return NAMES[s] ?? s
+}
+fn wrap(c, text, most) {
+  let out = []
+  for part in str(text).split("\n") {
+    var line = ""
+    for word in part.split(" ") {
+      var w = word
+      let next = line == "" ? w : line + " " + w
+      if c.measureText(next).width <= most {
+        line = next
+        continue
+      }
+      if line != "" { out.push(line) }
+      # a word that does not fit in one line
+      while c.measureText(w).width > most {
+        var n = w.length
+        while n > 1 and c.measureText(w.slice(0, n)).width > most { n -= 1 }
+        out.push(w.slice(0, n))
+        w = w.slice(n)
+      }
+      line = w
+    }
+    out.push(line)
+  }
+  return out
+}

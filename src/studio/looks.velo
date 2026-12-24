@@ -1,0 +1,44 @@
+# Small pictures of drawings, for cards and lists.
+use "../stage/art" { draw_art, art_box, load_pictures }
+use "../cordel/view/el" { h }
+
+let made = {}
+# An image of a costume (w x h, cut to what is painted) or, with fill, of a whole scene.
+pub fn thumb(look, opts = {}) {
+  let w = opts.w ?? 104
+  let hh = opts.h ?? 78
+  let img = h("img", {alt: "", draggable: "false"})
+  let key = "{look.id}/{look.rev ?? 0}/{w}x{hh}"
+  if look.id != nil and made[key] != nil {
+    img.src = made[key]
+    return img
+  }
+  let paint = () => {
+    img.src = picture_of(look.art, w * 2, hh * 2, opts.scene == true ? {fill: look.fill ?? "#fff", size: opts.size ?? [480, 360]} : nil)
+    if look.id != nil { made[key] = img.src }
+  }
+  if (look.art?.shapes ?? []).some(s => s.k == "image") { load_pictures([look.art]).then(paint) } else { paint() }
+  return img
+}
+pub fn picture_of(art, w, hh, scene = nil) {
+  let cv = document.createElement("canvas")
+  cv.width = w
+  cv.height = hh
+  let c = cv.getContext("2d")
+  if scene != nil {
+    c.fillStyle = scene.fill
+    c.fillRect(0, 0, w, hh)
+    c.translate(w / 2, hh / 2)
+    let k = max(w / scene.size[0], hh / scene.size[1])
+    c.scale(k, k)
+  } else {
+    let b = art_box(art)
+    if b.empty == true { return cv.toDataURL() }
+    let k = min((w - 8) / b.w, (hh - 8) / b.h, 4)
+    c.translate(w / 2, hh / 2)
+    c.scale(k, k)
+    c.translate(-b.x - b.w / 2, -b.y - b.h / 2)
+  }
+  draw_art(c, art)
+  return cv.toDataURL("image/png")
+}

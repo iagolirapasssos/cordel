@@ -1,0 +1,39 @@
+# The words of the Studio: [English, Portuguese, Spanish]
+let W = {
+  blocks: ["Blocks", "Blocos", "Bloques"], drawings: ["Drawings", "Desenhos", "Dibujos"], sounds: ["Sounds", "Sons", "Sonidos"],
+  stage: ["Stage", "Palco", "Escenario"], cast: ["Cast", "Elenco", "Elenco"], scenes: ["Scenes", "Cenas", "Escenas"],
+  play: ["Play", "Jogar", "Jugar"], stop: ["Stop", "Parar", "Parar"], full: ["Full screen", "Tela cheia", "Pantalla completa"], mute: ["Sound on or off", "Ligar ou desligar o som", "Activar o quitar el sonido"],
+  add_actor: ["Add an actor", "Pôr um ator", "Añadir un actor"], add_scene: ["Add a scene", "Pôr uma cena", "Añadir una escena"], from_library: ["Choose from the library", "Escolher da biblioteca", "Elegir de la biblioteca"],
+  draw_new: ["Draw a new one", "Desenhar", "Dibujar"], from_file: ["Picture from a file", "Imagem de um arquivo", "Imagen de un archivo"], surprise: ["Surprise me", "Surpresa", "Sorpresa"],
+  who: ["Who", "Quem", "Quién"], thing: ["Things", "Coisas", "Cosas"], place: ["Places", "Lugares", "Lugares"],
+  name: ["Name", "Nome", "Nombre"], size: ["Size", "Tamanho", "Tamaño"], direction: ["Direction", "Direção", "Dirección"], visible: ["Visible", "Visível", "Visible"], appears_in: ["Appears in", "Aparece em", "Aparece en"], every_scene: ["Every scene", "Todas as cenas", "Todas las escenas"],
+  copy: ["Duplicate", "Duplicar", "Duplicar"], remove: ["Delete", "Apagar", "Borrar"], rename: ["Rename", "Mudar o nome", "Cambiar el nombre"], save_actor: ["Save this actor to a file", "Salvar este ator em um arquivo", "Guardar este actor en un archivo"],
+  removed: ["$n was deleted", "$n foi apagado", "$n fue borrado"], undo: ["Undo", "Desfazer", "Deshacer"], redo: ["Redo", "Refazer", "Rehacer"],
+  an_actor: ["Actor", "Ator", "Actor"],
+  listen: ["Play", "Tocar", "Tocar"],
+  games_arcade: ["Action", "Ação", "Acción"],
+  games_puzzle: ["Thinking and words", "Pensar e palavras", "Pensar y palabras"],
+  games_create: ["Stories, music and inventions", "Histórias, música e invenções", "Historias, música e inventos"],
+  examples: ["Examples", "Exemplos", "Ejemplos"], app: ["Make an app", "Criar app", "Crear app"], menu: ["Menu", "Menu", "Menú"],
+  my_projects: ["My projects", "Meus projetos", "Mis proyectos"], new_project: ["New project", "Projeto novo", "Proyecto nuevo"], open_file: ["Open from a file", "Abrir de um arquivo", "Abrir de un archivo"], save_file: ["Save to a file", "Salvar em um arquivo", "Guardar en un archivo"],
+  untitled: ["Untitled project", "Projeto sem nome", "Proyecto sin nombre"], project_name: ["Name of the project", "Nome do projeto", "Nombre del proyecto"], stage_size: ["Shape of the stage", "Formato do palco", "Forma del escenario"],
+  classic: ["Classic (480 x 360)", "Clássico (480 x 360)", "Clásico (480 x 360)"], wide: ["Wide (640 x 360)", "Largo (640 x 360)", "Ancho (640 x 360)"], tall: ["Phone (360 x 640)", "Celular (360 x 640)", "Teléfono (360 x 640)"], square: ["Square (480 x 480)", "Quadrado (480 x 480)", "Cuadrado (480 x 480)"],
+  theme: ["Theme", "Tema", "Tema"], language: ["Language", "Idioma", "Idioma"], skin: ["Look of the blocks", "Aparência dos blocos", "Aspecto de los bloques"], keys: ["Keyboard shortcuts", "Atalhos do teclado", "Atajos del teclado"],
+  guide: ["Studio guide", "Guia do Studio", "Guía del Studio"], programs: ["Studio for programs", "Studio de programas", "Studio de programas"], site: ["About Cordel", "Sobre o Cordel", "Acerca de Cordel"], install: ["Install the Studio", "Instalar o Studio", "Instalar el Studio"],
+  extensions: ["Extensions", "Extensões", "Extensiones"], ext_about: ["Turn on the drawers this project needs. Turn them off at any time.", "Ligue as gavetas que este projeto precisa. Desligue quando quiser.", "Activa los cajones que necesita este proyecto. Quítalos cuando quieras."], pack: ["Your own extension", "Uma extensão sua", "Una extensión tuya"],
+  pack_about: ["Open a pack of blocks made in the Block maker (.json).", "Abra um pacote de blocos feito no Criador de blocos (.json).", "Abre un paquete de bloques hecho en el Creador de bloques (.json)."], choose_file: ["Choose a file", "Escolher um arquivo", "Elegir un archivo"], bad_pack: ["This file is not a pack of blocks.", "Este arquivo não é um pacote de blocos.", "Este archivo no es un paquete de bloques."],
+  variables: ["Variables, lists and messages", "Variáveis, listas e mensagens", "Variables, listas y mensajes"], manage: ["Manage", "Organizar", "Organizar"], new_value: ["New variable", "Nova variável", "Nueva variable"], new_list: ["New list", "Nova lista", "Nueva lista"], new_message: ["New message", "Nova mensagem", "Nuevo mensaje"],
+  for_all: ["For every actor", "Para todos os atores", "Para todos los actores"], for_me: ["Only for $n", "Só para $n", "Solo para $n"], show_it: ["Show on the stage", "Mostrar no palco", "Mostrar en el escenario"], starts_with: ["Starts with", "Começa com", "Empieza con"],
+  look_normal: ["Label", "Etiqueta", "Etiqueta"], look_big: ["Big number", "Número grande", "Número grande"], look_bar: ["Bar", "Barra", "Barra"], look_slider: ["Slider", "Controle deslizante", "Control deslizante"], from_to: ["from / to", "de / até", "de / a"],
+  one_per_line: ["One item per line", "Um item por linha", "Un elemento por línea"], nothing_here: ["Nothing here yet.", "Ainda não há nada aqui.", "Todavía no hay nada aquí."],
+  ok: ["OK", "OK", "OK"], cancel: ["Cancel", "Cancelar", "Cancelar"], close: ["Close", "Fechar", "Cerrar"], open: ["Open", "Abrir", "Abrir"], saved: ["Saved in this browser", "Salvo neste navegador", "Guardado en este navegador"], not_saved: ["This browser is not keeping the project. Save it to a file.", "Este navegador não está guardando o projeto. Salve em um arquivo.", "Este navegador no guarda el proyecto. Guárdalo en un archivo."],
+  bad_file: ["This file could not be opened.", "Não foi possível abrir este arquivo.", "No se pudo abrir este archivo."], sure_new: ["Start a new project? This one stays in My projects.", "Começar um projeto novo? Este fica em Meus projetos.", "¿Empezar un proyecto nuevo? Este queda en Mis proyectos."], sure_drop: ["Delete the project \"$n\" from this browser?", "Apagar o projeto \"$n\" deste navegador?", "¿Borrar el proyecto \"$n\" de este navegador?"],
+  try_these: ["Try these blocks now", "Testar estes blocos agora", "Probar estos bloques ahora"], error_in: ["In $n: ", "Em $n: ", "En $n: "], see_code: ["See the Velo code", "Ver o código Velo", "Ver el código Velo"],
+  for_stage: ["Blocks of the stage", "Blocos do palco", "Bloques del escenario"], no_actor: ["Add an actor to start.", "Ponha um ator para começar.", "Añade un actor para empezar."],
+}
+pub fn word(key, lang, n = nil) {
+  let row = W[key]
+  if row == nil { return key }
+  let t = row[{en: 0, pt: 1, es: 2}[lang] ?? 0]
+  return n == nil ? t : t.replace("$n", () => str(n))
+}

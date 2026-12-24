@@ -1,0 +1,295 @@
+# The blocks of the stage. ctx tells the kit what the project has:
+#   {project: fn() -> project, actor: fn() -> the actor being programmed, make: fn(kind, done)}
+use "../cordel/kit" { standard_kit }
+use "../cordel/blocks/base" { t, choice, number, words, POST, NEG }
+use "../cordel/core/generate" { ATOM }
+use "../cordel/core/doc" { find }
+use "../cordel/blocks/data" { params_of }
+use "../cordel/langs/velo" { quote }
+use "./reader" { install_reader }
+use "./synth" { INSTRUMENTS, DRUMS }
+
+# The extra drawers that people turn on when they need them.
+pub let EXTENSIONS = [
+  {id: "pen", icon: "ink_pen", color: "#0f8f6f", label: t("Pen", "Caneta", "Lápiz"), about: t("Actors leave a line where they go, and stamp copies of themselves.", "Os atores deixam um traço por onde passam e carimbam cópias de si.", "Los actores dejan un trazo por donde pasan y estampan copias de sí mismos.")},
+  {id: "music", icon: "piano", color: "#b0307c", label: t("Music", "Música", "Música"), about: t("16 instruments, 13 drums and whole tunes, always on the beat.", "16 instrumentos, 13 percussões e melodias inteiras, sempre no ritmo.", "16 instrumentos, 13 percusiones y melodías enteras, siempre a ritmo.")},
+  {id: "physics", icon: "sports_basketball", color: "#c4501b", label: t("Gravity", "Gravidade", "Gravedad"), about: t("Falling, jumping, solid ground and bouncing: ready for platform games.", "Cair, pular, chão firme e quicar: pronto para jogos de plataforma.", "Caer, saltar, suelo firme y rebotar: listo para juegos de plataformas.")},
+  {id: "camera", icon: "videocam", color: "#3b5bdb", label: t("Camera", "Câmera", "Cámara"), about: t("Worlds bigger than the screen: follow somebody, zoom and shake.", "Mundos maiores que a tela: siga alguém, aproxime e trema.", "Mundos más grandes que la pantalla: sigue a alguien, acerca y sacude.")},
+  {id: "voice", icon: "record_voice_over", color: "#0b7285", label: t("Voice and phone", "Voz e celular", "Voz y teléfono"), about: t("Speak out loud, hear how noisy the room is, vibrate.", "Fala em voz alta, ouve o barulho do lugar, vibra.", "Habla en voz alta, escucha el ruido del lugar, vibra.")},
+  {id: "memory", icon: "save", color: "#8a6d1f", label: t("Memory", "Memória", "Memoria"), about: t("Keep records and progress for the next time somebody plays.", "Guarda recordes e progresso para a próxima vez que alguém jogar.", "Guarda récords y progreso para la próxima vez que alguien juegue.")},
+  {id: "learn", icon: "psychology", color: "#7a3fd0", label: t("Learn from examples", "Aprender com exemplos", "Aprender con ejemplos"), about: t("A small AI inside your project: show examples, then ask what something looks like.", "Uma pequena IA dentro do projeto: mostre exemplos e pergunte com o que algo se parece.", "Una pequeña IA dentro del proyecto: muestra ejemplos y pregunta a qué se parece algo.")},
+]
+
+pub let KEYS = [["any", t("any key", "qualquer tecla", "cualquier tecla")], ["space", t("space", "espaço", "espacio")], ["up", t("arrow up", "seta para cima", "flecha arriba")], ["down", t("arrow down", "seta para baixo", "flecha abajo")], ["left", t("arrow left", "seta esquerda", "flecha izquierda")], ["right", t("arrow right", "seta direita", "flecha derecha")], ["enter", "enter"], ...[..."abcdefghijklmnopqrstuvwxyz0123456789"].map(c => [c, c])]
+let HOW = [["soft", t("softly", "suave", "suave")], ["straight", t("at a steady speed", "em ritmo constante", "a ritmo constante")], ["spring", t("like a spring", "como mola", "como resorte")], ["bounce", t("bouncing at the end", "quicando no fim", "rebotando al final")]]
+let CHANGE = [["cut", t("at once", "na hora", "al instante")], ["fade", t("fading", "misturando", "mezclando")], ["slide", t("sliding", "deslizando", "deslizando")], ["curtain", t("like a curtain", "como cortina", "como telón")], ["circle", t("closing a circle", "fechando um círculo", "cerrando un círculo")]]
+let EFFECTS = [["color", t("color", "cor", "color")], ["brightness", t("light", "brilho", "brillo")], ["ghost", t("transparency", "transparência", "transparencia")], ["pixelate", t("big pixels", "pixels grandes", "píxeles grandes")], ["whirl", t("whirl", "redemoinho", "remolino")], ["fisheye", t("fisheye", "olho de peixe", "ojo de pez")], ["mosaic", t("mosaic", "mosaico", "mosaico")]]
+let INSTRUMENT_NAMES = {piano: t("piano", "piano", "piano"), sanfona: t("accordion", "sanfona", "acordeón"), viola: t("ten-string guitar", "viola caipira", "viola"), guitar: t("guitar", "violão", "guitarra"), bass: t("bass", "baixo", "bajo"), flute: t("flute", "flauta", "flauta"), violin: t("violin", "violino", "violín"), trumpet: t("trumpet", "trompete", "trompeta"), marimba: t("marimba", "marimba", "marimba"), box: t("music box", "caixinha de música", "caja de música"), bell: t("bell", "sino", "campana"), organ: t("organ", "órgão", "órgano"), choir: t("choir", "coral", "coro"), chip: t("video game", "videogame", "videojuego"), lead: t("synthesizer", "sintetizador", "sintetizador"), pad: t("soft pad", "colchão suave", "colchón suave")}
+let DRUM_NAMES = {kick: t("bass drum", "bumbo", "bombo"), snare: t("snare", "caixa", "caja"), hat: t("closed hat", "chimbal fechado", "platillo cerrado"), open_hat: t("open hat", "chimbal aberto", "platillo abierto"), clap: t("clap", "palma", "palmada"), tom: t("tom", "tom", "tom"), crash: t("cymbal", "prato", "platillo"), zabumba: t("zabumba", "zabumba", "zabumba"), triangle: t("triangle", "triângulo", "triángulo"), pandeiro: t("pandeiro", "pandeiro", "pandeiro"), shaker: t("shaker", "chocalho", "maraca"), wood: t("wood block", "bloco de madeira", "bloque de madera"), cowbell: t("cowbell", "agogô", "cencerro")}
+
+pub let MESSAGE_NAMES = t("start round", "começar rodada", "empezar ronda")
+
+pub fn stage_kit(ctx) {
+  let kit = standard_kit()
+  for g in ["start", "data", "draw", "page", "time", "talk", "record"] { kit.drop_group(g) }
+  for id in keys(kit.blocks) { if ["start", "data", "draw", "page", "time", "talk"].includes(id.split(".")[0]) and id != "data.get" { kit.remove(id) } }
+
+  # ---------- names of things in the project ----------
+  let project = () => ctx.project()
+  let actor = () => ctx.actor()
+  let on_stage = () => actor().id == "stage"
+  let seen_vars = kind => (project().vars ?? []).filter(v => (v.kind ?? "value") == kind and (v.of == nil or v.of == actor().id))
+  let lists = {
+    actor: () => (project().actors ?? []).filter(a => a.id != actor().id).map(a => [a.id, a.name]),
+    costume: () => (on_stage() ? project().scenes : actor().costumes ?? []).map(c => [c.id, c.name]),
+    scene: () => project().scenes.map(c => [c.id, c.name]),
+    sound: () => [...(actor().sounds ?? []), ...(on_stage() ? [] : project().stage?.sounds ?? [])].map(c => [c.id, c.name]),
+    message: () => (project().messages ?? []).map(m => [m.id, m.name]),
+    value: () => seen_vars("value").map(v => [v.id, v.name]),
+    list: () => seen_vars("list").map(v => [v.id, v.name]),
+  }
+  let empty = {actor: t("(no other actor)", "(nenhum outro ator)", "(ningún otro actor)"), costume: "?", scene: "?", sound: t("(no sound)", "(nenhum som)", "(ningún sonido)"), message: t("(new message)", "(nova mensagem)", "(nuevo mensaje)"), value: t("(new variable)", "(nova variável)", "(nueva variable)"), list: t("(new list)", "(nova lista)", "(nueva lista)")}
+  let make_words = {message: t("New message...", "Nova mensagem...", "Nuevo mensaje..."), value: t("New variable...", "Nova variável...", "Nueva variable..."), list: t("New list...", "Nova lista...", "Nueva lista...")}
+  let options = (kind, extra) => (b, doc) => {
+    let all = [...(extra ?? []), ...lists[kind]()]
+    return all.length > 0 ? all : [["", empty[kind]]]
+  }
+  let more_of = kind => make_words[kind] == nil ? nil : [{label: make_words[kind], icon: "add", run: f => ctx.make(kind, id => f.set(id, false))}]
+  # A menu that also takes a value block.
+  let menu = (kind, extra = nil) => ({type: ["text", "number"], editor: "choice", ref: kind, options: options(kind, extra), more: more_of(kind)})
+  # A menu alone.
+  let pick_ = (kind, extra = nil) => ({field: "choice", ref: kind, options: options(kind, extra), more: more_of(kind)})
+  # What the code calls it: the name, for people to read.
+  let name_of = (kind, id) => {
+    let all = {actor: project().actors, costume: on_stage() ? project().scenes : actor().costumes, scene: project().scenes, sound: [...(actor().sounds ?? []), ...(project().stage?.sounds ?? [])], message: project().messages}[kind] ?? []
+    let it = all.find(x => x.id == id)
+    if it != nil { return it.name }
+    let first = lists[kind]().at(0)
+    return id != nil and id != "" and RegExp("^[a-z]+$").test(str(id)) ? id : (first?.at(1) ?? "")
+  }
+  let named = (g, b, n) => quote(name_of(kit.part(b, n, g.doc).ref, g.field(b, n)))
+  let place_of = (g, kind, id) => {
+    let v = (project().vars ?? []).find(x => x.id == id) ?? seen_vars(kind).at(0)
+    if v == nil { return "me.data.nothing" }
+    return "{v.of == nil ? "game" : "me"}.data.{v.key}"
+  }
+
+  # ---------- the language ----------
+  let velo = kit.langs.velo
+  kit.language("velo", {...velo,
+    waits: true,
+    literal: (v, part, g) => part.ref != nil ? [quote(name_of(part.ref, v)), ATOM] : (part.editor == "choice" ? [quote(str(v)), ATOM] : velo.literal(v, part, g)),
+    empty_value: (part, g) => part.ref != nil ? [quote(name_of(part.ref, part.options(nil, nil)[0][0])), ATOM] : velo.empty_value(part, g),
+    turn: b => b.type == "repeat.forever" ? "await me.frame()" : "await me.tick()",
+    finish: (p, g) => {
+      let body = velo.finish(p, g).trim()
+      let uses = body.split("\n").filter(l => l.startsWith("use ")).join("\n")
+      let rest = body.split("\n").filter(l => not l.startsWith("use ")).join("\n").trim()
+      return "{uses == "" ? "" : uses + "\n"}let game = window.game\nlet actor = game.role({quote(on_stage() ? "stage" : actor().name)})\n{rest == "" ? "" : "\n{rest}\n"}"
+    },
+  })
+
+  # ---------- drawers ----------
+  kit.group("start", {label: t("Start", "Início", "Inicio"), icon: "flag", color: "#d6456b"})
+  kit.group("move", {label: t("Move", "Mover", "Mover"), icon: "open_with", color: "#1f6feb", actor_only: true})
+  kit.group("looks", {label: t("Looks", "Aparência", "Apariencia"), icon: "checkroom", color: "#8449c9"})
+  kit.group("sound", {label: t("Sound", "Som", "Sonido"), icon: "music_note", color: "#b0307c"})
+  kit.group("time", {label: t("Wait and stop", "Esperar e parar", "Esperar y parar"), icon: "hourglass_top", color: "#a16207"})
+  kit.group("copies", {label: t("Copies", "Cópias", "Copias"), icon: "group", color: "#0b7285", actor_only: true})
+  kit.group("sense", {label: t("Sense", "Perceber", "Percibir"), icon: "sensors", color: "#0c8599"})
+  kit.group("data", {label: t("Variables", "Variáveis", "Variables"), icon: "inventory_2", color: "#c4501b",
+    buttons: [{label: t("New variable", "Nova variável", "Nueva variable"), icon: "add", run: ed => ctx.make("value", nil)}, {label: t("Organize", "Organizar", "Organizar"), icon: "tune", run: ed => ctx.manage?.()}],
+    dynamic: (doc, k) => [...seen_vars("value").map(v => ({type: "var.get", vals: {v: v.id}})), ...doc.vars.map(v => ({type: "data.get", vals: {name: v.id}}))]})
+  kit.group("list", {buttons: [{label: t("New list", "Nova lista", "Nueva lista"), icon: "add", run: ed => ctx.make("list", nil)}], dynamic: (doc, k) => seen_vars("list").map(v => ({type: "var.list", vals: {v: v.id}}))})
+  for x in EXTENSIONS { kit.group(x.id, {label: x.label, icon: x.icon, color: x.color, ext: true, hidden: true}) }
+
+  let step = (id, say, parts, code, more = nil) => kit.define(id, {group: id.split(".")[0], say: say, parts: parts, code: code, waits: is_str(code) and code.startsWith("await"), ...(more ?? {})})
+  let value = (id, gives, say, parts, code, more = nil) => kit.define(id, {group: id.split(".")[0], gives: gives, say: say, parts: parts, code: is_str(code) ? [code, POST] : code, ...(more ?? {})})
+  let hat = (id, say, parts, icon, call) => kit.define(id, {group: "start", role: "start", say: say, parts: parts, look: {icon: icon}, code: {velo: (b, g, rest) => {
+    let body = g.later(() => g.steps(rest))
+    return "actor.{call(b, g)}async fn(me) {g.lang.wrap(body)})"
+  }}})
+  let only = {actor_only: true}
+
+  # ---------- start ----------
+  hat("start.flag", t("when the game starts", "quando o jogo começar", "cuando empiece el juego"), {}, "flag", (b, g) => "on_flag(")
+  hat("start.key", t("when [key] is pressed", "quando [key] for apertada", "cuando se pulse [key]"), {key: choice("space", KEYS)}, "keyboard", (b, g) => "on_key({quote(g.field(b, "key"))}, ")
+  hat("start.click", t("when this is clicked", "quando clicarem aqui", "cuando hagan clic aquí"), {}, "ads_click", (b, g) => "on_click(")
+  hat("start.message", t("when the message [m] arrives", "quando chegar a mensagem [m]", "cuando llegue el mensaje [m]"), {m: pick_("message")}, "mark_email_unread", (b, g) => "on_message({named(g, b, "m")}, ")
+  hat("start.scene", t("when the scene [s] opens", "quando abrir a cena [s]", "cuando se abra la escena [s]"), {s: pick_("scene")}, "theaters", (b, g) => "on_scene({named(g, b, "s")}, ")
+  kit.define("start.when", {group: "start", role: "start", say: t("as soon as (cond)", "assim que (cond)", "en cuanto (cond)"), parts: {cond: {type: "bool"}}, look: {icon: "bolt"},
+    tip: t("Runs every time the condition becomes true.", "Roda toda vez que a condição passa a ser verdadeira.", "Se ejecuta cada vez que la condición pasa a ser verdadera."),
+    code: {velo: fn(b, g, rest) {
+      let cond = g.later(() => g.loose(b, "cond"))
+      let body = g.later(() => g.steps(rest))
+      if not cond.includes("await ") { return "actor.on_when(fn(me) = {cond}, async fn(me) {g.lang.wrap(body)})" }
+      let inner = "while not ({cond}) \{ await me.frame() \}\n{body}\nwhile {cond} \{ await me.frame() \}"
+      return "actor.on_flag(async fn(me) {g.lang.wrap("loop " + g.lang.wrap(inner))})"
+    }}})
+  kit.define("start.copy", {group: "copies", role: "start", say: t("when I start as a copy", "quando eu começar como cópia", "cuando empiece como copia"), look: {icon: "group_add"}, actor_only: true, code: {velo: (b, g, rest) => "actor.on_copy(async fn(me) {g.lang.wrap(g.later(() => g.steps(rest)))})"}})
+  step("start.send", t("send the message (m)", "enviar a mensagem (m)", "enviar el mensaje (m)"), {m: menu("message")}, "me.send($~m)", {look: {icon: "send"}})
+  step("start.send_wait", t("send the message (m) and wait", "enviar a mensagem (m) e esperar", "enviar el mensaje (m) y esperar"), {m: menu("message")}, "await me.send_wait($~m)", {tip: t("Goes on when everything that the message started has finished.", "Continua quando tudo que a mensagem começou terminar.", "Sigue cuando termina todo lo que el mensaje empezó.")})
+
+  # ---------- move ----------
+  let places = [["mouse", t("the pointer", "o ponteiro", "el puntero")], ["random", t("a random place", "um lugar sorteado", "un lugar al azar")], ["center", t("the center", "o centro", "el centro")]]
+  let mouse = [["mouse", t("the pointer", "o ponteiro", "el puntero")]]
+  step("move.steps", t("walk (n) steps", "andar (n) passos", "caminar (n) pasos"), {n: number(10)}, "me.move($~n)", only)
+  step("move.turn", t("turn (n) degrees to the [side]", "virar (n) graus para a [side]", "girar (n) grados a la [side]"), {n: number(15), side: choice("right", [["right", t("right", "direita", "derecha")], ["left", t("left", "esquerda", "izquierda")]])}, {velo: (b, g) => g.field(b, "side") == "right" ? "me.turn({g.loose(b, "n")})" : "me.turn(-{g.at(b, "n", NEG)})"}, only)
+  step("move.point", t("point in direction (d)", "apontar para a direção (d)", "apuntar en dirección (d)"), {d: {type: "number", value: 90, hint: "90"}}, "me.dir = $~d", {...only, tip: t("0 is up, 90 is right, 180 is down, -90 is left.", "0 é para cima, 90 é direita, 180 é para baixo, -90 é esquerda.", "0 es arriba, 90 es derecha, 180 es abajo, -90 es izquierda.")})
+  step("move.point_to", t("point to (who)", "apontar para (who)", "apuntar hacia (who)"), {who: menu("actor", mouse)}, "me.point_to($~who)", only)
+  step("move.go", t("go to x (x) y (y)", "ir para x (x) y (y)", "ir a x (x) y (y)"), {x: number(0), y: number(0)}, "me.go($~x, $~y)", only)
+  step("move.go_to", t("go to (who)", "ir até (who)", "ir hasta (who)"), {who: menu("actor", places)}, "me.go_to($~who)", only)
+  step("move.glide", t("glide for (s) seconds to x (x) y (y), [how]", "deslizar por (s) segundos até x (x) y (y), [how]", "deslizar (s) segundos hasta x (x) y (y), [how]"), {s: number(1), x: number(0), y: number(0), how: choice("soft", HOW)}, "await me.glide($~s, $~x, $~y, \"$how\")", only)
+  step("move.glide_to", t("glide for (s) seconds to (who), [how]", "deslizar por (s) segundos até (who), [how]", "deslizar (s) segundos hasta (who), [how]"), {s: number(1), who: menu("actor", places), how: choice("soft", HOW)}, "await me.glide_to($~s, $~who, \"$how\")", only)
+  let axis = choice("x", [["x", "x"], ["y", "y"]])
+  step("move.add", t("add (n) to [axis]", "somar (n) em [axis]", "sumar (n) a [axis]"), {n: number(10), axis: axis}, "me.$axis += $~n", {...only, tip: t("x goes from left to right, y goes from bottom to top.", "x vai da esquerda para a direita, y vai de baixo para cima.", "x va de izquierda a derecha, y va de abajo arriba.")})
+  step("move.set", t("place [axis] at (n)", "pôr [axis] em (n)", "poner [axis] en (n)"), {n: number(0), axis: axis}, "me.$axis = $~n", only)
+  step("move.bounce", t("bounce if on the edge", "voltar se tocar na borda", "rebotar si toca el borde"), {}, "me.bounce()", only)
+  step("move.spin", t("when turning, [how]", "ao virar, [how]", "al girar, [how]"), {how: choice("around", [["around", t("spin all around", "girar por inteiro", "girar por completo")], ["flip", t("only flip left and right", "só espelhar para os lados", "solo reflejar a los lados")], ["none", t("keep the drawing still", "não mexer no desenho", "no mover el dibujo")]])}, "me.spin(\"$how\")", only)
+  value("move.where", "number", t("my [what]", "meu [what]", "mi [what]"), {what: choice("x", [["x", "x"], ["y", "y"], ["dir", t("direction", "ângulo", "ángulo")]])}, "me.$what", {...only, label: t("my x / y / direction", "meu x / y / ângulo", "mi x / y / ángulo")})
+
+  # ---------- looks ----------
+  let mouth = choice("say", [["say", t("say", "dizer", "decir")], ["think", t("think", "pensar", "pensar")]])
+  step("looks.say_for", t("[how] (text) for (s) seconds", "[how] (text) por (s) segundos", "[how] (text) durante (s) segundos"), {how: mouth, text: {type: "any", value: t("Hello!", "Olá!", "¡Hola!")}, s: number(2)}, {velo: (b, g) => "await me.say_for({g.loose(b, "text")}, {g.loose(b, "s")}{g.field(b, "how") == "think" ? ", \"think\"" : ""})"}, {...only, waits: true})
+  step("looks.say", t("[how] (text)", "[how] (text)", "[how] (text)"), {how: mouth, text: {type: "any", value: t("Hello!", "Olá!", "¡Hola!")}}, "me.$how($~text)", {...only, label: t("say", "dizer", "decir"), tip: t("Empty words close the balloon.", "Um texto vazio fecha o balão.", "Un texto vacío cierra el globo.")})
+  let turns = [["next", t("the next one", "o próximo", "el siguiente")], ["previous", t("the one before", "o anterior", "el anterior")], ["random", t("any of them", "um sorteado", "uno al azar")]]
+  step("looks.wear", t("wear the costume (c)", "vestir a fantasia (c)", "ponerse el disfraz (c)"), {c: menu("costume", turns)}, "me.wear($~c)", only)
+  step("looks.next", t("next costume", "próxima fantasia", "siguiente disfraz"), {}, "me.next_costume()", only)
+  let scene_turns = [["next", t("the next one", "a próxima", "la siguiente")], ["previous", t("the one before", "a anterior", "la anterior")], ["random", t("any of them", "uma sorteada", "una al azar")]]
+  step("looks.scene", t("open the scene (s), [how]", "abrir a cena (s), [how]", "abrir la escena (s), [how]"), {s: menu("scene", scene_turns), how: choice("cut", CHANGE)}, "me.scene($~s, \"$how\")", {look: {icon: "theaters"}})
+  step("looks.size", t("set my size to (n) %", "mudar meu tamanho para (n) %", "cambiar mi tamaño a (n) %"), {n: number(100)}, "me.size = $~n", only)
+  step("looks.grow", t("grow (n) %", "crescer (n) %", "crecer (n) %"), {n: number(10)}, "me.size += $~n", {...only, tip: t("A negative number makes it shrink.", "Um número negativo faz encolher.", "Un número negativo hace encoger.")})
+  step("looks.effect", t("set the effect [e] to (n)", "mudar o efeito [e] para (n)", "poner el efecto [e] en (n)"), {e: choice("color", EFFECTS), n: number(50)}, "me.effect(\"$e\", $~n)")
+  step("looks.add_effect", t("add (n) to the effect [e]", "somar (n) no efeito [e]", "sumar (n) al efecto [e]"), {e: choice("color", EFFECTS), n: number(25)}, "me.add_effect(\"$e\", $~n)")
+  step("looks.clear", t("remove the effects", "tirar os efeitos", "quitar los efectos"), {}, "me.clear_effects()")
+  step("looks.show", t("show", "aparecer", "aparecer"), {}, "me.show()", {...only, look: {icon: "visibility"}})
+  step("looks.hide", t("hide", "sumir", "esconderse"), {}, "me.hide()", {...only, look: {icon: "visibility_off"}})
+  step("looks.layer", t("go to the [where]", "ir para [where]", "ir [where]"), {where: choice("front", [["front", t("front of everyone", "a frente de todos", "delante de todos")], ["back", t("back of everyone", "trás de todos", "detrás de todos")]])}, "me.to_$where()", only)
+  step("looks.layers", t("go (n) layers forward", "ir (n) camadas para a frente", "ir (n) capas hacia delante"), {n: number(1)}, "me.layers($~n)", only)
+  value("looks.now", "any", t("my [what]", "meu [what]", "mi [what]"), {what: choice("size", [["size", t("size", "tamanho", "tamaño")], ["costume", t("costume number", "número da fantasia", "número de disfraz")], ["costume_name", t("costume name", "nome da fantasia", "nombre de disfraz")]])}, "me.$what", {...only, label: t("my size / costume", "meu tamanho / fantasia", "mi tamaño / disfraz")})
+  value("looks.scene_now", "text", t("name of the scene", "nome da cena", "nombre de la escena"), {}, "me.scene_name")
+
+  # ---------- sound ----------
+  step("sound.play", t("play the sound (s)", "tocar o som (s)", "tocar el sonido (s)"), {s: menu("sound")}, "me.play($~s)", {look: {icon: "play_circle"}})
+  step("sound.play_all", t("play the sound (s) until the end", "tocar o som (s) até o fim", "tocar el sonido (s) hasta el final"), {s: menu("sound")}, "await me.play_all($~s)")
+  step("sound.stop", t("stop every sound", "parar todos os sons", "parar todos los sonidos"), {}, "me.stop_sounds()")
+  let knobs = choice("volume", [["volume", t("volume", "volume", "volumen")], ["pitch", t("pitch", "tom", "tono")], ["pan", t("side (left/right)", "lado (esq./dir.)", "lado (izq./der.)")]])
+  step("sound.set", t("set the [k] to (n)", "mudar o [k] para (n)", "poner el [k] en (n)"), {k: knobs, n: number(100)}, "me.$k = $~n", {tip: t("Volume: 0 to 100. Pitch: 120 is one octave. Side: -100 to 100.", "Volume: 0 a 100. Tom: 120 é uma oitava. Lado: -100 a 100.", "Volumen: 0 a 100. Tono: 120 es una octava. Lado: -100 a 100.")})
+  step("sound.add", t("add (n) to the [k]", "somar (n) no [k]", "sumar (n) al [k]"), {k: knobs, n: number(-10)}, "me.$k += $~n")
+  value("sound.now", "number", t("my [k]", "meu [k]", "mi [k]"), {k: knobs}, "me.$k", {label: t("my volume", "meu volume", "mi volumen")})
+
+  # ---------- wait and stop ----------
+  step("time.wait", t("wait (s) seconds", "esperar (s) segundos", "esperar (s) segundos"), {s: number(1)}, "await me.wait($~s)", {look: {icon: "hourglass_top"}})
+  step("time.until", t("wait until (cond)", "esperar até que (cond)", "esperar hasta que (cond)"), {cond: {type: "bool"}}, {velo: (b, g) => "while not {g.at(b, "cond", NEG)} \{\n  await me.frame()\n\}"}, {waits: true})
+  step("time.stop", t("stop [what]", "parar [what]", "parar [what]"), {what: choice("this", [["this", t("these blocks", "estes blocos", "estos bloques")], ["others", t("my other blocks", "meus outros blocos", "mis otros bloques")], ["all", t("the whole game", "o jogo todo", "todo el juego")]])}, {velo: (b, g) => g.field(b, "what") == "others" ? "me.stop(\"others\")" : "await me.stop({g.field(b, "what") == "all" ? "\"all\"" : ""})"}, {waits: true, look: {icon: "stop_circle"}})
+  value("time.timer", "number", t("seconds on the clock", "segundos no relógio", "segundos en el reloj"), {}, "me.timer", {words: "timer cronometro"})
+  step("time.reset", t("set the clock back to zero", "zerar o relógio", "poner el reloj a cero"), {}, "me.reset_timer()")
+  value("time.now", "number", t("[what] now", "[what] agora", "[what] ahora"), {what: choice("getHours", [["getFullYear", t("year", "ano", "año")], ["month", t("month", "mês", "mes")], ["getDate", t("day", "dia", "día")], ["getDay", t("day of the week (0 is Sunday)", "dia da semana (0 é domingo)", "día de la semana (0 es domingo)")], ["getHours", t("hour", "hora", "hora")], ["getMinutes", t("minute", "minuto", "minuto")], ["getSeconds", t("second", "segundo", "segundo")]])}, {velo: (b, g) => g.field(b, "what") == "month" ? ["Date().getMonth() + 1", 12] : ["Date().{g.field(b, "what")}()", POST]}, {label: t("date and time", "data e hora", "fecha y hora")})
+
+  # ---------- copies ----------
+  step("copies.make", t("make a copy of (who)", "criar uma cópia de (who)", "crear una copia de (who)"), {who: menu("actor", [["me", t("myself", "mim", "mí")]])}, "me.copy($~who)", {...only, look: {icon: "group_add"}})
+  step("copies.vanish", t("vanish, if I am a copy", "desaparecer, se eu for uma cópia", "desaparecer, si soy una copia"), {}, "await me.vanish()", only)
+  value("copies.am_i", "bool", t("am I a copy?", "sou uma cópia?", "¿soy una copia?"), {}, "me.is_copy", only)
+
+  # ---------- sense ----------
+  let touch = [["mouse", t("the pointer", "o ponteiro", "el puntero")], ["edge", t("the edge", "a borda", "el borde")], ["any", t("any actor", "algum ator", "algún actor")]]
+  value("sense.touching", "bool", t("touching (who)?", "encostando em (who)?", "¿tocando (who)?"), {who: menu("actor", touch)}, "me.touching($~who)", only)
+  value("sense.color", "bool", t("touching the color (c)?", "encostando na cor (c)?", "¿tocando el color (c)?"), {c: {type: "text", editor: "color", value: "#e5484d"}}, "me.touching_color($~c)", only)
+  value("sense.color2", "bool", t("my color (a) touching (c)?", "minha cor (a) encostando em (c)?", "¿mi color (a) tocando (c)?"), {a: {type: "text", editor: "color", value: "#ffba18"}, c: {type: "text", editor: "color", value: "#e5484d"}}, "me.color_touching($~a, $~c)", only)
+  value("sense.distance", "number", t("distance to (who)", "distância até (who)", "distancia a (who)"), {who: menu("actor", mouse)}, "me.distance($~who)", only)
+  value("sense.key", "bool", t("is [k] pressed?", "[k] está apertada?", "¿[k] está pulsada?"), {k: choice("space", KEYS)}, "me.key(\"$k\")")
+  value("sense.key_named", "bool", t("is the key named (k) pressed?", "a tecla chamada (k) está apertada?", "¿la tecla llamada (k) está pulsada?"), {k: words("a")}, "me.key($~k)")
+  value("sense.down", "bool", t("is the pointer pressed?", "o ponteiro está apertado?", "¿el puntero está pulsado?"), {}, "me.mouse_down")
+  value("sense.mouse", "number", t("[a] of the pointer", "[a] do ponteiro", "[a] del puntero"), {a: axis}, "me.mouse_$a", {label: t("x / y of the pointer", "x / y do ponteiro", "x / y del puntero")})
+  step("sense.ask", t("ask (q) and wait", "perguntar (q) e esperar", "preguntar (q) y esperar"), {q: words(t("What is your name?", "Qual é o seu nome?", "¿Cómo te llamas?"))}, "await me.ask($~q)", {look: {icon: "help"}})
+  value("sense.answer", "any", t("the answer", "a resposta", "la respuesta"), {}, "me.answer")
+  value("sense.of", "any", t("[what] of (who)", "[what] de (who)", "[what] de (who)"), {what: choice("x", [["x", "x"], ["y", "y"], ["dir", t("direction", "ângulo", "ángulo")], ["size", t("size", "tamanho", "tamaño")], ["costume", t("costume number", "número da fantasia", "número de disfraz")], ["costume_name", t("costume name", "nome da fantasia", "nombre de disfraz")], ["volume", t("volume", "volume", "volumen")]]), who: menu("actor")}, "me.of(\"$what\", $~who)", {label: t("x of another actor", "x de outro ator", "x de otro actor")})
+  step("sense.drag", t("let people drag me [on]", "deixar me arrastarem [on]", "dejar que me arrastren [on]"), {on: {field: "switch", value: true}}, "me.drags($on)", only)
+
+  # ---------- variables ----------
+  kit.define("var.set", {group: "data", say: t("set [v] to (value)", "guardar em [v] o valor (value)", "guardar en [v] el valor (value)"), parts: {v: pick_("value"), value: {type: "any", value: 0}}, look: {icon: "inventory_2"}, words: "variable variavel", code: {velo: (b, g) => "{place_of(g, "value", g.field(b, "v"))} = {g.loose(b, "value")}"}})
+  kit.define("var.add", {group: "data", say: t("add (by) to [v]", "somar (by) em [v]", "sumar (by) a [v]"), parts: {v: pick_("value"), by: number(1)}, words: "change mudar", code: {velo: (b, g) => "{place_of(g, "value", g.field(b, "v"))} += {g.loose(b, "by")}"}})
+  let shown = choice("show", [["show", t("show", "mostrar", "mostrar")], ["hide", t("hide", "esconder", "esconder")]])
+  let key_of = (g, kind, id) => quote(((project().vars ?? []).find(x => x.id == id) ?? seen_vars(kind).at(0))?.key ?? "")
+  kit.define("var.show", {group: "data", say: t("[how] [v] on the stage", "[how] [v] no palco", "[how] [v] en el escenario"), parts: {how: shown, v: pick_("value")}, code: {velo: (b, g) => "me.{g.field(b, "how")}_var({key_of(g, "value", g.field(b, "v"))})"}})
+  kit.define("var.get", {group: "data", gives: "any", hidden: true, say: "[v]", parts: {v: pick_("value")}, label: t("variable", "variável", "variable"), code: {velo: (b, g) => [place_of(g, "value", g.field(b, "v")), ATOM]}})
+  kit.define("var.list", {group: "list", gives: "list", hidden: true, say: t("list [v]", "lista [v]", "lista [v]"), parts: {v: pick_("list")}, label: t("my list", "minha lista", "mi lista"), code: {velo: (b, g) => [place_of(g, "list", g.field(b, "v")), ATOM]}})
+  kit.define("var.show_list", {group: "list", say: t("[how] the list [v] on the stage", "[how] a lista [v] no palco", "[how] la lista [v] en el escenario"), parts: {how: shown, v: pick_("list")}, code: {velo: (b, g) => "me.{g.field(b, "how")}_var({key_of(g, "list", g.field(b, "v"))})"}})
+  kit.restyle("data.get", {group: nil, hidden: true})
+
+  # ---------- my blocks: they always know who is running them ----------
+  kit.restyle("mine.define", {code: {velo: fn(b, g, rest) {
+    let ids = [b.vals["param#{i}"] for i in 0..g.count(b, "param")].filter(x => x != nil)
+    let name = g.ident("fn", b.id, g.field(b, "title"))
+    let body = g.with_locals(ids, () => g.steps(rest))
+    let params = g.with_locals(ids, () => ids.map(i => ", " + g.var_ref(i)).join(""))
+    if b.vals.fast == true { return "async fn {name}(me{params}) {g.lang.wrap("me.hurry(true)\ndefer me.hurry(false)\n" + body)}" }
+    return "async fn {name}(me{params}) {g.lang.wrap(body)}"
+  }}, say: t("define [title] receives [param*] at once [fast]", "definir [title] recebe [param*] de uma vez [fast]", "definir [title] recibe [param*] de una vez [fast]"), parts: {fast: {field: "switch", value: false}},
+    tip: t("Makes a new block. \"At once\" runs it without showing each step.", "Cria um bloco novo. \"De uma vez\" roda sem mostrar cada passo.", "Crea un bloque nuevo. \"De una vez\" lo ejecuta sin mostrar cada paso.")})
+  for id in ["mine.call", "mine.ask"] {
+    kit.restyle(id, {waits: true, code: {velo: fn(b, g) {
+      let d = find(g.doc, b.vals.of)?.block
+      if d == nil { return id == "mine.ask" ? ["nil", ATOM] : g.lang.comment("missing block") }
+      let text = "await {g.ident("fn", d.id, g.field(d, "title"))}(me{params_of(d).map(p => ", " + g.loose(b, "p_" + p)).join("")})"
+      return id == "mine.ask" ? ["({text})", ATOM] : text
+    }}})
+  }
+  kit.restyle("repeat.next", {code: {velo: "await me.tick()\ncontinue"}})
+
+  # ---------- extensions ----------
+  step("pen.down", t("[on] the pen", "[on] a caneta", "[on] el lápiz"), {on: choice("true", [["true", t("put down", "abaixar", "bajar")], ["false", t("lift", "levantar", "levantar")]])}, "me.pen($on)", {...only, label: t("put the pen down", "abaixar a caneta", "bajar el lápiz")})
+  step("pen.color", t("draw with the color (c)", "desenhar com a cor (c)", "dibujar con el color (c)"), {c: {type: "text", editor: "color", value: "#1f6feb"}}, "me.pen_color = $~c", only)
+  step("pen.turn", t("turn the pen color by (n)", "girar a cor da caneta em (n)", "girar el color del lápiz (n)"), {n: number(10)}, "me.turn_pen_color($~n)", {...only, tip: t("200 is a full turn around the colors.", "200 é uma volta completa pelas cores.", "200 es una vuelta completa por los colores.")})
+  step("pen.size", t("draw with a line of (n)", "desenhar com um traço de (n)", "dibujar con un trazo de (n)"), {n: number(3)}, "me.pen_size = $~n", only)
+  step("pen.grow", t("make the line (n) thicker", "engrossar o traço em (n)", "engrosar el trazo (n)"), {n: number(1)}, "me.pen_size += $~n", only)
+  step("pen.stamp", t("stamp my picture", "carimbar minha imagem", "estampar mi imagen"), {}, "me.stamp()", only)
+  step("pen.clear", t("erase every line", "apagar todos os traços", "borrar todos los trazos"), {}, "me.clear_pen()")
+
+  kit.define("music.instrument", {group: "music", say: t("use the instrument [i]", "usar o instrumento [i]", "usar el instrumento [i]"), parts: {i: choice("piano", keys(INSTRUMENTS).map(k => [k, INSTRUMENT_NAMES[k]]))}, look: {icon: "piano"}, code: "me.instrument(\"$i\")"})
+  step("music.note", t("play the note (n) for (b) beats", "tocar a nota (n) por (b) tempos", "tocar la nota (n) durante (b) tiempos"), {n: {type: ["number", "text"], editor: "note", value: 60}, b: number(1)}, "await me.note($~n, $~b)", {look: {icon: "music_note"}})
+  step("music.drum", t("play [d] for (b) beats", "tocar [d] por (b) tempos", "tocar [d] durante (b) tiempos"), {d: choice("kick", keys(DRUMS).map(k => [k, DRUM_NAMES[k]])), b: number(0.5)}, "await me.drum(\"$d\", $~b)", {label: t("play a drum", "tocar uma percussão", "tocar una percusión")})
+  step("music.rest", t("stay silent for (b) beats", "ficar em silêncio por (b) tempos", "quedarse en silencio (b) tiempos"), {b: number(1)}, "await me.rest($~b)")
+  step("music.tune", t("play the tune [tune]", "tocar a melodia [tune]", "tocar la melodía [tune]"), {tune: {field: "tune", value: "G4 A4 G4 E4:2 G4 A4 G4 E4:2"}}, {velo: (b, g) => "await me.tune({quote(g.field(b, "tune"))})"}, {waits: true, look: {icon: "queue_music"}, tip: t("Notes from C to B with the octave, and how many beats: C4 E4 G4:2. A dash is a pause.", "Notas de C a B com a oitava e quantos tempos: C4 E4 G4:2. Um traço é uma pausa.", "Notas de C a B con la octava y cuántos tiempos: C4 E4 G4:2. Un guion es una pausa.")})
+  step("music.tempo", t("set the tempo to (n) beats per minute", "mudar o andamento para (n) batidas por minuto", "poner el tempo en (n) pulsos por minuto"), {n: number(100)}, "me.tempo = $~n")
+  value("music.tempo_now", "number", t("the tempo", "o andamento", "el tempo"), {}, "me.tempo")
+
+  step("physics.body", t("from now on, I am [k]", "a partir de agora, eu sou [k]", "desde ahora, soy [k]"), {k: choice("falls", [["falls", t("somebody who falls", "alguém que cai", "alguien que cae")], ["solid", t("solid ground", "chão firme", "suelo firme")], ["moves", t("something that floats by", "algo que flutua e anda", "algo que flota y avanza")], ["none", t("just a drawing", "só um desenho", "solo un dibujo")]])}, "me.body(\"$k\")", {...only, look: {icon: "sports_basketball"}})
+  step("physics.jump", t("jump with strength (n)", "pular com força (n)", "saltar con fuerza (n)"), {n: number(13)}, "me.jump($~n)", {...only, look: {icon: "arrow_upward"}})
+  value("physics.ground", "bool", t("am I on the ground?", "estou no chão?", "¿estoy en el suelo?"), {}, "me.on_ground", only)
+  let speed = choice("vx", [["vx", t("sideways", "para os lados", "hacia los lados")], ["vy", t("up", "para cima", "hacia arriba")]])
+  step("physics.speed", t("set my speed [a] to (n)", "mudar minha velocidade [a] para (n)", "poner mi velocidad [a] en (n)"), {a: speed, n: number(5)}, "me.$a = $~n", only)
+  step("physics.push", t("add (n) to my speed [a]", "somar (n) na minha velocidade [a]", "sumar (n) a mi velocidad [a]"), {a: speed, n: number(1)}, "me.$a += $~n", only)
+  value("physics.speed_now", "number", t("my speed [a]", "minha velocidade [a]", "mi velocidad [a]"), {a: speed}, "me.$a", only)
+  step("physics.bouncy", t("bounce (n) %", "quicar (n) %", "rebotar (n) %"), {n: number(60)}, "me.bounciness = $~n", {...only, tip: t("0 stops when it lands, 100 bounces forever.", "0 para quando cai, 100 quica para sempre.", "0 se para al caer, 100 rebota siempre.")})
+  step("physics.gravity", t("set the gravity to (n)", "mudar a gravidade para (n)", "poner la gravedad en (n)"), {n: number(-1)}, "me.gravity($~n)", {tip: t("-1 is normal, -0.2 is like the Moon, 1 falls up.", "-1 é o normal, -0.2 é como na Lua, 1 cai para cima.", "-1 es lo normal, -0.2 es como en la Luna, 1 cae hacia arriba.")})
+  step("physics.walls", t("the edges are walls [on]", "as bordas são paredes [on]", "los bordes son paredes [on]"), {on: {field: "switch", value: true}}, "me.walls($on)")
+
+  step("camera.follow", t("the camera follows (who)", "a câmera segue (who)", "la cámara sigue a (who)"), {who: menu("actor", [["me", t("me", "eu", "yo")], ["none", t("nobody", "ninguém", "nadie")]])}, "me.camera_follow($~who)", {look: {icon: "videocam"}})
+  step("camera.go", t("the camera looks at x (x) y (y)", "a câmera olha para x (x) y (y)", "la cámara mira a x (x) y (y)"), {x: number(0), y: number(0)}, "me.camera($~x, $~y)")
+  step("camera.zoom", t("zoom to (n) %", "aproximar para (n) %", "acercar a (n) %"), {n: number(150)}, "me.zoom($~n)")
+  step("camera.shake", t("shake with strength (f) for (s) seconds", "tremer com força (f) por (s) segundos", "temblar con fuerza (f) durante (s) segundos"), {f: number(6), s: number(0.4)}, "me.shake($~f, $~s)")
+  step("camera.pin", t("stay fixed on the screen [on]", "ficar preso na tela [on]", "quedarse fijo en la pantalla [on]"), {on: {field: "switch", value: true}}, "me.pin($on)", {...only, tip: t("For scores and buttons: the camera moves, this does not.", "Para placares e botões: a câmera anda, isto não.", "Para marcadores y botones: la cámara se mueve, esto no.")})
+
+  step("voice.speak", t("speak (text) out loud", "falar (text) em voz alta", "hablar (text) en voz alta"), {text: words(t("Hello!", "Olá!", "¡Hola!"))}, "await me.speak($~text)", {look: {icon: "record_voice_over"}, tip: t("Uses the voices of the computer or phone.", "Usa as vozes do computador ou celular.", "Usa las voces del ordenador o teléfono.")})
+  value("voice.loud", "number", t("how loud it is here", "barulho por aqui", "ruido por aquí"), {}, "me.loudness", {tip: t("From 0 to 100. The browser asks before using the microphone.", "De 0 a 100. O navegador pergunta antes de usar o microfone.", "De 0 a 100. El navegador pregunta antes de usar el micrófono.")})
+  step("voice.vibrate", t("vibrate for (s) seconds", "vibrar por (s) segundos", "vibrar (s) segundos"), {s: number(0.2)}, "me.vibrate($~s)")
+
+  step("memory.keep", t("keep (v) under the name (n)", "guardar (v) com o nome (n)", "guardar (v) con el nombre (n)"), {v: {type: "any", value: 0}, n: words(t("record", "recorde", "récord"))}, "me.keep($~n, $~v)", {look: {icon: "save"}})
+  value("memory.kept", "any", t("what is kept under (n)", "o que está guardado em (n)", "lo guardado en (n)"), {n: words(t("record", "recorde", "récord"))}, "me.kept($~n)", {tip: t("0 when there is nothing yet.", "0 quando ainda não há nada.", "0 cuando todavía no hay nada.")})
+
+  step("learn.example", t("learn that (x) is (name)", "aprender que (x) é (name)", "aprender que (x) es (name)"), {x: {type: "any", value: t("I love this", "adoro isso", "me encanta")}, name: words(t("happy", "feliz", "feliz"))}, "me.learn($~x, $~name)", {look: {icon: "psychology"}, tip: t("Examples can be texts, numbers or lists of numbers.", "Os exemplos podem ser textos, números ou listas de números.", "Los ejemplos pueden ser textos, números o listas de números.")})
+  value("learn.guess", "text", t("what does (x) look like?", "com o que (x) se parece?", "¿a qué se parece (x)?"), {x: {type: "any", value: ""}}, "me.guess($~x)")
+  value("learn.sure", "number", t("how sure was the last guess (0 to 100)", "certeza do último palpite (0 a 100)", "seguridad de la última respuesta (0 a 100)"), {}, "me.sure")
+  step("learn.forget", t("forget every example", "esquecer todos os exemplos", "olvidar todos los ejemplos"), {}, "me.forget()")
+
+  let order = ["start", "move", "looks", "sound", "time", "copies", "decide", "repeat", "sense", "number", "text", "data", "list", "mine", "code", ...EXTENSIONS.map(x => x.id)]
+  kit.groups.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  install_reader(kit, ctx, lists)
+  # What to offer: the stage cannot walk, and extensions only show when they are on.
+  kit.show_for = (is_stage, on) => {
+    for g in kit.groups { g.hidden = (g.ext == true and not on.includes(g.id)) or (g.actor_only == true and is_stage) }
+    for s in values(kit.blocks) { if s.actor_only == true { s.hidden = is_stage } }
+  }
+  return kit
+}

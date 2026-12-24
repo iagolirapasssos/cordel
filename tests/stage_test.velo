@@ -1,0 +1,156 @@
+# The blocks of the stage: every one of them must give Velo code that compiles.
+use test
+use fs
+use os
+use "../src/stage/kit" { stage_kit, EXTENSIONS }
+use "../src/stage/me" { closest, value_of, norm }
+use "../src/stage/synth" { read_tune, make_note, make_sound, pack_pcm, unpack_pcm, INSTRUMENTS, DRUMS }
+use "../src/cordel/core/doc" { new_doc, fill, put_thread, walk_doc }
+use "../src/cordel/core/generate" { generate }
+use "../src/cordel/core/check" { check }
+
+let P = {
+  scenes: [{id: "s1", name: "Sky"}, {id: "s2", name: "Sea"}], messages: [{id: "m1", name: "go"}], stage: {id: "stage", sounds: [{id: "z1", name: "wind"}]},
+  vars: [{id: "v1", name: "score", key: "score", kind: "value"}, {id: "v2", name: "lives", key: "lives", kind: "value", of: "a1"}, {id: "l1", name: "names", key: "names", kind: "list"}],
+  actors: [{id: "a1", name: "Cat \"x\"", costumes: [{id: "c1", name: "one"}], sounds: [{id: "z2", name: "meow"}]}, {id: "a2", name: "Dog", costumes: []}],
+}
+let now = {actor: P.actors[0]}
+let kit = stage_kit({project: () => P, actor: () => now.actor, make: (k, f) => nil})
+let doc_of = threads => {
+  let d = new_doc("t")
+  for t in threads {
+    put_thread(d.sheets[0], 0, 0, t)
+  }
+  walk_doc(kit, d, (b, p) => { if p.kind == "thread" { fill(kit, d, b, "en") } })
+  return d
+}
+
+test.run("every block of the stage compiles", () => {
+  let threads = []
+  for id, s in kit.blocks {
+    if id.startsWith("mine.") or id.startsWith("code.") { continue }
+    if s.role == "start" { threads.push([kit.make(id)]); continue }
+    if s.role == "value" {
+      let holder = kit.make("looks.say")
+      holder.slots.text = kit.make(id)
+      threads.push([kit.make("start.flag"), holder])
+    } else if s.inside_loop == true {
+      let l = kit.make("repeat.forever")
+      l.bodies.do = [kit.make(id)]
+      threads.push([kit.make("start.flag"), l])
+    } else { threads.push([kit.make("start.flag"), kit.make(id)]) }
+  }
+  let r = generate(kit, doc_of(threads), "velo", {words: "en"})
+  fs.write("tests/zz_stage.velo", r.code)
+  let out = os.run("velo", ["check", "tests/zz_stage.velo"])
+  if out.code != 0 { print(out.out + out.err) }
+  test.equal(out.code, 0)
+  if not argv.includes("keep") { fs.remove("tests/zz_stage.velo") }
+})
+test.run("loops wait for the picture, and names are the ones people gave", () => {
+  let l = kit.make("repeat.times")
+  l.bodies.do = [kit.make("move.steps"), kit.make("repeat.next")]
+  let m = kit.make("move.point_to", {who: "a2"})
+  let v = kit.make("var.add", {v: "v2"})
+  let code = generate(kit, doc_of([[kit.make("start.message"), l, m, v]]), "velo", {words: "en"}).code
+  test.equal(code, """
+let game = window.game
+let actor = game.role("Cat \\"x\\"")
+
+actor.on_message("go", async fn(me) \{
+  for _ in 0..10 \{
+    me.move(10)
+    await me.tick()
+    continue
+  \}
+  me.point_to("Dog")
+  me.data.lives += 1
+\})
+""".trimStart())
+})
+test.run("my blocks receive who is running them", () => {
+  let d = {...kit.make("mine.define", {title: "dance"}), id: "d1"}
+  let doc = doc_of([[d, kit.make("move.steps")]])
+  put_thread(doc.sheets[0], 0, 50, [kit.make("start.flag"), {...kit.make("mine.call", {of: "d1"})}])
+  let code = generate(kit, doc, "velo", {words: "en"}).code
+  test.ok(code.includes("async fn dance(me) \{"))
+  test.ok(code.includes("await dance(me)"))
+})
+test.run("what the stage cannot do is hidden", () => {
+  kit.show_for(true, ["pen"])
+  test.equal(kit.groups.find(g => g.id == "move").hidden, true)
+  test.equal(kit.groups.find(g => g.id == "pen").hidden, false)
+  test.equal(kit.groups.find(g => g.id == "music").hidden, true)
+  test.equal(kit.spec("looks.size").hidden, true)
+  kit.show_for(false, [])
+  test.equal(kit.groups.find(g => g.id == "move").hidden, false)
+  test.equal(kit.spec("looks.size").hidden, false)
+})
+test.run("learning from examples", () => {
+  let l = [{x: "I love this game", name: "good"}, {x: "this is great", name: "good"}, {x: "I hate this", name: "bad"}, {x: "how awful", name: "bad"}]
+  test.equal(closest(l, "great game, love it").name, "good")
+  test.equal(closest(l, "awful, I hate it").name, "bad")
+  test.equal(closest([{x: 1, name: "small"}, {x: 100, name: "big"}], 80).name, "big")
+  test.equal(closest([], 1).name, "")
+})
+test.run("tunes, sounds and small helpers", () => {
+  test.equal(read_tune("C4 do:0.5 -:2 60"), [{note: 60, beats: 1}, {note: 60, beats: 0.5}, {note: nil, beats: 2}, {note: 60, beats: 1}])
+  test.equal([value_of("12"), value_of("1,5"), value_of("a1"), value_of("")], [12, 1.5, "a1", ""])
+  test.equal([norm(270), norm(-190), norm(180)], [-90, 170, 180])
+  let s = unpack_pcm(pack_pcm(make_sound({wave: "sine", f: [440], t: 0.05})))
+  test.equal(s.length, 1103)
+})
+use "../src/cordel/core/to_blocks" { code_to_doc }
+let SAMPLE = """
+use random
+let game = window.game
+let actor = game.role("Cat \\"x\\"")
+
+async fn dance(me, times) \{
+  for _ in 0..times \{
+    me.turn(-15)
+    await me.tick()
+  \}
+\}
+
+actor.on_flag(async fn(me) \{
+  me.go(0, 0)
+  me.data.lives = 3
+  game.data.names.append("Ana")
+  loop \{
+    if me.touching("Dog") and not me.key("space") \{
+      game.data.score += 1
+      await dance(me, 4)
+    \} else if me.distance("mouse") < 20 \{
+      await me.say_for("Hi", 2, "think")
+    \}
+    me.x += random.int(-3, 3)
+    if me.y < -100 \{
+      break
+    \}
+    await me.frame()
+  \}
+  while not (game.data.score > 5) \{
+    await me.frame()
+  \}
+  await me.glide(1, me.of("x", "Dog"), 0, "spring")
+  me.wear("next")
+  await me.tune("C4 E4 G4:2")
+  me.send("go")
+  me.scene("Sea", "fade")
+  await me.stop("all")
+\})
+
+actor.on_when(fn(me) = me.timer > 10, async fn(me) \{
+  me.show_var("score")
+  me.effect("ghost", 50)
+\})
+""".trimStart()
+test.run("the code of an actor opens as blocks, and comes back the same", () => {
+  let doc = code_to_doc(kit, SAMPLE)
+  walk_doc(kit, doc, (b, p) => { if b.type.startsWith("code.") { print("raw:", b.vals.code) } })
+  let back = generate(kit, doc, "velo", {words: "en"}).code
+  # the order of the pieces is the order on the canvas
+  let parts = t => t.split("\n\n").map(x => x.trim()).sort()
+  test.equal(parts(back), parts(SAMPLE))
+})

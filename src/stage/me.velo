@@ -1,0 +1,377 @@
+# What a script can do. Every running script gets its own `me`: the actor it belongs to, seen from
+# that script. Anything that takes time gives a promise that never ends once the script is stopped.
+use "./synth" { note_number, read_tune }
+use "./art" { rgb_of, hex_of, turn_hue }
+
+let DEG = Math.PI / 180
+pub fn num_(v) {
+  if is_int(v) or is_float(v) { return Number.isFinite(v) ? v : 0 }
+  if v == true { return 1 }
+  let n = Number(str(v ?? "").trim().replace(",", "."))
+  return Number.isFinite(n) ? n : 0
+}
+# Text typed by a person becomes a number when it looks like one.
+pub fn value_of(t) {
+  let s = str(t ?? "").trim()
+  return s != "" and RegExp("^-?[0-9]*[.,]?[0-9]+$").test(s) ? Number(s.replace(",", ".")) : t
+}
+pub fn norm(d) {
+  let a = (d % 360 + 360) % 360
+  return a > 180 ? a - 360 : a
+}
+
+pub class Me {
+  fn init(game, actor, th) {
+    self.game = game
+    self.a = actor
+    self.th = th
+  }
+
+  # ---------- time ----------
+  # The end of each round of a loop. A round that changes how this actor looks shows on the screen.
+  # Rounds that only calculate do not wait for a picture.
+  fn tick() {
+    if (self.th.hurry > 0 or not self.a.fresh) and not self.th.dead and performance.now() - self.game.began < 9 { return nil }
+    self.a.fresh = false
+    return self.game.hold(self.th)
+  }
+  fn frame() = self.game.hold(self.th)
+  fn wait(secs) {
+    let end = self.game.time + max(0, num_(secs))
+    return self.game.hold(self.th, () => self.game.time >= end)
+  }
+  fn until(cond) = self.game.hold(self.th, cond)
+  # Run a block of your own without showing each step.
+  fn hurry(on) { self.th.hurry = max(0, self.th.hurry + (on ? 1 : -1)) }
+  # what: "this", "others" or "all"
+  fn stop(what = "this") {
+    if what == "all" { self.game.stop(true) }
+    else if what == "others" { self.game.kill(t => Object.is(t.actor, self.a) and not Object.is(t, self.th)) }
+    else { self.th.dead = true }
+    self.game.finish(self.th, what != "others")
+    return what == "others" ? nil : new Promise(done => nil)
+  }
+
+  # ---------- moving ----------
+  fn get_x() = self.a.x
+  fn set_x(v) { self.a.go(num_(v), self.a.y) }
+  fn get_y() = self.a.y
+  fn set_y(v) { self.a.go(self.a.x, num_(v)) }
+  fn get_dir() = self.a.dir
+  fn set_dir(v) { self.a.face(num_(v)) }
+  fn move(steps) {
+    let d = self.a.dir * DEG
+    let n = num_(steps)
+    self.a.go(self.a.x + Math.sin(d) * n, self.a.y + Math.cos(d) * n)
+  }
+  fn turn(by) { self.a.face(self.a.dir + num_(by)) }
+  fn go(x, y) { self.a.go(num_(x), num_(y)) }
+  fn go_to(target) {
+    let p = self.game.place_of(target, self.a)
+    if p != nil { self.a.go(p.x, p.y) }
+  }
+  fn point_to(target) {
+    let p = self.game.place_of(target, self.a)
+    if p != nil { self.a.face(Math.atan2(p.x - self.a.x, p.y - self.a.y) / DEG) }
+  }
+  # how: "straight", "soft", "bounce", "spring"
+  fn glide(secs, x, y, how = "soft") {
+    let a = self.a
+    let x0 = a.x
+    let y0 = a.y
+    let x1 = num_(x)
+    let y1 = num_(y)
+    let t0 = self.game.time
+    let long = num_(secs)
+    return self.game.hold(self.th, () => {
+      let k = long <= 0 ? 1 : min(1, (self.game.time - t0) / long)
+      let e = ease(how, k)
+      a.go(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e)
+      return k >= 1
+    })
+  }
+  fn glide_to(secs, target, how = "soft") {
+    let p = self.game.place_of(target, self.a) ?? {x: self.a.x, y: self.a.y}
+    return self.glide(secs, p.x, p.y, how)
+  }
+  fn bounce() { self.a.bounce() }
+  # "around", "sideways" or "fixed"
+  fn spin(how) {
+    self.a.spin = how
+    self.a.changed()
+  }
+
+  # ---------- looks ----------
+  fn say(text) { self.a.speak(text, "say") }
+  fn think(text) { self.a.speak(text, "think") }
+  fn say_for(text, secs, how = "say") {
+    let a = self.a
+    a.speak(text, how)
+    let mine = a.bubble
+    let end = self.game.time + num_(secs)
+    return self.game.hold(self.th, () => {
+      if self.game.time < end { return false }
+      if Object.is(a.bubble, mine) { a.speak("", "say") }
+      return true
+    })
+  }
+  fn wear(which) { self.a.wear(which) }
+  fn next_costume() { self.a.set_costume(self.a.costume + 1) }
+  fn get_costume() = self.a.costume + 1
+  fn set_costume(v) { self.a.set_costume(num_(v) - 1) }
+  fn get_costume_name() = self.a.def.costumes.at(self.a.costume)?.name ?? ""
+  fn get_size() = self.a.size
+  fn set_size(v) {
+    self.a.size = clamp(num_(v), 1, 2000)
+    self.a.changed()
+  }
+  fn show() {
+    self.a.shown = true
+    self.a.changed(true)
+  }
+  fn hide() {
+    self.a.touched()
+    self.a.shown = false
+  }
+  fn effect(name, v) {
+    self.a.fx[name] = name == "ghost" ? clamp(num_(v), 0, 100) : (name == "brightness" ? clamp(num_(v), -100, 100) : num_(v))
+    self.a.changed()
+  }
+  fn add_effect(name, by) { self.effect(name, (self.a.fx[name] ?? 0) + num_(by)) }
+  fn clear_effects() {
+    self.a.fx = {}
+    self.a.changed()
+  }
+  fn to_front() { self.game.layer(self.a, "front") }
+  fn to_back() { self.game.layer(self.a, "back") }
+  fn layers(n) { self.game.layer(self.a, num_(n)) }
+
+  # ---------- scenes ----------
+  fn scene(which, how = "cut") { self.game.set_scene(which, how) }
+  fn next_scene(how = "cut") { self.game.set_scene(self.game.scene + 1, how) }
+  fn get_scene_name() = self.game.scenes.at(self.game.scene)?.name ?? ""
+
+  # ---------- sound ----------
+  fn play(name) { self.game.play_sound(self.a, name) }
+  fn play_all(name) {
+    let it = self.game.play_sound(self.a, name)
+    return self.game.hold_for(self.th, it.done)
+  }
+  fn stop_sounds() { self.game.audio.stop() }
+  fn get_volume() = self.a.volume
+  fn set_volume(v) { self.a.volume = clamp(num_(v), 0, 100) }
+  fn get_pitch() = self.a.pitch
+  fn set_pitch(v) { self.a.pitch = clamp(num_(v), -360, 360) }
+  fn get_pan() = self.a.pan
+  fn set_pan(v) { self.a.pan = clamp(num_(v), -100, 100) }
+  # Notes keep their own clock, so a tune stays in time even when the pictures are slow.
+  fn beat(n) {
+    let secs = clamp(num_(n), 0, 100) * 60 / self.game.tempo
+    let now = self.game.time
+    let from = self.th.beat != nil and now - self.th.beat < 0.12 and now >= self.th.beat ? self.th.beat : now
+    self.th.beat = from + secs
+    let end = self.th.beat
+    return {secs: secs, late: from - now, done: () => self.game.hold(self.th, () => self.game.time >= end - 0.001)}
+  }
+  fn note(which, beats = 1) {
+    let k = note_number(which)
+    let b = self.beat(beats)
+    if k != nil { self.game.audio.note(self.a.instrument, k, b.secs, self.a.sound_opts(b.late)) }
+    return b.done()
+  }
+  fn drum(name, beats = 0.25) {
+    let b = self.beat(beats)
+    self.game.audio.drum(name, self.a.sound_opts(b.late))
+    return b.done()
+  }
+  fn rest(beats) = self.beat(beats).done()
+  fn get_tempo() = self.game.tempo
+  fn set_tempo(v) { self.game.tempo = clamp(num_(v), 20, 500) }
+  # "C4 E4 G4:2": several notes, one after the other
+  async fn tune(text) { for n in read_tune(text) { await (n.note == nil ? self.rest(n.beats) : self.note(n.note, n.beats)) } }
+  fn instrument(name) { self.a.instrument = name }
+
+  # ---------- messages and copies ----------
+  fn send(msg) { self.game.send(msg) }
+  fn send_wait(msg) {
+    let list = self.game.send(msg)
+    return self.game.hold(self.th, () => list.every(t => t.done or t.dead))
+  }
+  fn copy(who = nil) { self.game.copy(who == nil or who == "me" ? self.a : self.game.find(who)) }
+  fn vanish() {
+    if self.a.is_copy { self.game.remove(self.a) }
+    return self.a.is_copy ? new Promise(done => nil) : nil
+  }
+  fn get_is_copy() = self.a.is_copy
+
+  # ---------- sensing ----------
+  fn touching(what) = self.game.touching(self.a, what)
+  fn touching_color(c) = self.game.touching_color(self.a, c)
+  fn color_touching(mine, other) = self.game.touching_color(self.a, other, mine)
+  fn distance(what) {
+    let p = self.game.place_of(what, self.a)
+    return p == nil ? 10000 : Math.hypot(p.x - self.a.x, p.y - self.a.y)
+  }
+  fn ask(text) {
+    let done = {v: false}
+    self.game.ask(self.a, text, self.th, () => { done.v = true })
+    return self.game.hold(self.th, () => done.v)
+  }
+  fn get_answer() = self.game.answer
+  fn key(k) = self.game.key_down(k)
+  fn get_mouse_x() = self.game.mouse.x
+  fn get_mouse_y() = self.game.mouse.y
+  fn get_mouse_down() = self.game.mouse.down
+  fn drags(on) { self.a.drags = on == true }
+  fn get_timer() = self.game.time - self.game.timer_from
+  fn reset_timer() { self.game.timer_from = self.game.time }
+  # What another actor is doing: me.of("x", "Cat")
+  fn of(what, who) {
+    let a = self.game.find(who)
+    if a == nil { return 0 }
+    if a.data[what] != nil { return a.data[what] }
+    let m = Me(self.game, a, self.th)
+    return m[what] ?? 0
+  }
+  fn get_name() = self.a.def.name
+  fn get_data() = self.a.data
+  fn get_loudness() = self.game.host.loudness?.() ?? 0
+
+  # ---------- drawing with a pen ----------
+  fn pen(on) {
+    self.a.pen.on = on == true
+    if self.a.pen.on { self.game.dot(self.a) }
+  }
+  fn stamp() { self.game.stamp(self.a) }
+  fn clear_pen() { self.game.clear_pen() }
+  fn get_pen_color() = self.a.pen.color
+  fn set_pen_color(c) { self.a.pen.color = str(c) }
+  fn get_pen_size() = self.a.pen.size
+  fn set_pen_size(v) { self.a.pen.size = clamp(num_(v), 0.5, 400) }
+  fn turn_pen_color(by) {
+    let [r, g, b] = rgb_of(self.a.pen.color)
+    self.a.pen.color = hex_of(...turn_hue(r, g, b, num_(by) / 200))
+  }
+
+  # ---------- physics ----------
+  # "falls" (gravity pulls it), "solid" (others stand on it), "pushes away" or "none"
+  fn body(kind) {
+    self.a.body = kind
+    self.game.has_bodies = self.game.has_bodies or kind != "none"
+  }
+  fn get_vx() = self.a.vx
+  fn set_vx(v) { self.a.vx = clamp(num_(v), -200, 200) }
+  fn get_vy() = self.a.vy
+  fn set_vy(v) { self.a.vy = clamp(num_(v), -200, 200) }
+  fn jump(force) {
+    self.a.vy = num_(force)
+    self.a.grounded = false
+  }
+  fn get_bounciness() = self.a.bouncy * 100
+  fn set_bounciness(v) { self.a.bouncy = clamp(num_(v), 0, 100) / 100 }
+  fn walls(on) { self.game.walls = on == true }
+  fn get_on_ground() = self.a.grounded
+  fn gravity(g) { self.game.gravity = num_(g) }
+
+  # ---------- camera ----------
+  fn camera(x, y) { self.game.set_camera(num_(x), num_(y)) }
+  fn camera_follow(who) { self.game.follow = who == "none" ? nil : who }
+  fn zoom(percent) {
+    self.game.cam.z = clamp(num_(percent), 10, 1000) / 100
+    self.game.cam.used = true
+    self.game.dirty = true
+  }
+  fn pin(on) {
+    self.a.pinned = on == true
+    self.a.changed()
+  }
+  fn shake(force, secs) { self.game.shake = {force: num_(force), end: self.game.time + num_(secs), from: self.game.time, long: max(0.01, num_(secs))} }
+
+  # ---------- voice, vibration, memory ----------
+  fn speak(text, lang = nil) = self.game.hold_for(self.th, self.game.speak(str(text ?? ""), lang))
+  fn vibrate(secs) { window.navigator?.vibrate?.(clamp(num_(secs), 0, 5) * 1000) }
+  fn keep(name, value) { self.game.keep(str(name), value) }
+  fn kept(name) = self.game.kept(str(name))
+  # A small AI: it remembers examples and finds the ones that look most like something new.
+  fn learn(x, name) { self.game.lessons.push({x: x, name: str(name)}) }
+  fn forget() { self.game.lessons = [] }
+  fn guess(x) {
+    let r = closest(self.game.lessons, x)
+    self.game.sure = r.sure
+    return r.name
+  }
+  fn get_sure() = self.game.sure
+  fn show_var(k) { self.game.show_var(k, true, self.a) }
+  fn hide_var(k) { self.game.show_var(k, false, self.a) }
+}
+
+# How much two things look alike, from 0 to 1.
+fn alike(a, b) {
+  if is_list(a) and is_list(b) {
+    var far = 0
+    for i in 0..max(len(a), len(b)) { far += Math.pow(num_(a.at(i)) - num_(b.at(i)), 2) }
+    return 1 / (1 + Math.sqrt(far))
+  }
+  let na = value_of(a)
+  let nb = value_of(b)
+  if (is_int(na) or is_float(na)) and (is_int(nb) or is_float(nb)) { return 1 / (1 + abs(na - nb)) }
+  # texts: words and pieces of three letters that both have
+  let pieces = s => {
+    let t = " " + str(s ?? "").toLowerCase().normalize("NFD").replace(RegExp("[^\\p\{L\}\\p\{N\}]+", "gu"), " ").trim() + " "
+    let out = new Set(t.trim().split(" "))
+    for i in 0..max(0, t.length - 2) { out.add(t.slice(i, i + 3)) }
+    return out
+  }
+  let pa = pieces(a)
+  let pb = pieces(b)
+  var both = 0
+  for p in pa { if pb.has(p) { both += 1 } }
+  return both / Math.sqrt(Math.max(1, pa.size) * Math.max(1, pb.size))
+}
+pub fn closest(lessons, x) {
+  if lessons.length == 0 { return {name: "", sure: 0} }
+  let best = lessons.map(l => ({name: l.name, k: alike(l.x, x)})).sort((a, b) => b.k - a.k).slice(0, 5)
+  let votes = {}
+  var total = 0
+  for b in best {
+    let k = Math.pow(b.k, 2) + 1e-6
+    votes[b.name] = (votes[b.name] ?? 0) + k
+    total += k
+  }
+  let name = keys(votes).sort((a, b) => votes[b] - votes[a])[0]
+  return {name: name, sure: round(votes[name] / total * min(1, best[0].k * 1.6) * 100)}
+}
+
+fn ease(how, k) {
+  if how == "straight" { return k }
+  if how == "spring" { return k >= 1 ? 1 : 1 - Math.cos(k * Math.PI * 4.5) * Math.exp(-6 * k) }
+  if how == "bounce" {
+    var t = k
+    if t < 1 / 2.75 { return 7.5625 * t * t }
+    if t < 2 / 2.75 {
+      t -= 1.5 / 2.75
+      return 7.5625 * t * t + 0.75
+    }
+    if t < 2.5 / 2.75 {
+      t -= 2.25 / 2.75
+      return 7.5625 * t * t + 0.9375
+    }
+    t -= 2.625 / 2.75
+    return 7.5625 * t * t + 0.984375
+  }
+  return k * k * (3 - 2 * k)
+}
+
+# get_x and set_x become the property x, so scripts write me.x += 10
+fn properties() {
+  let proto = Object.getPrototypeOf(Me(nil, nil, nil))
+  for n in Object.getOwnPropertyNames(proto) {
+    if not n.startsWith("get_") { continue }
+    let k = n.slice(4)
+    let setter = Object.getOwnPropertyDescriptor(proto, "set_" + k)?.value
+    let how = {get: Object.getOwnPropertyDescriptor(proto, n).value, configurable: true}
+    if setter != nil { how.set = setter }
+    Object.defineProperty(proto, k, how)
+  }
+}
+properties()

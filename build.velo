@@ -70,11 +70,12 @@ fn bundle(entry, to) {
   return done.length
 }
 var modules = bundle("src/embed.velo", "cordel.js")
-for name in ["home", "studio", "maker", "guide", "garden"] { bundle("src/{name}.velo", name + ".js") }
+for name in ["home", "studio", "programs", "maker", "guide", "garden", "player"] { bundle("src/{name}.velo", name + ".js") }
 
 # ---------- pages ----------
 put("index.html", page({name: "home", title: "Cordel - a block editor kit written in Velo", about: "Put a block editor on any website. Blocks hang on a string, every one can be redesigned, and they become native Velo code and come back.", body: home_html("en"), css: "site.css"}))
-put("studio.html", page({name: "studio", title: "Cordel Studio - build Velo programs with blocks", about: "Try Cordel: blocks that turn into native Velo code, and code that turns into blocks.", body: "<div id=\"app\"></div>", css: "studio.css"}))
+put("studio.html", page({name: "studio", title: "Cordel Studio - make games and stories with blocks", about: "Actors, scenes, drawings, sounds, music and gravity. Make a game with blocks, see its Velo code, and take it home as an app.", body: "<div id=\"app\"></div>", css: "studio.css", before: "<script src=\"velo.js\"></script>"}))
+put("programs.html", page({name: "programs", title: "Studio for programs - Velo programs with blocks", about: "Try Cordel: blocks that turn into native Velo code, and code that turns into blocks.", body: "<div id=\"app\"></div>", css: "studio.css"}))
 put("maker.html", page({name: "maker", title: "Block maker - design your own blocks with Cordel", about: "Write a sentence, get a block. Design its look and its code, test it, and take it to your website.", body: maker_html(), css: "site.css"}))
 put("docs.html", page({name: "guide", title: "Cordel guide - for developers", about: "How to put Cordel on a website, make your own blocks, themes and languages.", body: guide_html(lang => fs.read(lang == "en" ? "docs/guide.md" : "docs/guide.{lang}.md")), css: "site.css"}))
 put("garden.html", page({name: "garden", title: "Robot garden - a small website made with Cordel", about: "An example of a website with its own blocks, its own look and its own rules, made with Cordel.", body: garden_html(), css: "garden.css"}))
@@ -84,7 +85,22 @@ put("studio.css", STUDIO.trim() + "\n")
 put("garden.css", GARDEN.trim() + "\n")
 put("runner.css", RUNNER.trim() + "\n")
 put("logo.svg", logo())
+# the box where stage projects run, and the shell of every finished game
+put("player.html", """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Cordel</title>
+</head>
+<body>
+<script type="module" src="player.js"></script>
+</body>
+</html>
+""")
 put("LICENSE.txt", fs.read("LICENSE"))
+fs.copy("docs/studio-games.png", path.join(OUT, "studio-games.png"))
 
 # ---------- the box where programs run ----------
 must("velo", ["build", "src/runner.velo", "--web", "-o", TMP])

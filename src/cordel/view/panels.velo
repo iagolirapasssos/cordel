@@ -14,7 +14,7 @@ let INFO = {run: ["result", "play_arrow"], code: ["code", "code"], look: ["look"
 
 pub fn install(ed) {
   let extra = ed.opts.panels ?? []
-  let list = [...(is_list(ed.opts.side) ? ed.opts.side : []), ...extra.map(p => p.id)]
+  let list = [...new Set([...(is_list(ed.opts.side) ? ed.opts.side : []), ...extra.map(p => p.id)])]
   let tabs = h("div", {class: "cd-stabs", role: "tablist"})
   let body = h("div", {class: "cd-sbody"})
   let panes = {}

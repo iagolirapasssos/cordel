@@ -1,0 +1,222 @@
+# Drawings, scenes and sounds that come with the Studio. Everything here is original, and written as
+# shapes and formulas, so it is small and never looks blurry.
+let INK = "#2b2140"
+
+fn oval(x, y, w, hh, fill, more = nil) = {k: "oval", x: x, y: y, w: w, h: hh, fill: fill, stroke: INK, width: 3, ...(more ?? {})}
+fn rect(x, y, w, hh, r, fill, more = nil) = {k: "rect", x: x, y: y, w: w, h: hh, r: r, fill: fill, stroke: INK, width: 3, ...(more ?? {})}
+fn path(d, fill, more = nil) = {k: "path", d: d, fill: fill, stroke: INK, width: 3, ...(more ?? {})}
+let soft = {stroke: nil, width: 0}
+fn line(d, color = INK, width = 3) = {k: "path", d: d, stroke: color, width: width}
+fn eye(x, y, s = 1) = [oval(x, y, 7 * s, 10 * s, INK, soft), oval(x + 1.2 * s, y - 2.2 * s, 2.6 * s, 3 * s, "#fff", soft)]
+fn move(shapes, dx, dy = 0, rot = 0) = shapes.map(s => ({...s, x: (s.x ?? 0) + dx, y: (s.y ?? 0) + dy, rot: (s.rot ?? 0) + rot}))
+fn star(n, r1, r2, turn = 0) {
+  var d = ""
+  for i in 0..n * 2 {
+    let r = i % 2 == 0 ? r1 : r2
+    let a = pi * i / n - pi / 2 + turn
+    d += "{i == 0 ? "M" : "L"}{round(cos(a) * r, 1)} {round(sin(a) * r, 1)}"
+  }
+  return d + "Z"
+}
+use math { cos, sin }
+
+# ---------- characters ----------
+fn armadillo(step) {
+  let legs = step == 0 ? [[-24, 0], [18, 0]] : [[-18, 10], [12, -10]]
+  return [
+    path("M-52 14 C-70 18 -78 26 -86 20 C-78 12 -66 4 -50 4 Z", "#c98b5a"),
+    ...legs.flatMap(l => [path("M{l[0] - 8} 22 L{l[0] - 10 + l[1]} 42 L{l[0] + 8 + l[1]} 42 L{l[0] + 9} 22 Z", "#a86c42")]),
+    path("M36 0 C44 -18 64 -16 74 -2 C84 4 92 8 90 14 C82 22 58 26 38 20 Z", "#e2ab77"),
+    path("M46 -12 L46 -32 L58 -16 Z", "#e2ab77"),
+    path("M-56 22 C-62 -40 46 -50 44 22 Z", "#c0713c"),
+    line("M-30 21 C-34 -4 -26 -20 -20 -24", "#8f4f28", 4), line("M-10 22 C-12 -8 -8 -24 -4 -29", "#8f4f28", 4), line("M12 22 C12 -6 10 -20 10 -27", "#8f4f28", 4), line("M30 21 C30 0 26 -12 22 -20", "#8f4f28", 4),
+    ...eye(64, -2, 0.9), oval(89, 11, 7, 6, INK, soft), line("M70 14 C76 18 82 17 84 15", INK, 2.5),
+  ]
+}
+fn armadillo_ball() = [oval(0, 0, 74, 74, "#c0713c"), line("M-34 -14 C-10 -28 14 -28 34 -14", "#8f4f28", 4), line("M-37 4 C-10 -8 14 -8 37 4", "#8f4f28", 4), line("M-30 21 C-10 12 14 12 30 21", "#8f4f28", 4), path("M-6 36 C4 24 22 26 28 24 C22 32 8 38 -6 36 Z", "#e2ab77")]
+fn capybara(step) {
+  let l = step == 0 ? [0, 0] : [9, -9]
+  return [
+    ...[-34, -14, 14, 32].flatMap((x, i) => [rect(x + (i % 2 == 0 ? l[0] : l[1]), 32, 13, 24, 5, "#7d5233")]),
+    path("M-52 22 C-62 -26 -24 -34 6 -28 C26 -26 34 -24 38 -8 C42 26 32 30 -40 28 C-48 28 -50 26 -52 22 Z", "#a9764a"),
+    path("M18 -8 C16 -40 34 -50 52 -44 C72 -40 80 -34 80 -18 C80 -4 66 4 46 4 C28 4 20 2 18 -8 Z", "#b98455"),
+    oval(32, -45, 13, 12, "#a9764a"), ...eye(50, -28, 0.85), path("M72 -32 C80 -32 82 -24 78 -20 C72 -20 69 -28 72 -32 Z", "#5c3a22"), line("M58 -8 C64 -5 70 -6 74 -9", INK, 2.5),
+  ]
+}
+fn toucan(up) = [
+  path("M-34 10 L-72 22 L-66 34 L-30 24 Z", "#2f2b45"),
+  path("M-38 12 C-40 -20 -6 -34 16 -24 C30 -16 30 14 10 26 C-10 38 -36 34 -38 12 Z", "#2f2b45"),
+  path("M4 -22 C22 -28 34 -18 32 -4 C28 10 14 14 6 8 C-4 0 -6 -16 4 -22 Z", "#fff6e2"),
+  path("M26 -24 C52 -36 78 -26 84 2 C70 -8 50 -8 28 -2 Z", "#ff9f1c"), path("M74 -16 C80 -12 84 -4 84 2 C78 -2 72 -4 68 -5 Z", INK), oval(18, -14, 14, 14, "#37b6c9"), ...eye(18, -14, 0.75),
+  up ? path("M-20 0 C-34 -34 -44 -48 -40 -58 C-20 -52 2 -30 6 -2 Z", "#45406a") : path("M-20 2 C-36 24 -42 44 -34 52 C-16 46 2 28 6 4 Z", "#45406a"),
+]
+fn cat(blink, tail) = [
+  path(tail ? "M30 34 C56 40 62 12 52 -2 C66 6 70 48 34 48 Z" : "M30 34 C52 38 66 26 66 12 C76 30 60 52 32 48 Z", "#f08a4b"),
+  path("M-30 48 C-38 10 -20 0 0 0 C20 0 38 10 30 48 Z", "#f7a062"), path("M-14 48 C-16 24 16 24 14 48 Z", "#ffe3c2", soft),
+  path("M-36 -14 L-34 -56 L-12 -40 Z", "#f08a4b"), path("M36 -14 L34 -56 L12 -40 Z", "#f08a4b"), path("M-29 -30 L-29 -45 L-20 -38 Z", "#ffb9b0", soft), path("M29 -30 L29 -45 L20 -38 Z", "#ffb9b0", soft),
+  path("M-40 -14 C-40 -40 -20 -46 0 -46 C20 -46 40 -40 40 -14 C40 8 20 14 0 14 C-20 14 -40 8 -40 -14 Z", "#f7a062"),
+  line("M-6 -45 L-5 -34 M6 -45 L5 -34 M0 -46 L0 -36", "#d06a2c", 4),
+  ...(blink ? [line("M-21 -16 C-18 -12 -13 -12 -10 -16"), line("M21 -16 C18 -12 13 -12 10 -16")] : [...eye(-15, -17, 1.2), ...eye(15, -17, 1.2)]),
+  path("M-4 -5 L4 -5 L0 0 Z", "#d9535f", {width: 2}), line("M0 0 C-2 6 -9 6 -10 2 M0 0 C2 6 9 6 10 2", INK, 2.5), line("M-26 -4 L-48 -8 M-26 1 L-47 4 M26 -4 L48 -8 M26 1 L47 4", INK, 2),
+]
+fn robot(step) = [
+  line("M0 -52 L0 -64", INK, 4), oval(0, -68, 11, 11, step == 1 ? "#ffd43b" : "#ff6b6b"),
+  rect(-17 + (step == 1 ? 3 : 0), 48, 16, 24, 5, "#5f7f95"), rect(17 - (step == 2 ? 3 : 0), 48 - (step == 1 ? 5 : 0), 16, 24, 5, "#5f7f95"),
+  rect(-41, step == 1 ? 6 : 14, 13, 34, 6, "#7fa6bf", {rot: step == 1 ? 24 : 0}), rect(41, step == 2 ? 6 : 14, 13, 34, 6, "#7fa6bf", {rot: step == 2 ? -24 : 0}),
+  rect(0, 16, 62, 46, 10, "#9cc4dc"), rect(0, 16, 34, 20, 5, "#24364a"), line("M-12 16 L-5 16 L-1 9 L4 23 L8 16 L13 16", "#6ee7a8", 2.5),
+  rect(0, -30, 74, 44, 14, "#b9dcef"), rect(0, -31, 56, 26, 9, "#24364a"), oval(-13, -32, 10, 12, "#7df9ff", soft), oval(13, -32, 10, 12, "#7df9ff", soft), line("M-7 -23 C-3 -20 3 -20 7 -23", "#7df9ff", 2.5),
+]
+fn astronaut(step) = [
+  rect(-30, 14, 20, 40, 8, "#c9ced9"), rect(-14, 46 + (step == 1 ? -5 : 0), 20, 26, 8, "#eef1f6"), rect(14, 46 + (step == 1 ? 3 : 0), 20, 26, 8, "#eef1f6"),
+  rect(0, 16, 52, 48, 16, "#ffffff"), rect(-30, 12, 16, 32, 8, "#eef1f6", {rot: step == 1 ? 40 : 18}), rect(30, 12, 16, 32, 8, "#eef1f6", {rot: step == 1 ? -40 : -18}),
+  rect(0, 18, 26, 16, 4, "#ff6b6b"), oval(-5, 18, 6, 6, "#ffd43b", soft), oval(6, 18, 6, 6, "#6ee7a8", soft),
+  oval(0, -26, 66, 60, "#ffffff"), rect(3, -26, 46, 36, 17, "#2b4b7e"), line("M-10 -36 C-6 -42 4 -42 8 -40", "#9fd0ff", 4),
+]
+fn fish(step) = [
+  path(step == 0 ? "M-34 0 L-62 -22 L-56 0 L-62 22 Z" : "M-34 0 L-58 -26 L-50 0 L-58 26 Z", "#f59f00"), path("M-8 -24 C0 -44 18 -40 20 -24 Z", "#f59f00"),
+  path("M-38 0 C-24 -34 32 -36 50 0 C32 36 -24 34 -38 0 Z", "#ffc93c"), path("M4 -26 C-6 -10 -6 10 4 26 C-4 26 -12 24 -18 21 C-24 8 -24 -8 -18 -21 C-12 -24 -4 -26 4 -26 Z", "#fff3c9", soft), path("M2 4 C-10 4 -14 14 -10 20 C0 20 8 14 2 4 Z", "#f59f00"), ...eye(28, -6, 1.1), line("M40 8 C36 12 32 12 29 10", INK, 2.5),
+]
+fn crab(step) = [
+  ...[-1, 1].flatMap(s => [line("M{s * 30} 14 L{s * 48} {step == 0 ? 24 : 18} M{s * 26} 20 L{s * 40} {step == 0 ? 34 : 30}", INK, 5), line("M{s * 32} -4 L{s * 50} -18", INK, 6), path(step == 0 ? "M{s * 44} -18 C{s * 40} -40 {s * 60} -46 {s * 64} -34 L{s * 56} -28 L{s * 68} -26 C{s * 66} -14 {s * 52} -10 {s * 44} -18 Z" : "M{s * 44} -20 C{s * 44} -44 {s * 62} -44 {s * 62} -30 L{s * 58} -29 L{s * 66} -24 C{s * 62} -12 {s * 50} -12 {s * 44} -20 Z", "#ff7a59")]),
+  path("M-40 6 C-40 -20 40 -20 40 6 C38 26 -38 26 -40 6 Z", "#f25c3d"), line("M-12 -14 L-14 -28 M12 -14 L14 -28", INK, 4), oval(-14, -32, 13, 14, "#fff"), oval(14, -32, 13, 14, "#fff"), oval(-13, -31, 6, 7, INK, soft), oval(15, -31, 6, 7, INK, soft), line("M-10 6 C-4 12 4 12 10 6"),
+]
+fn ghost(step) = [path(step == 0 ? "M-32 44 C-36 -10 -34 -46 0 -46 C34 -46 36 -10 32 44 C24 34 18 34 12 44 C6 36 -6 36 -12 44 C-18 34 -24 34 -32 44 Z" : "M-30 40 C-38 -10 -34 -46 0 -46 C34 -46 38 -10 30 40 C24 48 16 48 10 38 C4 46 -4 46 -10 38 C-16 48 -24 48 -30 40 Z", "#f4f1ff"), oval(-12, -14, 11, 16, INK, soft), oval(12, -14, 11, 16, INK, soft), oval(-10, -18, 4, 5, "#fff", soft), oval(14, -18, 4, 5, "#fff", soft), oval(0, 6, 12, step == 0 ? 10 : 16, INK, soft), oval(-24, -2, 10, 6, "#ffc2d4", soft), oval(24, -2, 10, 6, "#ffc2d4", soft)]
+fn butterfly(open) {
+  let w = open ? 1 : 0.45
+  return [...[-1, 1].flatMap(s => [path("M0 -4 C{s * 20 * w} -44 {s * 56 * w} -44 {s * 52 * w} -14 C{s * 50 * w} 2 {s * 20 * w} 4 0 2 Z", "#d86bd0"), path("M0 2 C{s * 22 * w} 4 {s * 42 * w} 14 {s * 34 * w} 32 C{s * 24 * w} 42 {s * 6 * w} 24 0 10 Z", "#ff9ecb"), oval(s * 34 * w, -22, 14 * w, 14, "#ffe066", {width: 2})]), rect(0, 4, 9, 40, 4.5, "#4b3b6b"), line("M-1 -16 C-4 -26 -10 -30 -14 -30 M1 -16 C4 -26 10 -30 14 -30", INK, 2.5)]
+}
+fn bee(up) = [path(up ? "M-6 -14 C-26 -48 4 -54 6 -16 Z" : "M-6 -14 C-38 -30 -26 -50 4 -16 Z", "#dff3ff"), path(up ? "M8 -14 C6 -50 34 -44 16 -14 Z" : "M8 -14 C22 -44 44 -30 16 -14 Z", "#dff3ff"), path("M-34 4 L-46 6 L-34 10 Z", INK), oval(0, 4, 68, 42, "#ffd43b"), path("M-14 -15 C-20 0 -20 10 -14 23 L-4 25 C-10 12 -10 -4 -4 -17 Z", INK, soft), path("M6 -17 C2 -2 2 12 6 25 L15 22 C11 10 11 -4 15 -14 Z", INK, soft), ...eye(24, 0, 0.9), line("M20 12 C24 15 28 14 30 11", INK, 2.5)]
+fn kid(o, step) {
+  let l = step == 0 ? [0, 0] : (step == 1 ? [7, -7] : [-7, 7])
+  return [
+    path("M-14 30 L{-14 + l[0]} 62 L{-3 + l[0]} 62 L-2 30 Z", o.pants), path("M14 30 L{14 + l[1]} 62 L{3 + l[1]} 62 L2 30 Z", o.pants), rect(-10 + l[0], 64, 18, 9, 4, "#ffffff"), rect(10 + l[1], 64, 18, 9, 4, "#ffffff"),
+    rect(-22, 14, 11, 30, 5.5, o.skin, {rot: 14 + l[0] * 3}), rect(22, 14, 11, 30, 5.5, o.skin, {rot: -14 + l[1] * 3}),
+    path("M-18 -4 C-20 10 -18 30 -17 34 L17 34 C18 30 20 10 18 -4 C10 -8 -10 -8 -18 -4 Z", o.shirt), ...(o.back ?? []),
+    oval(-29, -28, 9, 12, o.skin), oval(29, -28, 9, 12, o.skin), path("M-29 -30 C-30 -58 30 -58 29 -30 C29 -8 14 -2 0 -2 C-14 -2 -29 -8 -29 -30 Z", o.skin), ...o.hair, ...eye(-11, -27, 1), ...eye(11, -27, 1), line("M-7 -13 C-3 -8 3 -8 7 -13", INK, 2.8), oval(-19, -17, 9, 5, "#ff8f8f", {...soft, alpha: 0.55}), oval(19, -17, 9, 5, "#ff8f8f", {...soft, alpha: 0.55}),
+  ]
+}
+let LIA = {skin: "#a86a42", shirt: "#ffd43b", pants: "#3b6ea8", hair: [path("M-32 -30 C-46 -44 -32 -66 -14 -62 C-6 -72 16 -70 22 -60 C40 -58 42 -40 31 -30 C28 -42 14 -48 0 -47 C-14 -48 -28 -42 -32 -30 Z", "#3a2430"), oval(-34, -52, 22, 22, "#3a2430"), oval(34, -52, 22, 22, "#3a2430")]}
+let BETO = {skin: "#f0c19c", shirt: "#2fa36b", pants: "#5b4a8a", hair: [path("M-30 -32 C-36 -62 -6 -70 10 -62 C30 -62 36 -46 30 -32 C24 -46 10 -44 4 -50 C-8 -42 -24 -46 -30 -32 Z", "#b5532a")]}
+let NARA = {skin: "#c98a5b", shirt: "#e8590c", pants: "#1f7a6d", back: [path("M-34 -24 C-40 6 -30 14 -24 6 L-26 -20 Z", "#241a2b"), path("M34 -24 C40 6 30 14 24 6 L26 -20 Z", "#241a2b")], hair: [path("M-32 -22 C-40 -64 40 -64 32 -22 C26 -40 18 -46 0 -46 C-18 -46 -26 -40 -32 -22 Z", "#241a2b"), rect(0, -48, 50, 6, 3, "#ff6b6b", {width: 2})]}
+let KAI = {skin: "#6f4630", shirt: "#4dabf7", pants: "#343a40", hair: [path("M-30 -34 C-34 -62 34 -62 30 -34 C22 -46 -22 -46 -30 -34 Z", "#1a1420"), path("M-30 -44 L-26 -64 L-16 -52 L-8 -68 L2 -54 L12 -68 L18 -52 L28 -62 L30 -44 Z", "#1a1420")]}
+
+# ---------- things ----------
+fn rocket(fire) = [path(fire == 0 ? "M-10 42 C-14 60 0 72 0 72 C0 72 14 60 10 42 Z" : "M-8 42 C-18 66 -2 60 0 84 C2 60 18 66 8 42 Z", "#ffa94d"), path(fire == 0 ? "M-5 42 C-6 54 0 58 0 58 C0 58 6 54 5 42 Z" : "M-4 42 C-8 58 0 54 0 66 C0 54 8 58 4 42 Z", "#ffe066", soft), path("M-20 18 L-38 44 L-16 40 Z", "#d9485f"), path("M20 18 L38 44 L16 40 Z", "#d9485f"), path("M0 -62 C26 -36 26 10 16 42 L-16 42 C-26 10 -26 -36 0 -62 Z", "#f1f3f5"), path("M0 -62 C11 -51 17 -39 20 -27 C8 -33 -8 -33 -20 -27 C-17 -39 -11 -51 0 -62 Z", "#d9485f"), oval(0, -8, 24, 24, "#74c0fc"), line("M-6 -12 C-4 -16 2 -17 4 -16", "#fff", 3)]
+fn car() = [path("M-60 14 C-62 -4 -50 -8 -34 -10 C-26 -30 -14 -34 6 -34 C24 -34 32 -24 40 -10 C56 -8 62 0 60 14 C60 20 -60 20 -60 14 Z", "#e8453c"), path("M-24 -11 C-20 -24 -12 -27 -2 -27 L-2 -11 Z", "#cfeaff"), path("M5 -11 L5 -27 C20 -27 26 -22 31 -11 Z", "#cfeaff"), oval(-33, 17, 28, 28, "#343a40"), oval(33, 17, 28, 28, "#343a40"), oval(-33, 17, 11, 11, "#ced4da"), oval(33, 17, 11, 11, "#ced4da"), rect(56, 1, 9, 9, 4, "#ffe066", {width: 2})]
+fn coin(w) = [oval(0, 0, max(8, 44 * w), 44, "#ffc83d"), ...(w > 0.4 ? [oval(0, 0, 30 * w, 30, "#ffe28a", {stroke: "#c98a00", width: 2.5}), path("M{-3 * w} -8 L{3 * w} -8 L{3 * w} 8 L{-3 * w} 8 Z", "#c98a00", soft)] : [])]
+fn heart() = [path("M0 32 C-48 0 -36 -34 -14 -32 C-4 -31 0 -22 0 -18 C0 -22 4 -31 14 -32 C36 -34 48 0 0 32 Z", "#f03e5c"), line("M-23 -14 C-22 -21 -16 -23 -13 -22", "#ffc2cd", 4)]
+fn apple() = [path("M0 -18 C-34 -34 -44 6 -20 30 C-12 38 -6 32 0 32 C6 32 12 38 20 30 C44 6 34 -34 0 -18 Z", "#e03131"), line("M0 -18 C0 -28 4 -34 8 -38", "#6b4423", 5), path("M6 -28 C14 -44 32 -42 34 -36 C28 -24 14 -22 6 -28 Z", "#51a351"), line("M-22 -4 C-22 -12 -16 -15 -12 -15", "#ffb3b3", 4)]
+fn tree() = [path("M-10 66 L-7 8 L7 8 L10 66 Z", "#8a5a34"), path("M-46 6 C-66 -12 -50 -40 -32 -38 C-30 -64 14 -70 24 -48 C48 -54 64 -24 48 -8 C50 12 24 20 10 12 C-6 22 -36 24 -46 6 Z", "#3f9b57"), line("M-26 -22 C-20 -30 -10 -30 -6 -24 M12 -32 C18 -38 28 -36 30 -28 M-4 0 C2 -6 12 -6 16 0", "#2b7a41", 4)]
+fn cactus() = [path("M-14 56 L-14 -34 C-14 -54 14 -54 14 -34 L14 56 Z", "#4d9f5f"), path("M-14 18 L-28 18 C-42 18 -42 8 -42 -10 C-42 -22 -26 -22 -26 -10 L-26 2 L-14 2 Z", "#4d9f5f"), path("M14 6 L26 6 L26 -14 C26 -26 42 -26 42 -14 L42 8 C42 22 34 22 26 22 L14 22 Z", "#4d9f5f"), line("M-4 -34 L-4 46 M5 -34 L5 46", "#2f7a42", 3), path("M-6 -48 C-14 -60 -4 -64 0 -56 C4 -64 14 -60 6 -48 Z", "#ff6b9d")]
+fn cloud() = [path("M-50 20 C-72 18 -68 -10 -46 -10 C-44 -36 -8 -42 2 -22 C16 -36 42 -28 42 -8 C64 -8 66 20 46 20 Z", "#ffffff")]
+fn box() = [rect(0, 0, 60, 60, 5, "#d9a066"), line("M-29 -10 L29 -10 M-29 10 L29 10", "#a8713a", 3), line("M-18 -28 L-18 28 M18 -28 L18 28", "#a8713a", 5)]
+fn platform(top, body) = [rect(0, 6, 120, 26, 8, body), path("M-60 -2 C-60 -10 -54 -14 -48 -14 L48 -14 C54 -14 60 -10 60 -2 L60 2 C52 8 46 -2 38 4 C30 10 22 -2 14 4 C6 10 -2 -2 -10 4 C-18 10 -26 -2 -34 4 C-42 10 -52 6 -60 2 Z", top)]
+fn key_() = [path("M-10 6 L34 6 L34 20 L26 20 L26 13 L18 13 L18 18 L10 18 L10 -4 L-10 -4 Z", "#ffc83d"), oval(-22, 2, 32, 32, "#ffc83d"), oval(-24, 2, 11, 11, "#fff6e2")]
+fn door(open) = open ? [rect(0, 0, 62, 96, 8, "#5c3a22"), rect(3, 3, 48, 84, 4, "#17121f"), path("M-26 -44 L-46 -34 L-46 54 L-26 46 Z", "#b8743f")] : [rect(0, 0, 62, 96, 8, "#5c3a22"), rect(0, 2, 50, 86, 4, "#b8743f"), rect(0, -18, 32, 30, 3, "#cf8a52"), rect(0, 22, 32, 30, 3, "#cf8a52"), oval(17, 4, 8, 8, "#ffc83d")]
+fn button_(down) = [rect(0, 14, 76, 18, 8, "#868e96"), path(down ? "M-28 6 C-28 -4 28 -4 28 6 Z" : "M-28 6 L-28 -8 C-28 -20 28 -20 28 -8 L28 6 Z", "#e03131"), ...(down ? [] : [line("M-18 -11 C-10 -14 0 -14 4 -14", "#ffb3b3", 4)])]
+fn balloon() = [line("M0 34 C8 48 -8 56 2 72", INK, 2.5), path("M-6 40 L0 30 L6 40 Z", "#c2255c"), path("M0 34 C-40 14 -34 -46 0 -46 C34 -46 40 14 0 34 Z", "#f06595"), line("M-16 -22 C-14 -32 -8 -35 -4 -36", "#ffdeeb", 5)]
+fn ball() = [oval(0, 0, 52, 52, "#ffffff"), path(star(5, 13, 10.5), INK, soft), ...[0, 1, 2, 3, 4].flatMap(i => {
+  let a = i * 72 * pi / 180 - pi / 2
+  return [line("M{round(cos(a) * 13, 1)} {round(sin(a) * 13, 1)} L{round(cos(a) * 21, 1)} {round(sin(a) * 21, 1)}", INK, 3), oval(cos(a) * 23, sin(a) * 23, 7, 7, INK, soft)]
+})]
+fn boom(i) = [path(star(9, [22, 44, 56][i], [12, 24, 40][i], i * 0.2), ["#ffe066", "#ffa94d", "#ff8787"][i]), ...(i < 2 ? [path(star(7, [12, 24][i], [6, 13][i]), "#fff", soft)] : [oval(0, 0, 40, 40, "#fff5f5", {...soft, alpha: 0.7})])]
+fn flag_() = [line("M-20 54 L-20 -50", "#6b4423", 6), path("M-17 -48 C0 -58 14 -38 36 -46 L36 -10 C14 -2 0 -22 -17 -12 Z", "#e8453c")]
+fn one(name, shapes) = {name: name, art: {shapes: shapes}}
+fn t(en, pt, es) = {en: en, pt: pt, es: es}
+
+# {id, name, tags, size, turns, costumes: fn() -> [{name, art}]}
+pub let ACTORS = [
+  {id: "tito", kind: "who", name: t("Tito the armadillo", "Tito, o tatu", "Tito, el armadillo"), turns: "flip", costumes: () => [one("1", armadillo(0)), one("2", armadillo(1)), one("3", armadillo_ball())]},
+  {id: "cat", kind: "who", name: t("Porridge the cat", "Mingau", "Mingau"), turns: "flip", costumes: () => [one("1", cat(false, true)), one("2", cat(true, false))]},
+  {id: "capybara", kind: "who", name: t("Cora the capybara", "Cora, a capivara", "Cora, la capibara"), turns: "flip", costumes: () => [one("1", capybara(0)), one("2", capybara(1))]},
+  {id: "toucan", kind: "who", name: t("Zuca the toucan", "Zuca, o tucano", "Zuca, el tucán"), turns: "flip", costumes: () => [one("1", toucan(true)), one("2", toucan(false))]},
+  {id: "lia", kind: "who", name: t("Lia", "Lia", "Lía"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(LIA, i)))},
+  {id: "beto", kind: "who", name: t("Beto", "Beto", "Beto"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(BETO, i)))},
+  {id: "nara", kind: "who", name: t("Nara", "Nara", "Nara"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(NARA, i)))},
+  {id: "kai", kind: "who", name: t("Kai", "Kai", "Kai"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(KAI, i)))},
+  {id: "robot", kind: "who", name: t("Bip the robot", "Bip, o robô", "Bip, el robot"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), robot(i)))},
+  {id: "astronaut", kind: "who", name: t("Astronaut", "Astronauta", "Astronauta"), turns: "flip", costumes: () => [one("1", astronaut(0)), one("2", astronaut(1))]},
+  {id: "ghost", kind: "who", name: t("Ghost", "Fantasma", "Fantasma"), turns: "flip", costumes: () => [one("1", ghost(0)), one("2", ghost(1))]},
+  {id: "fish", kind: "who", name: t("Fish", "Peixe", "Pez"), turns: "flip", costumes: () => [one("1", fish(0)), one("2", fish(1))]},
+  {id: "crab", kind: "who", name: t("Crab", "Caranguejo", "Cangrejo"), turns: "none", costumes: () => [one("1", crab(0)), one("2", crab(1))]},
+  {id: "butterfly", kind: "who", name: t("Butterfly", "Borboleta", "Mariposa"), costumes: () => [one("1", butterfly(true)), one("2", butterfly(false))]},
+  {id: "bee", kind: "who", name: t("Bee", "Abelha", "Abeja"), turns: "flip", costumes: () => [one("1", bee(true)), one("2", bee(false))]},
+  {id: "rocket", kind: "thing", name: t("Rocket", "Foguete", "Cohete"), costumes: () => [one("1", rocket(0)), one("2", rocket(1))]},
+  {id: "car", kind: "thing", name: t("Car", "Carro", "Coche"), turns: "flip", costumes: () => [one("1", car())]},
+  {id: "ball", kind: "thing", name: t("Ball", "Bola", "Pelota"), costumes: () => [one("1", ball())]},
+  {id: "star", kind: "thing", name: t("Star", "Estrela", "Estrella"), costumes: () => [one("1", [path(star(5, 34, 16), "#ffd43b")])]},
+  {id: "coin", kind: "thing", name: t("Coin", "Moeda", "Moneda"), costumes: () => [1, 0.65, 0.2, 0.65].map((w, i) => one(str(i + 1), coin(w)))},
+  {id: "heart", kind: "thing", name: t("Heart", "Coração", "Corazón"), costumes: () => [one("1", heart())]},
+  {id: "apple", kind: "thing", name: t("Apple", "Maçã", "Manzana"), costumes: () => [one("1", apple())]},
+  {id: "key", kind: "thing", name: t("Key", "Chave", "Llave"), costumes: () => [one("1", key_())]},
+  {id: "door", kind: "thing", name: t("Door", "Porta", "Puerta"), costumes: () => [one("1", door(false)), one("2", door(true))]},
+  {id: "button", kind: "thing", name: t("Button", "Botão", "Botón"), costumes: () => [one("1", button_(false)), one("2", button_(true))]},
+  {id: "balloon", kind: "thing", name: t("Balloon", "Balão", "Globo"), costumes: () => [one("1", balloon())]},
+  {id: "box", kind: "place", name: t("Crate", "Caixote", "Caja"), costumes: () => [one("1", box())]},
+  {id: "grass", kind: "place", name: t("Grass platform", "Plataforma de grama", "Plataforma de césped"), costumes: () => [one("1", platform("#62b956", "#9a6a3e"))]},
+  {id: "snow", kind: "place", name: t("Snow platform", "Plataforma de neve", "Plataforma de nieve"), costumes: () => [one("1", platform("#f8fbff", "#7a93b8"))]},
+  {id: "ground", kind: "place", name: t("Ground", "Chão", "Suelo"), costumes: () => [one("1", [rect(0, 0, 480, 40, 0, "#9a6a3e"), rect(0, -15, 480, 12, 0, "#62b956")])]},
+  {id: "wall", kind: "place", name: t("Paddle", "Raquete", "Paleta"), costumes: () => [one("1", [rect(0, 0, 90, 18, 9, "#4dabf7"), line("M-34 -2 L10 -2", "#d0ebff", 4)])]},
+  {id: "tree", kind: "place", name: t("Tree", "Árvore", "Árbol"), costumes: () => [one("1", tree())]},
+  {id: "cactus", kind: "place", name: t("Cactus", "Mandacaru", "Cactus"), costumes: () => [one("1", cactus())]},
+  {id: "cloud", kind: "place", name: t("Cloud", "Nuvem", "Nube"), costumes: () => [one("1", cloud())]},
+  {id: "flag", kind: "thing", name: t("Flag", "Bandeira", "Bandera"), costumes: () => [one("1", flag_())]},
+  {id: "laser", kind: "thing", name: t("Light beam", "Raio de luz", "Rayo de luz"), costumes: () => [one("1", [rect(0, 0, 8, 28, 4, "#7df9ff", {stroke: "#0b7285", width: 2.5})])]},
+  {id: "boom", kind: "thing", name: t("Explosion", "Explosão", "Explosión"), costumes: () => [0, 1, 2].map(i => one(str(i + 1), boom(i)))},
+]
+
+# ---------- scenes: 480 x 360, stretched when the stage has another size ----------
+fn plain(x, y, w, hh, fill, more = nil) = {k: "rect", x: x, y: y, w: w, h: hh, fill: fill, ...(more ?? {})}
+fn area(d, fill, alpha = 1) = {k: "path", d: d, fill: fill, alpha: alpha}
+fn disc(x, y, r, fill, alpha = 1) = {k: "oval", x: x, y: y, w: r * 2, h: r * 2, fill: fill, alpha: alpha}
+# the same dots every time
+fn dots(n, seed, f) {
+  var s = seed
+  let next = () => {
+    s = (s * 16807) % 2147483647
+    return s / 2147483647
+  }
+  return [f(next(), next(), next()) for i in 0..n]
+}
+let puff = (x, y, k = 1) => area("M{x - 40 * k} {y + 12 * k} C{x - 58 * k} {y + 10 * k} {x - 52 * k} {y - 10 * k} {x - 34 * k} {y - 8 * k} C{x - 30 * k} {y - 28 * k} {x + 2 * k} {y - 28 * k} {x + 6 * k} {y - 14 * k} C{x + 20 * k} {y - 24 * k} {x + 38 * k} {y - 14 * k} {x + 36 * k} {y - 4 * k} C{x + 52 * k} {y - 2 * k} {x + 48 * k} {y + 12 * k} {x + 36 * k} {y + 12 * k} Z", "#ffffff", 0.9)
+pub let SCENES = [
+  {id: "sky", name: t("Open sky", "Céu aberto", "Cielo abierto"), fill: "#a9dcff", moves: "far", shapes: () => [disc(150, -110, 34, "#fff2a8"), puff(-130, -100), puff(40, -60, 0.8), puff(180, -20, 0.7), puff(-190, 10, 0.6)]},
+  {id: "hills", name: t("Hills", "Colinas", "Colinas"), fill: "#bfe6ff", moves: "far", shapes: () => [disc(-150, -110, 30, "#fff2a8"), puff(60, -110, 0.9), area("M-240 60 C-180 -10 -120 -10 -60 50 C0 -30 80 -30 140 40 C180 10 210 20 240 60 L240 180 L-240 180 Z", "#9fd39a"), area("M-240 110 C-170 50 -90 60 -20 110 C60 50 160 50 240 110 L240 180 L-240 180 Z", "#6fbb6c")]},
+  {id: "sertao", name: t("Backlands", "Sertão", "Sertão"), fill: "#ffc98a", moves: "far", shapes: () => [disc(110, -70, 58, "#fff0b8"), disc(110, -70, 42, "#ffdf6b"), area("M-240 60 L-150 10 L-90 40 L-30 0 L60 50 L150 20 L240 60 L240 180 L-240 180 Z", "#d9864e"), area("M-240 100 C-120 70 100 80 240 100 L240 180 L-240 180 Z", "#b86238"), area("M-184 104 L-184 24 C-184 10 -168 10 -168 24 L-168 104 Z M-184 74 L-206 74 L-206 44 L-198 44 L-198 64 L-184 64 Z M-168 62 L-150 62 L-150 34 L-142 34 L-142 72 L-168 72 Z", "#39603c"), area("M176 104 L176 60 C176 50 188 50 188 60 L188 104 Z M188 84 L202 84 L202 66 L196 66 L196 76 L188 76 Z", "#39603c")]},
+  {id: "beach", name: t("Beach", "Praia", "Playa"), fill: "#9fe0ff", shapes: () => [disc(-160, -116, 32, "#fff2a8"), puff(80, -120, 0.9), plain(0, 20, 480, 100, "#2f9fd0"), area("M-240 -4 C-200 -10 -160 2 -120 -4 C-80 -10 -40 2 0 -4 C40 -10 80 2 120 -4 C160 -10 200 2 240 -4 L240 8 L-240 8 Z", "#7fd0ee"), area("M-240 70 C-160 50 -60 84 40 66 C120 54 180 72 240 60 L240 180 L-240 180 Z", "#ffe2a6"), area("M-240 70 C-160 50 -60 84 40 66 C120 54 180 72 240 60 L240 70 C180 82 120 64 40 76 C-60 94 -160 60 -240 80 Z", "#ffffff", 0.85), ...dots(26, 5, (a, b, c) => disc(a * 460 - 230, 100 + b * 74, 1.6 + c, "#e0b96a"))]},
+  {id: "sea", name: t("Under the sea", "Fundo do mar", "Fondo del mar"), fill: "#1c6fa8", shapes: () => [area("M-240 -180 L240 -180 L240 -60 C120 -90 -120 -30 -240 -70 Z", "#2b8cc4"), area("M-160 -180 L-120 -180 L-180 180 L-240 180 Z M20 -180 L70 -180 L60 180 L-20 180 Z", "#ffffff", 0.07), area("M-240 130 C-140 100 -40 146 60 122 C140 104 200 126 240 118 L240 180 L-240 180 Z", "#e6c98a"), ...[-190, -60, 130, 200].flatMap((x, i) => [{k: "path", d: "M{x} 140 C{x - 16} 110 {x + 16} 90 {x} {60 - i * 10} M{x + 14} 142 C{x + 28} 118 {x + 2} 104 {x + 16} {88 - i * 6}", stroke: ["#3fae6a", "#e8590c", "#2f9e5b", "#d6336c"][i], width: 9}]), ...dots(22, 9, (a, b, c) => ({k: "oval", x: a * 460 - 230, y: b * 280 - 170, w: 6 + c * 10, h: 6 + c * 10, stroke: "#cfeaff", width: 2, alpha: 0.6}))]},
+  {id: "forest", name: t("Forest", "Floresta", "Bosque"), fill: "#cdebc5", moves: "far", shapes: () => [...[-200, -120, -40, 40, 120, 200].flatMap((x, i) => [plain(x, 20, 16, 200, "#8fae7f"), disc(x, -70 + (i % 2) * 20, 52, "#9ccf90")]), plain(0, 150, 480, 80, "#4e8f4a"), ...[-170, -20, 160].flatMap(x => [plain(x, 60, 26, 160, "#7a5233"), disc(x - 30, -20, 44, "#3f8f4f"), disc(x + 30, -20, 44, "#3f8f4f"), disc(x, -54, 52, "#49a05a")]), ...dots(40, 3, (a, b, c) => area("M{a * 470 - 235} {130 + b * 44} l4 -11 l4 11 Z", "#3a7a3c"))]},
+  {id: "city", name: t("City at night", "Cidade à noite", "Ciudad de noche"), fill: "#1b1f45", moves: "far", shapes: () => [disc(160, -120, 26, "#fff6cf"), disc(149, -126, 22, "#1b1f45"), ...dots(46, 7, (a, b, c) => disc(a * 480 - 240, b * 190 - 180, 0.8 + c, "#fff")), ...[[-205, 150], [-140, 210], [-72, 130], [0, 190], [70, 240], [142, 160], [208, 200]].flatMap(b => [plain(b[0], 180 - b[1] / 2, 62, b[1], "#2c3268"), ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap(i => i * 22 < b[1] - 24 ? [-18, 0, 18].map(dx => plain(b[0] + dx, 196 - b[1] + i * 22, 9, 11, (i * 7 + dx + b[1]) % 5 < 2 ? "#ffd866" : "#1f2450")) : [])]), plain(0, 172, 480, 16, "#0f1230")]},
+  {id: "space", name: t("Space", "Espaço", "Espacio"), fill: "#0d1030", moves: "far", shapes: () => [...dots(110, 21, (a, b, c) => disc(a * 480 - 240, b * 360 - 180, 0.6 + c * 1.5, "#ffffff", 0.5 + c / 2)), disc(-150, 80, 62, "#c2703d"), area("M-209 62 C-170 74 -130 58 -91 68 L-88 80 C-130 72 -170 88 -212 78 Z", "#e39a63"), {k: "oval", x: 160, y: -90, w: 104, h: 20, rot: -18, stroke: "#c9b6ff", width: 6}, disc(160, -90, 30, "#8f7be8")]},
+  {id: "cave", name: t("Cave", "Caverna", "Cueva"), fill: "#3a2f45", moves: "far", shapes: () => [area("M-240 -180 L240 -180 L240 -110 L210 -60 L184 -112 L140 -40 L104 -116 L50 -70 L10 -126 L-40 -50 L-84 -118 L-130 -66 L-168 -120 L-206 -48 L-240 -100 Z", "#241c2e"), area("M-240 180 L-240 120 L-190 134 L-160 96 L-130 136 L-20 126 L10 84 L36 128 L150 134 L176 104 L200 132 L240 118 L240 180 Z", "#241c2e"), ...[[-150, 40], [90, -10], [180, 60]].flatMap(p => [disc(p[0], p[1], 26, "#7df9ff", 0.12), area("M{p[0]} {p[1] - 16} l9 14 l-9 18 l-9 -18 Z", "#7df9ff", 0.85)])]},
+  {id: "room", name: t("Bedroom", "Quarto", "Habitación"), fill: "#ffe3c9", shapes: () => [...[-200, -120, -40, 40, 120, 200].map(x => plain(x, -40, 6, 280, "#ffd4ad")), plain(0, 142, 480, 76, "#b97a4b"), plain(0, 106, 480, 8, "#8f5a34"), plain(-110, -60, 116, 96, "#ffffff"), plain(-110, -60, 100, 80, "#9fd8ff"), plain(-110, -60, 6, 80, "#ffffff"), plain(-110, -60, 100, 6, "#ffffff"), {k: "rect", x: 130, y: 76, w: 170, h: 60, r: 12, fill: "#5c7cfa"}, {k: "rect", x: 76, y: 40, w: 54, h: 30, r: 12, fill: "#ffffff"}, {k: "rect", x: 212, y: 50, w: 14, h: 110, r: 6, fill: "#7a4a2a"}, {k: "oval", x: -30, y: 150, w: 180, h: 34, fill: "#e8590c", alpha: 0.75}]},
+  {id: "theater", name: t("Theater", "Teatro", "Teatro"), fill: "#4a1526", shapes: () => [area("M-120 -180 L120 -180 L210 180 L-210 180 Z", "#ffe9a8", 0.28), plain(0, 146, 480, 68, "#a8683a"), plain(0, 114, 480, 6, "#7a4623"), ...[-216, -180, 180, 216].map(x => area("M{x - 22} -180 C{x - 10} -60 {x - 26} 40 {x - 16} 150 L{x + 16} 150 C{x + 26} 40 {x + 10} -60 {x + 22} -180 Z", x % 72 == 0 ? "#c2213f" : "#a81a35")), area("M-240 -180 L240 -180 L240 -140 C200 -110 160 -110 120 -140 C80 -110 40 -110 0 -140 C-40 -110 -80 -110 -120 -140 C-160 -110 -200 -110 -240 -140 Z", "#d62a4b")]},
+  {id: "field", name: t("Soccer field", "Campinho", "Cancha"), fill: "#57a84f", shapes: () => [...[-200, -40, 120].map(x => plain(x, 0, 80, 360, "#62b45a")), {k: "rect", x: 0, y: 0, w: 440, h: 320, stroke: "#ffffff", width: 4}, {k: "path", d: "M0 -160 L0 160 M-220 -70 L-160 -70 L-160 70 L-220 70 M220 -70 L160 -70 L160 70 L220 70", stroke: "#ffffff", width: 4}, {k: "oval", x: 0, y: 0, w: 110, h: 110, stroke: "#ffffff", width: 4}, disc(0, 0, 4, "#ffffff")]},
+  {id: "paper", name: t("Grid paper", "Papel quadriculado", "Papel cuadriculado"), fill: "#ffffff", shapes: () => [{k: "path", d: [-200, -160, -120, -80, -40, 40, 80, 120, 160, 200].map(x => "M{x} -180 L{x} 180").join(" ") + " " + [-160, -120, -80, -40, 40, 80, 120, 160].map(y => "M-240 {y} L240 {y}").join(" "), stroke: "#d6e4f5", width: 1}, {k: "path", d: "M0 -180 L0 180 M-240 0 L240 0", stroke: "#8fb2dd", width: 2}]},
+  {id: "white", name: t("Empty", "Vazia", "Vacía"), fill: "#ffffff", shapes: () => []},
+  {id: "blue", name: t("Blue", "Azul", "Azul"), fill: "#4dabf7", shapes: () => []}, {id: "dark", name: t("Dark", "Escura", "Oscura"), fill: "#1b1e2b", shapes: () => []},
+]
+
+# ---------- sounds ----------
+pub let SOUNDS = [
+  {id: "pop", name: t("Pop", "Plop", "Plop"), synth: {wave: "sine", f: [300, 900], t: 0.09, d: 3, gain: 0.8}},
+  {id: "coin", name: t("Coin", "Moeda", "Moneda"), synth: {wave: "square", f: [988], t: 0.42, d: 4, gain: 0.4, steps: [1, 1.335, 1.335, 1.335, 1.335]}},
+  {id: "jump", name: t("Jump", "Pulo", "Salto"), synth: {wave: "square", f: [220, 660], t: 0.24, d: 2.5, gain: 0.4}},
+  {id: "laser", name: t("Laser", "Laser", "Láser"), synth: {wave: "saw", f: [1500, 160], t: 0.24, d: 3, gain: 0.45}},
+  {id: "boom", name: t("Explosion", "Explosão", "Explosión"), synth: {parts: [{wave: "noise", f: [3200, 200], t: 0.9, d: 5, gain: 0.8, low: 0.4}, {wave: "sine", f: [120, 35], t: 0.6, d: 4, gain: 0.7}]}},
+  {id: "hit", name: t("Hit", "Batida", "Golpe"), synth: {parts: [{wave: "noise", f: [5000, 900], t: 0.1, d: 5, gain: 0.6}, {wave: "square", f: [200, 70], t: 0.15, d: 5, gain: 0.5}]}},
+  {id: "power", name: t("Power up", "Força nova", "Fuerza nueva"), synth: {wave: "square", f: [330], t: 0.6, d: 1.4, gain: 0.35, steps: [1, 1.26, 1.5, 2, 2.52, 3]}},
+  {id: "win", name: t("Victory", "Vitória", "Victoria"), synth: {parts: [0, 0.14, 0.28, 0.42].map((at, i) => ({wave: "triangle", f: [[523, 659, 784, 1047][i]], t: i == 3 ? 0.8 : 0.2, d: 3, gain: 0.7, at: at}))}},
+  {id: "lose", name: t("Game over", "Fim de jogo", "Fin del juego"), synth: {parts: [0, 0.22, 0.44].map((at, i) => ({wave: "square", f: [[392, 330, 220][i], [380, 318, 165][i]], t: i == 2 ? 0.8 : 0.24, d: 3, gain: 0.38, at: at}))}},
+  {id: "click", name: t("Click", "Clique", "Clic"), synth: {wave: "noise", f: [9000], t: 0.03, d: 5, gain: 0.6}},
+  {id: "bell", name: t("Bell", "Sino", "Campana"), synth: {parts: [[880, 0.6], [2429, 0.3], [4752, 0.15]].map(p => ({wave: "sine", f: [p[0]], t: 1.4, d: 6, gain: p[1]}))}},
+  {id: "boing", name: t("Boing", "Boing", "Boing"), synth: {wave: "triangle", f: [180, 420], t: 0.5, d: 3, gain: 0.8, vib: [16, 0.25]}},
+  {id: "bubble", name: t("Bubbles", "Bolhas", "Burbujas"), synth: {parts: [0, 0.1, 0.17, 0.3].map((at, i) => ({wave: "sine", f: [300 + i * 90, 800 + i * 120], t: 0.08, d: 2, gain: 0.55, at: at}))}},
+  {id: "alarm", name: t("Alarm", "Alarme", "Alarma"), synth: {wave: "square", f: [880], t: 1, d: 0.4, gain: 0.3, steps: [1, 0.75, 1, 0.75, 1, 0.75, 1, 0.75]}},
+  {id: "magic", name: t("Magic", "Mágica", "Magia"), synth: {parts: [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36].map((at, i) => ({wave: "sine", f: [[1047, 1319, 1568, 2093, 2637, 3136, 4186][i]], t: 0.4, d: 5, gain: 0.3, at: at}))}},
+  {id: "meow", name: t("Meow", "Miau", "Miau"), synth: {parts: [{wave: "saw", f: [420, 780], t: 0.2, a: 0.05, d: 0.6, gain: 0.35, low: 0.75, vib: [8, 0.02]}, {wave: "saw", f: [780, 360], t: 0.42, a: 0.01, d: 1.6, gain: 0.35, low: 0.75, at: 0.19, vib: [7, 0.03]}]}},
+  {id: "wind", name: t("Wind", "Vento", "Viento"), synth: {wave: "noise", f: [900, 1500], t: 2.2, a: 0.7, d: 1.6, gain: 0.5, low: 0.55}},
+  {id: "engine", name: t("Engine", "Motor", "Motor"), synth: {wave: "saw", f: [55, 90], t: 1.3, a: 0.08, d: 0.9, gain: 0.6, low: 0.6, vib: [24, 0.05]}},
+  {id: "step", name: t("Footstep", "Passo", "Paso"), synth: {wave: "noise", f: [1400, 500], t: 0.08, d: 5, gain: 0.7, low: 0.5}},
+  {id: "robot", name: t("Robot", "Robô", "Robot"), synth: {wave: "square", f: [440], t: 0.5, d: 1, gain: 0.32, steps: [1, 1.5, 0.75, 2, 1.25]}},
+]

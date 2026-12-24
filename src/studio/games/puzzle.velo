@@ -1,0 +1,754 @@
+# Example games: thinking, words and boards.
+fn card(face, back) = [{k: "rect", x: 0, y: 0, w: 64, h: 78, r: 10, fill: face, stroke: "#2b2140", width: 3}, ...back]
+let INK = "#2b2140"
+let CARD_BACK = card("#e8590c", [{k: "path", d: "M-14 -14L14 14M14 -14L-14 14", stroke: "#ffe8cc", width: 6}])
+let CARD_FACES = [
+  [{k: "path", d: "M0 -22L6 -7 22 -6 10 5 14 21 0 12 -14 21 -10 5 -22 -6 -6 -7Z", fill: "#ffd43b", stroke: INK, width: 2.5}], [{k: "path", d: "M0 22C-32 0 -24 -22 -9 -21 -3 -21 0 -14 0 -12 0 -14 3 -21 9 -21 24 -22 32 0 0 22Z", fill: "#f03e5c", stroke: INK, width: 2.5}],
+  [{k: "oval", x: 0, y: 0, w: 40, h: 40, fill: "#4dabf7", stroke: INK, width: 2.5}], [{k: "path", d: "M0 -22L22 18H-22Z", fill: "#51cf66", stroke: INK, width: 2.5}],
+  [{k: "rect", x: 0, y: 0, w: 36, h: 36, r: 3, fill: "#b197fc", stroke: INK, width: 2.5, rot: 45}], [{k: "path", d: "M8 -22A22 22 0 1 0 8 22A27 27 0 0 1 8 -22Z", fill: "#ffe066", stroke: INK, width: 2.5}],
+].map(f => card("#ffffff", f))
+fn tile(n) = [{k: "rect", x: 0, y: 0, w: 74, h: 74, r: 12, fill: ["#ffd8a8", "#ffc9c9", "#d0bfff", "#a5d8ff", "#b2f2bb", "#ffec99", "#fcc2d7", "#96f2d7"][n - 1], stroke: INK, width: 3}, {k: "text", x: 0, y: 0, text: str(n), size: 40, fill: INK}]
+let CELL = {k: "rect", x: 0, y: 0, w: 84, h: 84, r: 8, fill: "#ffffff", stroke: "#8fb2dd", width: 2}
+
+pub let PUZZLE = [
+  {id: "memory", title: ["Memory cards", "Jogo da memória", "Juego de memoria"], about: ["Find the six pairs in as few tries as you can.", "Ache os seis pares com o mínimo de tentativas.", "Encuentra los seis pares con los menos intentos."],
+    vars: {tries: {}, pairs: {}, open_cards: {kind: "list", show: false}, deck: {kind: "list", show: false}, busy: {show: false}}, scenes: ["sea"],
+    actors: [
+      {name: ["Card", "Carta", "Carta"], key: "card", x: -160, y: 60, looks: [CARD_BACK, ...CARD_FACES], turns: "none", sounds: ["pop", "coin", "win", "click"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@tries@ = 0
+  game.data.@pairs@ = 0
+  game.data.@busy@ = 0
+  game.data.@open_cards@.clear()
+  game.data.@deck@.clear()
+  for [[face|figura|figura]] in 1..=6 {
+    game.data.@deck@.append([[face|figura|figura]])
+    game.data.@deck@.append([[face|figura|figura]])
+  }
+  me.hide()
+  for [[row|linha|fila]] in 0..=2 {
+    for [[column|coluna|columna]] in 0..=3 {
+      me.go(-135 + [[column|coluna|columna]] * 90, 105 - [[row|linha|fila]] * 95)
+      me.data.[[face|figura|figura]] = random.choice(game.data.@deck@)
+      game.data.@deck@.remove(me.data.[[face|figura|figura]])
+      me.copy("me")
+    }
+  }
+})
+actor.on_copy(async fn(me) {
+  me.data.[[found|achada|encontrada]] = 0
+  me.wear("1")
+  me.show()
+})
+actor.on_click(async fn(me) {
+  if game.data.@busy@ == 0 and me.costume == 1 {
+    game.data.@open_cards@.append(me.data.[[face|figura|figura]])
+    me.play("~click")
+    me.wear(me.data.[[face|figura|figura]] + 1)
+    if len(game.data.@open_cards@) == 2 {
+      game.data.@busy@ = 1
+      game.data.@tries@ += 1
+      await me.wait(0.7)
+      if game.data.@open_cards@[0] == game.data.@open_cards@[1] {
+        game.data.@pairs@ += 1
+        me.play("~coin")
+        me.send("[[pair|par|par]]")
+      } else {
+        me.send("[[close|virar|voltear]]")
+      }
+      await me.wait(0.1)
+      game.data.@open_cards@.clear()
+      game.data.@busy@ = 0
+    }
+  }
+})
+actor.on_message("[[pair|par|par]]", async fn(me) {
+  if me.costume > 1 and me.data.[[found|achada|encontrada]] == 0 {
+    me.data.[[found|achada|encontrada]] = 1
+    for _ in 0..3 {
+      me.size += 8
+    }
+    for _ in 0..3 {
+      me.size -= 8
+    }
+    me.effect("ghost", 45)
+  }
+})
+actor.on_message("[[close|virar|voltear]]", async fn(me) {
+  if me.data.[[found|achada|encontrada]] == 0 {
+    me.wear("1")
+  }
+})
+"""},
+      {as: "fish", x: 195, y: -135, size: 62, sounds: ["win"], code: r"""
+actor.on_flag(async fn(me) {
+  me.dir = -90
+  await me.wait(0.5)
+  while not (game.data.@pairs@ == 6) {
+    await me.frame()
+  }
+  me.play("~win")
+  await me.say_for("[[All in|Tudo em|Todo en]] {game.data.@tries@} [[tries!|tentativas!|intentos!]]", 4)
+  await me.stop("all")
+})
+"""},
+    ]},
+
+  {id: "tictac", title: ["Tic-tac-toe", "Jogo da velha", "Tres en línea"], about: ["You are the star. Bip plays with the moons, and thinks.", "Você é a estrela. O Bip joga com as luas, e pensa.", "Tú eres la estrella. Bip juega con las lunas, y piensa."],
+    vars: {board: {kind: "list", show: false}, turn: {show: false}, winner: {show: false}, lines: {kind: "list", show: false, value: ["123", "456", "789", "147", "258", "369", "159", "357"]}, choice: {show: false}}, scenes: ["paper"],
+    actors: [
+      {name: ["Cell", "Casa", "Casilla"], key: "cell", x: -50, y: 90, looks: [[CELL], [CELL, {k: "path", d: "M0 -28L8 -9 28 -8 12 6 18 26 0 15 -18 26 -12 6 -28 -8 -8 -9Z", fill: "#ffd43b", stroke: INK, width: 3}], [CELL, {k: "path", d: "M10 -27A27 27 0 1 0 10 27A33 33 0 0 1 10 -27Z", fill: "#b197fc", stroke: INK, width: 3}]], turns: "none", sounds: ["pop", "click"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@board@.clear()
+  for _ in 0..9 {
+    game.data.@board@.append(0)
+  }
+  me.wear("1")
+  me.hide()
+  me.data.[[number|numero|numero]] = 0
+  for [[row|linha|fila]] in 0..=2 {
+    for [[column|coluna|columna]] in 0..=2 {
+      me.data.[[number|numero|numero]] += 1
+      me.go(-110 + [[column|coluna|columna]] * 92, 95 - [[row|linha|fila]] * 92)
+      me.copy("me")
+    }
+  }
+})
+actor.on_copy(async fn(me) {
+  me.show()
+  loop {
+    me.wear(game.data.@board@[me.data.[[number|numero|numero]] - 1] + 1)
+  }
+})
+actor.on_click(async fn(me) {
+  if game.data.@turn@ == 1 and game.data.@board@[me.data.[[number|numero|numero]] - 1] == 0 {
+    game.data.@board@[me.data.[[number|numero|numero]] - 1] = 1
+    me.play("~pop")
+    game.data.@turn@ = 2
+  }
+})
+"""},
+      {as: "robot", x: 185, y: -60, size: 90, turns: "none", sounds: ["robot", "win", "lose"], code: r"""
+async fn [[look_for|procurar|buscar]](me, [[piece|peça|pieza]]) {
+  for [[line|linha|linea]] in game.data.@lines@ {
+    me.data.[[filled|cheias|llenas]] = 0
+    me.data.[[free|livre|libre]] = 0
+    for [[place|lugar|lugar]] in [[line|linha|linea]] {
+      if game.data.@board@[float([[place|lugar|lugar]]) - 1] == [[piece|peça|pieza]] {
+        me.data.[[filled|cheias|llenas]] += 1
+      }
+      if game.data.@board@[float([[place|lugar|lugar]]) - 1] == 0 {
+        me.data.[[free|livre|libre]] = float([[place|lugar|lugar]])
+      }
+    }
+    if me.data.[[filled|cheias|llenas]] == 3 {
+      game.data.@winner@ = [[piece|peça|pieza]]
+    }
+    if me.data.[[filled|cheias|llenas]] == 2 and me.data.[[free|livre|libre]] > 0 {
+      game.data.@choice@ = me.data.[[free|livre|libre]]
+    }
+  }
+}
+async fn [[check|conferir|revisar]](me) {
+  await [[look_for|procurar|buscar]](me, 1)
+  await [[look_for|procurar|buscar]](me, 2)
+  if game.data.@winner@ == 1 {
+    me.play("~win")
+    await me.say_for("[[You win! Well played.|Você ganhou! Jogou bem.|¡Ganaste! Bien jugado.]]", 3)
+    await me.stop("all")
+  }
+  if game.data.@winner@ == 2 {
+    me.play("~lose")
+    await me.say_for("[[I win this time!|Desta vez eu ganhei!|¡Esta vez gané yo!]]", 3)
+    await me.stop("all")
+  }
+  if not (0 in game.data.@board@) {
+    await me.say_for("[[A draw!|Deu velha!|¡Empate!]]", 3)
+    await me.stop("all")
+  }
+}
+actor.on_flag(async fn(me) {
+  game.data.@winner@ = 0
+  game.data.@turn@ = 1
+  await me.say_for("[[You start.|Você começa.|Empiezas tú.]]", 1)
+  loop {
+    while not (game.data.@turn@ == 2) {
+      await me.frame()
+    }
+    await [[check|conferir|revisar]](me)
+    me.think("...")
+    await me.wait(0.7)
+    game.data.@choice@ = 0
+    await [[look_for|procurar|buscar]](me, 1)
+    await [[look_for|procurar|buscar]](me, 2)
+    if game.data.@choice@ == 0 and game.data.@board@[4] == 0 {
+      game.data.@choice@ = 5
+    }
+    while game.data.@choice@ == 0 {
+      me.data.[[free|livre|libre]] = random.int(1, 9)
+      if game.data.@board@[me.data.[[free|livre|libre]] - 1] == 0 {
+        game.data.@choice@ = me.data.[[free|livre|libre]]
+      }
+    }
+    game.data.@board@[game.data.@choice@ - 1] = 2
+    me.play("~robot")
+    me.say("")
+    await [[check|conferir|revisar]](me)
+    game.data.@turn@ = 1
+  }
+})
+"""},
+    ]},
+
+  {id: "snake", title: ["Fruit snake", "Cobrinha das frutas", "Viborita de frutas"], about: ["Eat and grow without biting yourself.", "Coma e cresça sem se morder.", "Come y crece sin morderte."],
+    vars: {score: {}, length: {show: false}}, scenes: ["dark"],
+    actors: [
+      {as: "apple", x: 100, y: 0, size: 32, sounds: ["bubble"], code: r"""
+actor.on_flag(async fn(me) {
+  me.go(100, 0)
+  loop {
+    if me.touching("#head") {
+      game.data.@score@ += 1
+      game.data.@length@ += 2
+      me.play("~bubble")
+      me.go(random.int(-10, 10) * 20, random.int(-7, 7) * 20)
+      while me.touching("#head") {
+        me.go(random.int(-10, 10) * 20, random.int(-7, 7) * 20)
+      }
+    }
+  }
+})
+"""},
+      {name: ["Body", "Corpo", "Cuerpo"], key: "body", art: [{k: "oval", x: 0, y: 0, w: 19, h: 19, fill: "#40c057", stroke: "#1b4d2b", width: 2}], code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+})
+actor.on_message("[[step|passo|paso]]", async fn(me) {
+  if not me.is_copy {
+    me.go_to("#head")
+    me.copy("me")
+  }
+})
+actor.on_copy(async fn(me) {
+  me.show()
+  await me.wait(0.14 * game.data.@length@)
+  await me.vanish()
+})
+"""},
+      {name: ["Head", "Cabeça", "Cabeza"], key: "head", art: [{k: "oval", x: 0, y: 0, w: 19, h: 19, fill: "#69db7c", stroke: "#1b4d2b", width: 2}, {k: "oval", x: 3, y: -4, w: 5, h: 5, fill: "#111"}, {k: "oval", x: 3, y: 4, w: 5, h: 5, fill: "#111"}], sounds: ["lose"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@score@ = 0
+  game.data.@length@ = 3
+  me.go(-100, 0)
+  me.dir = 90
+  me.data.[[next|proxima|siguiente]] = 90
+  loop {
+    me.dir = me.data.[[next|proxima|siguiente]]
+    me.send("[[step|passo|paso]]")
+    await me.wait(0.05)
+    me.move(20)
+    if abs(me.x) > 230 or abs(me.y) > 170 {
+      await [[lost|perdeu|perdio]](me)
+    }
+    if me.touching_color("#40c057") and game.data.@length@ > 3 {
+      await [[lost|perdeu|perdio]](me)
+    }
+    await me.wait(0.05)
+  }
+})
+async fn [[lost|perdeu|perdio]](me) {
+  me.play("~lose")
+  await me.say_for("[[Fruits|Frutas|Frutas]]: {game.data.@score@}", 2)
+  await me.stop("all")
+}
+actor.on_key("up", async fn(me) {
+  if me.dir != 180 {
+    me.data.[[next|proxima|siguiente]] = 0
+  }
+})
+actor.on_key("down", async fn(me) {
+  if me.dir != 0 {
+    me.data.[[next|proxima|siguiente]] = 180
+  }
+})
+actor.on_key("left", async fn(me) {
+  if me.dir != 90 {
+    me.data.[[next|proxima|siguiente]] = -90
+  }
+})
+actor.on_key("right", async fn(me) {
+  if me.dir != -90 {
+    me.data.[[next|proxima|siguiente]] = 90
+  }
+})
+"""},
+    ]},
+
+  {id: "maze", title: ["Ghost maze", "Labirinto do fantasma", "Laberinto del fantasma"], about: ["Take the key to the door. The ghost goes through walls.", "Leve a chave até a porta. O fantasma atravessa paredes.", "Lleva la llave a la puerta. El fantasma atraviesa paredes."],
+    vars: {key: {show: false}}, scenes: [{key: "maze", name: ["Maze", "Labirinto", "Laberinto"], fill: "#241f3a", shapes: [{k: "path", d: "M-225 -165H225V165H-225ZM-150 -165V-99M-150 -99V-33M-150 -33V33M-75 -99V-33M0 -99V-33M0 -33V33M75 -33V33M150 33V99M-225 99H-150M-150 33H-75M-150 99H-75M-75 -99H0M-75 33H0M0 99H75M75 -33H150M75 99H150M150 -33H225", stroke: "#e64980", width: 9, cap: "square"}]}],
+    actors: [
+      {as: "door", x: 188, y: -132, size: 48, sounds: ["win"], code: r"""
+actor.on_flag(async fn(me) {
+  me.wear("1")
+  while not (game.data.@key@ == 1) {
+    await me.frame()
+  }
+  me.wear("2")
+  while not (me.touching("#kai")) {
+    await me.frame()
+  }
+  me.send("[[won|venceu|ganó]]")
+  me.play("~win")
+  await me.say_for("[[Free!|Livre!|¡Libre!]]", 3)
+  await me.stop("all")
+})
+"""},
+      {as: "key", x: 112, y: 66, size: 55, sounds: ["coin"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@key@ = 0
+  while not (me.touching("#kai")) {
+    await me.frame()
+  }
+  game.data.@key@ = 1
+  me.play("~coin")
+  me.size = 35
+  loop {
+    me.go(me.of("x", "#kai") + 16, me.of("y", "#kai") + 12)
+  }
+})
+"""},
+      {as: "kai", x: -187, y: 132, size: 34, turns: "none", sounds: ["lose", "step"], code: r"""
+actor.on_flag(async fn(me) {
+  me.go(-187, 132)
+  loop {
+    if me.key("up") {
+      await [[walk|andar|andar]](me, 0, 4)
+    }
+    if me.key("down") {
+      await [[walk|andar|andar]](me, 0, -4)
+    }
+    if me.key("left") {
+      await [[walk|andar|andar]](me, -4, 0)
+    }
+    if me.key("right") {
+      await [[walk|andar|andar]](me, 4, 0)
+    }
+    if me.touching("#ghost") {
+      me.play("~lose")
+      await me.say_for("[[Boo!|Buuu!|¡Buu!]]", 1.5)
+      await me.stop("all")
+    }
+  }
+})
+async fn [[walk|andar|andar]](me, [[sideways|lado|lado]], [[up|cima|arriba]]) {
+  me.go(me.x + [[sideways|lado|lado]], me.y + [[up|cima|arriba]])
+  if me.touching_color("#e64980") {
+    me.go(me.x - [[sideways|lado|lado]], me.y - [[up|cima|arriba]])
+  }
+  me.wear(round(me.timer * 6) % 2 + 2)
+}
+"""},
+      {as: "ghost", x: 187, y: 0, size: 40, sounds: ["wind"], code: r"""
+actor.on_flag(async fn(me) {
+  me.go(187, 0)
+  me.effect("ghost", 25)
+  await me.wait(2)
+  loop {
+    me.point_to("#kai")
+    me.move(0.9)
+    me.wear(round(me.timer * 3) % 2 + 1)
+  }
+})
+actor.on_message("[[won|venceu|ganó]]", async fn(me) {
+  me.stop("others")
+  me.hide()
+})
+"""},
+    ]},
+
+  {id: "slide", title: ["Sliding numbers", "Números deslizantes", "Números deslizantes"], about: ["Put the numbers in order. Click a tile beside the gap.", "Ponha os números em ordem. Clique em uma peça ao lado do vazio.", "Ordena los números. Haz clic en una ficha junto al hueco."],
+    vars: {moves: {}, gap: {show: false}, right: {show: false}, ready: {show: false}}, scenes: ["blue"],
+    actors: [
+      {name: ["Tile", "Peça", "Ficha"], key: "tile", x: -80, y: 80, looks: [tile(1), tile(2), tile(3), tile(4), tile(5), tile(6), tile(7), tile(8)], turns: "none", sounds: ["click", "win"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@moves@ = 0
+  game.data.@ready@ = 0
+  game.data.@gap@ = 9
+  me.hide()
+  for [[number|numero|numero]] in 1..=8 {
+    me.data.[[number|numero|numero]] = [[number|numero|numero]]
+    me.data.[[place|lugar|lugar]] = [[number|numero|numero]]
+    me.wear([[number|numero|numero]])
+    me.copy("me")
+  }
+  await me.wait(0.3)
+  for _ in 0..80 {
+    me.data.[[number|numero|numero]] = random.int(1, 9)
+    me.send("[[shuffle|embaralhar|mezclar]]")
+    await me.wait(0.02)
+  }
+  game.data.@ready@ = 1
+  game.data.@moves@ = 0
+})
+actor.on_copy(async fn(me) {
+  await [[place_me|me_colocar|colocarme]](me)
+  me.show()
+})
+async fn [[place_me|me_colocar|colocarme]](me) {
+  me.go(-80 + (me.data.[[place|lugar|lugar]] - 1) % 3 * 80, 80 - floor((me.data.[[place|lugar|lugar]] - 1) / 3) * 80)
+}
+async fn [[try_to_move|tentar_mover|intentar_mover]](me) {
+  me.data.[[across|coluna|columna]] = abs((me.data.[[place|lugar|lugar]] - 1) % 3 - (game.data.@gap@ - 1) % 3)
+  me.data.[[down|linha|fila]] = abs(floor((me.data.[[place|lugar|lugar]] - 1) / 3) - floor((game.data.@gap@ - 1) / 3))
+  if me.data.[[across|coluna|columna]] + me.data.[[down|linha|fila]] == 1 {
+    me.data.[[old|antigo|antiguo]] = me.data.[[place|lugar|lugar]]
+    me.data.[[place|lugar|lugar]] = game.data.@gap@
+    game.data.@gap@ = me.data.[[old|antigo|antiguo]]
+    game.data.@moves@ += 1
+    await [[place_me|me_colocar|colocarme]](me)
+  }
+}
+actor.on_message("[[shuffle|embaralhar|mezclar]]", async fn(me) {
+  if me.is_copy and random.int(1, 3) == 1 {
+    await [[try_to_move|tentar_mover|intentar_mover]](me)
+  }
+})
+actor.on_click(async fn(me) {
+  if game.data.@ready@ == 1 {
+    me.play("~click")
+    await [[try_to_move|tentar_mover|intentar_mover]](me)
+    game.data.@right@ = 0
+    me.send("[[count|contar|contar]]")
+    await me.wait(0.15)
+    if game.data.@right@ == 8 {
+      me.play("~win")
+      await me.say_for("[[In order!|Tudo em ordem!|¡Todo en orden!]] {game.data.@moves@} [[moves|jogadas|jugadas]]", 4)
+      await me.stop("all")
+    }
+  }
+})
+actor.on_message("[[count|contar|contar]]", async fn(me) {
+  if me.is_copy and me.data.[[place|lugar|lugar]] == me.data.[[number|numero|numero]] {
+    game.data.@right@ += 1
+  }
+})
+"""},
+    ]},
+
+  {id: "quiz", title: ["Lightning quiz", "Quiz relâmpago", "Quiz relámpago"], about: ["Five questions. Add your own to the lists.", "Cinco perguntas. Ponha as suas nas listas.", "Cinco preguntas. Añade las tuyas a las listas."],
+    vars: {score: {}, questions: {kind: "list", show: false, value: ["[[How many legs does a spider have?|Quantas patas tem uma aranha?|¿Cuántas patas tiene una araña?]]", "[[Which planet is closest to the Sun?|Qual planeta fica mais perto do Sol?|¿Qué planeta está más cerca del Sol?]]", "[[What is 7 x 8?|Quanto é 7 x 8?|¿Cuánto es 7 x 8?]]", "[[Which animal is the largest in the world: elephant or blue whale?|Qual é o maior animal do mundo: elefante ou baleia azul?|¿Cuál es el animal más grande del mundo: elefante o ballena azul?]]", "[[How many minutes are in two hours?|Quantos minutos há em duas horas?|¿Cuántos minutos hay en dos horas?]]"]}, answers: {kind: "list", show: false, value: [8, "[[mercury|mercúrio|mercurio]]", 56, "[[blue whale|baleia azul|ballena azul]]", 120]}}, scenes: ["theater"],
+    actors: [
+      {as: "robot", x: 0, y: -40, size: 120, turns: "none", sounds: ["win", "lose", "power"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@score@ = 0
+  await me.say_for("[[Welcome to the show!|Bem-vindo ao show!|¡Bienvenido al show!]]", 1.5)
+  for [[number|numero|numero]] in 1..=len(game.data.@questions@) {
+    await me.ask(game.data.@questions@[[[number|numero|numero]] - 1])
+    if str(me.answer).lower() == str(game.data.@answers@[[[number|numero|numero]] - 1]) {
+      game.data.@score@ += 1
+      me.play("~power")
+      me.wear("2")
+      await me.say_for("[[Right!|Certo!|¡Correcto!]]", 1)
+    } else {
+      me.play("~lose")
+      me.wear("3")
+      await me.say_for("[[It was|Era|Era]] {game.data.@answers@[[[number|numero|numero]] - 1]}", 2)
+    }
+    me.wear("1")
+  }
+  me.play("~win")
+  await me.say_for("[[You got|Você acertou|Acertaste]] {game.data.@score@} [[of|de|de]] {len(game.data.@questions@)}!", 4)
+  await me.stop("all")
+})
+"""},
+    ]},
+
+  {id: "times", title: ["Rocket math", "Tabuada a jato", "Tablas a chorro"], about: ["Each right answer lifts the rocket. Reach the top in time.", "Cada resposta certa sobe o foguete. Chegue ao topo a tempo.", "Cada respuesta correcta sube el cohete. Llega arriba a tiempo."],
+    vars: {time: {look: "bar", range: [0, 60]}, a: {show: false}, b: {show: false}}, scenes: ["city"],
+    actors: [
+      {as: "rocket", x: 150, y: -120, size: 75, sounds: ["win", "lose", "power", "hit"], code: r"""
+actor.on_flag(async fn(me) {
+  me.go(150, -120)
+  game.data.@time@ = 60
+  while me.y < 110 {
+    game.data.@a@ = random.int(2, 10)
+    game.data.@b@ = random.int(2, 10)
+    await me.ask("{game.data.@a@} x {game.data.@b@} = ?")
+    if me.answer == game.data.@a@ * game.data.@b@ {
+      me.play("~power")
+      await me.glide(0.4, 150, me.y + 30, "spring")
+    } else {
+      me.play("~hit")
+      await me.say_for("{game.data.@a@ * game.data.@b@}", 1)
+    }
+  }
+  me.play("~win")
+  await me.say_for("[[To the Moon!|Rumo à Lua!|¡Rumbo a la Luna!]]", 1)
+  await me.glide(1, 150, 260)
+  await me.stop("all")
+})
+actor.on_flag(async fn(me) {
+  while game.data.@time@ > 0 {
+    await me.wait(1)
+    game.data.@time@ -= 1
+    me.next_costume()
+  }
+  me.stop("others")
+  me.play("~lose")
+  await me.say_for("[[Out of time! Try again.|Acabou o tempo! Tente de novo.|¡Se acabó el tiempo! Otra vez.]]", 3)
+  await me.stop("all")
+})
+"""},
+    ]},
+
+  {id: "word", title: ["Guess the word", "Adivinhe a palavra", "Adivina la palabra"], about: ["One letter at a time, with seven chances.", "Uma letra por vez, com sete chances.", "Una letra a la vez, con siete oportunidades."],
+    vars: {words: {kind: "list", show: false, value: ["[[rocket|foguete|cohete]]", "[[butterfly|borboleta|mariposa]]", "[[island|ilha|isla]]", "[[thunder|trovão|trueno]]", "[[guitar|viola|guitarra]]", "[[forest|floresta|bosque]]"]}, secret: {show: false}, shown: {look: "big"}, used: {}, lives: {}}, scenes: ["beach"],
+    actors: [
+      {as: "crab", x: 0, y: -90, size: 95, sounds: ["win", "lose", "coin", "hit"], code: r"""
+async fn [[draw_word|mostrar_palavra|mostrar_palabra]](me) {
+  me.data.[[missing|faltam|faltan]] = 0
+  me.data.[[text|texto|texto]] = ""
+  for [[letter|letra|letra]] in game.data.@secret@ {
+    if game.data.@used@.contains([[letter|letra|letra]]) {
+      me.data.[[text|texto|texto]] = me.data.[[text|texto|texto]] + [[letter|letra|letra]] + " "
+    } else {
+      me.data.[[text|texto|texto]] = me.data.[[text|texto|texto]] + "_ "
+      me.data.[[missing|faltam|faltan]] += 1
+    }
+  }
+  game.data.@shown@ = me.data.[[text|texto|texto]]
+}
+actor.on_flag(async fn(me) {
+  game.data.@secret@ = random.choice(game.data.@words@)
+  game.data.@used@ = ""
+  game.data.@lives@ = 7
+  await [[draw_word|mostrar_palavra|mostrar_palabra]](me)
+  while me.data.[[missing|faltam|faltan]] > 0 and game.data.@lives@ > 0 {
+    await me.ask("[[Say a letter|Diga uma letra|Di una letra]]")
+    me.data.[[letter|letra|letra]] = str(me.answer).lower()
+    if len(me.data.[[letter|letra|letra]]) == 1 and not game.data.@used@.contains(me.data.[[letter|letra|letra]]) {
+      game.data.@used@ = game.data.@used@ + me.data.[[letter|letra|letra]] + ""
+      if game.data.@secret@.contains(me.data.[[letter|letra|letra]]) {
+        me.play("~coin")
+        me.wear("2")
+      } else {
+        game.data.@lives@ -= 1
+        me.play("~hit")
+        me.wear("1")
+      }
+      await [[draw_word|mostrar_palavra|mostrar_palabra]](me)
+    }
+  }
+  if me.data.[[missing|faltam|faltan]] == 0 {
+    me.play("~win")
+    await me.say_for("[[You got it!|Acertou!|¡Acertaste!]]", 3)
+  } else {
+    me.play("~lose")
+    await me.say_for("[[It was|Era|Era]] {game.data.@secret@}", 3)
+  }
+  await me.stop("all")
+})
+"""},
+    ]},
+
+  {id: "letters", title: ["Letter rain", "Chuva de letras", "Lluvia de letras"], about: ["Type each letter before it lands.", "Digite cada letra antes que ela caia.", "Escribe cada letra antes de que caiga."],
+    vars: {score: {}, lives: {}}, scenes: ["dark"],
+    actors: [
+      {name: ["Letter", "Letra", "Letra"], key: "letter", looks: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(c => [{k: "oval", x: 0, y: 0, w: 48, h: 48, fill: "#ffd43b", stroke: "#fff3bf", width: 4}, {k: "text", x: 0, y: 1, text: c, size: 30, fill: "#2b2140"}]), turns: "none", sounds: ["pop", "hit", "lose"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@score@ = 0
+  game.data.@lives@ = 5
+  me.hide()
+  loop {
+    me.copy("me")
+    await me.wait(max(0.5, 1.5 - game.data.@score@ * 0.02))
+  }
+})
+actor.on_copy(async fn(me) {
+  me.wear(random.int(1, 26))
+  me.data.[[letter|letra|letra]] = "abcdefghijklmnopqrstuvwxyz"[me.costume - 1]
+  me.go(random.int(-200, 200), 190)
+  me.effect("color", random.int(0, 199))
+  me.show()
+  while me.y > -165 {
+    me.y -= 2 + game.data.@score@ / 25
+    if me.key(me.data.[[letter|letra|letra]]) {
+      game.data.@score@ += 1
+      me.play("~pop")
+      await me.vanish()
+    }
+  }
+  game.data.@lives@ -= 1
+  me.play("~hit")
+  if game.data.@lives@ < 1 {
+    me.go(0, 0)
+    me.play("~lose")
+    me.say("{game.data.@score@} [[letters!|letras!|¡letras!]]")
+    await me.wait(0.1)
+    await me.stop("all")
+  }
+  await me.vanish()
+})
+"""},
+    ]},
+
+  {id: "simon", title: ["Follow the sound", "Siga o som", "Sigue el sonido"], about: ["Watch, listen and repeat. The tune grows each round.", "Olhe, escute e repita. A melodia cresce a cada rodada.", "Mira, escucha y repite. La melodía crece en cada ronda."],
+    vars: {round: {}, tune: {kind: "list", show: false}, clicked: {show: false}, playing: {show: false}}, ext: ["music"], scenes: ["dark"],
+    actors: [
+      {name: ["Light", "Luz", "Luz"], key: "light", art: [{k: "rect", x: 0, y: 0, w: 110, h: 110, r: 24, fill: "#ff4d4d", stroke: "#ffffff", width: 4}], turns: "none", code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+  me.instrument("box")
+  for [[number|numero|numero]] in 1..=4 {
+    me.data.[[number|numero|numero]] = [[number|numero|numero]]
+    me.go(([[number|numero|numero]] - 1) % 2 * 126 - 63, 78 - floor(([[number|numero|numero]] - 1) / 2) * 126)
+    me.effect("color", [[number|numero|numero]] * 50)
+    me.copy("me")
+  }
+})
+actor.on_copy(async fn(me) {
+  me.effect("brightness", -35)
+  me.show()
+})
+async fn [[shine|brilhar|brillar]](me) {
+  me.effect("brightness", 25)
+  await me.note(55 + me.data.[[number|numero|numero]] * 5, 0.6)
+  me.effect("brightness", -35)
+}
+actor.on_click(async fn(me) {
+  if game.data.@playing@ == 1 {
+    game.data.@clicked@ = me.data.[[number|numero|numero]]
+    await [[shine|brilhar|brillar]](me)
+  }
+})
+actor.on_message("[[light up|acender|encender]]", async fn(me) {
+  if me.is_copy and game.data.@clicked@ == me.data.[[number|numero|numero]] {
+    await [[shine|brilhar|brillar]](me)
+  }
+})
+"""},
+      {as: "bee", x: 175, y: -120, size: 80, sounds: ["win", "lose"], code: r"""
+actor.on_flag(async fn(me) {
+  me.dir = -90
+  game.data.@tune@.clear()
+  game.data.@round@ = 0
+  game.data.@playing@ = 0
+  await me.say_for("[[Listen...|Escute...|Escucha...]]", 1)
+  loop {
+    game.data.@round@ += 1
+    game.data.@tune@.append(random.int(1, 4))
+    for [[light|luz|luz]] in game.data.@tune@ {
+      game.data.@clicked@ = [[light|luz|luz]]
+      await me.send_wait("[[light up|acender|encender]]")
+      await me.wait(0.12)
+    }
+    me.say("[[Your turn!|Sua vez!|¡Tu turno!]]")
+    game.data.@playing@ = 1
+    for [[light|luz|luz]] in game.data.@tune@ {
+      game.data.@clicked@ = 0
+      while not (game.data.@clicked@ > 0) {
+        await me.frame()
+      }
+      if game.data.@clicked@ != [[light|luz|luz]] {
+        game.data.@playing@ = 0
+        me.play("~lose")
+        await me.say_for("[[You reached round|Você chegou à rodada|Llegaste a la ronda]] {game.data.@round@}!", 3)
+        await me.stop("all")
+      }
+    }
+    game.data.@playing@ = 0
+    me.say("")
+    await me.wait(0.9)
+  }
+})
+"""},
+    ]},
+
+  {id: "number", title: ["Hot or cold", "Quente ou frio", "Caliente o frío"], about: ["Guess the number from 1 to 100.", "Adivinhe o número de 1 a 100.", "Adivina el número del 1 al 100."],
+    vars: {tries: {}, secret: {show: false}}, scenes: ["cave"],
+    actors: [
+      {as: "cat", x: 0, y: -40, size: 130, turns: "none", sounds: ["meow", "win"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@tries@ = 0
+  game.data.@secret@ = random.int(1, 100)
+  me.clear_effects()
+  me.play("~meow")
+  await me.ask("[[I thought of a number from 1 to 100. Which one?|Pensei em um número de 1 a 100. Qual é?|Pensé un número del 1 al 100. ¿Cuál es?]]")
+  while me.answer != game.data.@secret@ {
+    game.data.@tries@ += 1
+    me.effect("color", clamp(abs(me.answer - game.data.@secret@), 0, 100))
+    if abs(me.answer - game.data.@secret@) < 6 {
+      me.say("[[Boiling!|Fervendo!|¡Hirviendo!]]")
+    } else if abs(me.answer - game.data.@secret@) < 20 {
+      me.say("[[Hot!|Quente!|¡Caliente!]]")
+    } else {
+      me.say("[[Cold...|Frio...|Frío...]]")
+    }
+    await me.wait(0.8)
+    if me.answer < game.data.@secret@ {
+      await me.ask("[[It is bigger. Which one?|É maior. Qual é?|Es mayor. ¿Cuál es?]]")
+    } else {
+      await me.ask("[[It is smaller. Which one?|É menor. Qual é?|Es menor. ¿Cuál es?]]")
+    }
+  }
+  game.data.@tries@ += 1
+  me.clear_effects()
+  me.play("~win")
+  for _ in 0..12 {
+    me.turn(30)
+  }
+  await me.say_for("[[Purr-fect! Tries:|Miau-ravilha! Tentativas:|¡Miau-ravilla! Intentos:]] {game.data.@tries@}", 4)
+  await me.stop("all")
+})
+"""},
+    ]},
+
+  {id: "patterns", title: ["Balance the scale", "Balança do mercado", "Balanza del mercado"], about: ["Click the weights to reach the exact total.", "Clique nos pesos para chegar ao total exato.", "Haz clic en los pesos para llegar al total exacto."],
+    vars: {target: {look: "big"}, total: {}, level: {}}, scenes: ["blue"],
+    actors: [
+      {name: ["Weight", "Peso", "Peso"], key: "weight", x: 0, y: -60, looks: [1, 2, 5, 10].map(n => [{k: "path", d: "M-26 26L-18 -16H18L26 26Z", fill: "#868e96", stroke: INK, width: 3}, {k: "oval", x: 0, y: -22, w: 20, h: 16, stroke: INK, width: 5}, {k: "text", x: 0, y: 8, text: str(n), size: 22, fill: "#ffffff"}]), turns: "none", sounds: ["click"], code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+  for [[number|numero|numero]] in 1..=4 {
+    me.wear([[number|numero|numero]])
+    me.data.[[value|valor|valor]] = [1, 2, 5, 10][[[number|numero|numero]] - 1]
+    me.go(-150 + ([[number|numero|numero]] - 1) * 100, -110)
+    me.copy("me")
+  }
+})
+actor.on_copy(async fn(me) {
+  me.size = 120
+  me.show()
+})
+actor.on_click(async fn(me) {
+  me.play("~click")
+  game.data.@total@ += me.data.[[value|valor|valor]]
+  await me.glide(0.12, me.x, -90)
+  await me.glide(0.12, me.x, -110)
+})
+"""},
+      {as: "capybara", x: 0, y: 30, size: 100, sounds: ["coin", "lose", "win"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@level@ = 0
+  for _ in 0..5 {
+    game.data.@level@ += 1
+    game.data.@total@ = 0
+    game.data.@target@ = random.int(5, 9 + game.data.@level@ * 8)
+    me.say("[[Exactly|Exatamente|Exactamente]] {game.data.@target@} [[kilos, please|quilos, por favor|kilos, por favor]]")
+    while game.data.@total@ != game.data.@target@ {
+      if game.data.@total@ > game.data.@target@ {
+        me.play("~lose")
+        me.think("[[Too heavy! From zero.|Pesou demais! Do zero.|¡Muy pesado! De cero.]]")
+        game.data.@total@ = 0
+      }
+    }
+    me.play("~coin")
+    await me.say_for("[[Perfect!|Perfeito!|¡Perfecto!]]", 1)
+  }
+  me.play("~win")
+  await me.say_for("[[Best market in town!|A melhor feira da cidade!|¡El mejor mercado!]]", 3)
+  await me.stop("all")
+})
+"""},
+    ]},
+]

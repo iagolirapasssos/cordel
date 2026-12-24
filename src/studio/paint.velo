@@ -1,0 +1,888 @@
+# The drawing room: every drawing is made of shapes, so it can always be changed and is never blurry.
+use "../cordel/view/el" { h, icon, icon_button }
+use "../cordel/view/fields" { color_picker }
+use "../cordel/core/util" { uid, clone, safe_color }
+use "../stage/art" { FONTS, art_box }
+use "./looks" { thumb }
+use "./dialogs" as dialogs
+use "./project" { unique, tidy_name, scene_from }
+
+let SVG = "http://www.w3.org/2000/svg"
+let W = {
+  select: ["Select and move", "Selecionar e mover", "Seleccionar y mover"], pencil: ["Draw by hand", "Desenhar à mão", "Dibujar a mano"], line: ["Line", "Linha", "Línea"], rect: ["Rectangle", "Retângulo", "Rectángulo"], oval: ["Circle", "Círculo", "Círculo"],
+  triangle: ["Triangle", "Triângulo", "Triángulo"], star: ["Star", "Estrela", "Estrella"], text: ["Text", "Texto", "Texto"], fill: ["Paint a shape", "Pintar uma forma", "Pintar una forma"], pick: ["Take a color from the drawing", "Pegar uma cor do desenho", "Tomar un color del dibujo"], eraser: ["Erase shapes", "Apagar formas", "Borrar formas"],
+  fill_color: ["Inside", "Dentro", "Dentro"], line_color: ["Outline", "Contorno", "Contorno"], width: ["Thickness", "Espessura", "Grosor"], none: ["None", "Nenhuma", "Ninguno"], alpha: ["Opacity", "Opacidade", "Opacidad"], paper: ["Background", "Fundo", "Fondo"],
+  front: ["Bring to front", "Trazer para a frente", "Traer al frente"], back: ["Send to back", "Enviar para trás", "Enviar atrás"], flip_h: ["Flip sideways", "Espelhar para o lado", "Reflejar a los lados"], flip_v: ["Flip upside down", "Virar de cabeça para baixo", "Voltear"], center: ["Center the drawing", "Centralizar o desenho", "Centrar el dibujo"],
+  zoom_in: ["Closer", "Aproximar", "Acercar"], zoom_out: ["Farther", "Afastar", "Alejar"], add_costume: ["Add a costume", "Pôr uma fantasia", "Añadir un disfraz"], write: ["Write the text", "Escreva o texto", "Escribe el texto"], picture: ["Put a picture here", "Pôr uma imagem aqui", "Poner una imagen aquí"],
+  costume: ["costume", "fantasia", "disfraz"], hint: ["Draw here", "Desenhe aqui", "Dibuja aquí"],
+}
+let CSS = r"""
+.pt{display:flex;flex:1;min-width:0;min-height:0}
+.pt-list{width:112px;flex:none;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:7px;border-inline-end:1px solid var(--cd-line);background:var(--cd-panel)}
+.pt-list .sd-card{flex:none}.pt-list .sd-card small{position:absolute;top:3px;inset-inline-start:6px;color:var(--cd-soft);font-size:11px}
+.pt-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.pt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:7px 10px;border-bottom:1px solid var(--cd-line);background:var(--cd-panel)}
+.pt-bar label{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--cd-soft)}.pt-bar input[type=range]{width:84px;accent-color:var(--cd-accent)}.pt-bar input[type=text]{width:120px;font-weight:600}.pt-bar input[type=text],.pt-bar select{border:1.5px solid var(--cd-line);border-radius:8px;background:var(--cd-paper);color:var(--cd-ink);padding:5px 8px;font-size:13px}
+.pt-sw{width:34px;height:26px;border-radius:8px;border:2px solid var(--cd-card);box-shadow:0 0 0 1.3px color-mix(in srgb,var(--cd-ink) 40%,transparent);padding:0;background:#fff}
+.pt-sw.pt-no{background:linear-gradient(to top right,#fff 46%,#d22f27 46% 54%,#fff 54%)!important}
+.pt-body{flex:1;display:flex;min-height:0}
+.pt-tools{display:flex;flex-direction:column;gap:3px;padding:7px 6px;border-inline-end:1px solid var(--cd-line);background:var(--cd-panel);overflow:auto;scrollbar-width:none;flex:none}
+.pt-tools .cd-ib.cd--on{background:var(--cd-accent);color:#fff}
+.pt-canvas{position:relative;flex:1;min-width:0;overflow:hidden;background:color-mix(in srgb,var(--cd-ink) 9%,var(--cd-bg))}
+.pt-canvas>svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;outline:0}
+.pt-canvas[data-tool=select] .pt-s{cursor:move}.pt-canvas:not([data-tool=select]) svg{cursor:crosshair}
+.pt-zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:4px;background:var(--cd-panel);border-radius:11px;padding:3px;box-shadow:0 2px 8px var(--cd-shade)}
+.pt-knob{fill:#fff;stroke:#1f6feb;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.cd--phone .pt-list{width:78px}
+"""
+
+fn el(tag, more = {}) {
+  let e = document.createElementNS(SVG, tag)
+  for k, v in more { if v != nil { e.setAttribute(k, str(v)) } }
+  return e
+}
+pub class Paint {
+  fn init(app) {
+    self.app = app
+    self.tool = "select"
+    self.style = {fill: "#4dabf7", stroke: "#2b2140", width: 3, alpha: 1, font: "round", size: 40}
+    self.sel = []
+    self.hist = {}
+    self.zoom = 1
+    self.pan = {x: 0, y: 0}
+    self.root = nil
+    self.clip = []
+    window.addEventListener("keydown", e => { if self.shown { self.key(e) } })
+  }
+  fn w(k) = W[k][{en: 0, pt: 1, es: 2}[self.app.lang] ?? 0]
+  fn on_stage() = self.app.on_stage()
+  fn looks() = self.on_stage() ? self.app.p.scenes : self.app.now().costumes
+  fn at() = self.on_stage() ? self.app.p.scene : self.app.now().costume
+  fn look() = self.looks()[clamp(self.at(), 0, self.looks().length - 1)]
+  fn shapes() = self.look().art.shapes
+  fn past() {
+    let id = self.look().id
+    if self.hist[id] == nil { self.hist[id] = {back: [], ahead: [], now: self.snap()} }
+    return self.hist[id]
+  }
+  fn snap() = JSON.stringify([self.look().art.shapes, self.look().fill])
+  fn can_undo() = self.shown == true and self.past().back.length > 0
+  fn can_redo() = self.shown == true and self.past().ahead.length > 0
+
+  fn open(room) {
+    self.shown = true
+    if self.root == nil {
+      let s = document.createElement("style")
+      s.textContent = CSS
+      document.head.append(s)
+      self.build()
+    }
+    if not Object.is(self.root.parentElement, room) { room.replaceChildren(self.root) }
+    if self.seen != self.look().id {
+      self.seen = self.look().id
+      self.sel = []
+      self.fit()
+    }
+    self.past()
+    self.draw_list()
+    self.draw_bar()
+    self.draw()
+  }
+  fn close() {
+    if self.shown == true and self.root != nil { self.root.remove() }
+    self.shown = false
+  }
+  fn build() {
+    self.list = h("div", {class: "pt-list"})
+    self.bar = h("div", {class: "pt-bar"})
+    self.svg = el("svg", {tabindex: "0", role: "img", "aria-label": self.w("hint")})
+    self.canvas = h("div", {class: "pt-canvas"}, self.svg)
+    self.tools = h("div", {class: "pt-tools", role: "toolbar"})
+    self.tool_buttons = {}
+    for t in [["select", "arrow_selector_tool"], ["pencil", "draw"], ["line", "horizontal_rule"], ["rect", "rectangle"], ["oval", "circle"], ["triangle", "change_history"], ["star", "star"], ["text", "title"], ["fill", "format_color_fill"], ["pick", "colorize"], ["eraser", "ink_eraser"]] {
+      let b = icon_button(t[1], self.w(t[0]), () => self.use_tool(t[0]))
+      self.tool_buttons[t[0]] = b
+      self.tools.append(b)
+    }
+    self.tools.append(icon_button("image", self.w("picture"), () => dialogs.picture_file(self.app, (art, name) => {
+      self.shapes().push(...art.shapes)
+      self.sel = [self.shapes().length - 1]
+      self.use_tool("select")
+      self.done()
+    }, self.on_stage())))
+    let zoom = h("div", {class: "pt-zoom"}, icon_button("zoom_out", self.w("zoom_out"), () => self.zoom_by(0.8)), icon_button("fit_screen", self.w("center"), () => {
+      self.fit()
+      self.draw()
+    }), icon_button("zoom_in", self.w("zoom_in"), () => self.zoom_by(1.25)))
+    self.canvas.append(zoom)
+    self.root = h("div", {class: "pt"}, self.list, h("div", {class: "pt-main"}, self.bar, h("div", {class: "pt-body"}, self.tools, self.canvas)))
+    self.svg.addEventListener("pointerdown", e => self.down(e))
+    self.svg.addEventListener("dblclick", e => {
+      let i = self.index_at(e)
+      if i != nil and self.shapes()[i].k == "text" { self.write(self.shapes()[i], false) }
+    })
+    self.svg.addEventListener("wheel", e => {
+      e.preventDefault()
+      if e.ctrlKey or e.metaKey { self.zoom_by(e.deltaY < 0 ? 1.12 : 0.89, self.point(e)) } else {
+        let k = self.scale()
+        self.pan.x += e.deltaX / k
+        self.pan.y += e.deltaY / k
+        self.draw()
+      }
+    }, {passive: false})
+    new window.ResizeObserver(() => { if self.shown { self.draw() } }).observe(self.canvas)
+    self.use_tool("select")
+  }
+  fn use_tool(t) {
+    self.tool = t
+    self.canvas.dataset.tool = t
+    for k, b in self.tool_buttons { b.classList.toggle("cd--on", k == t) }
+    if t != "select" and self.sel.length > 0 and t != "pick" {
+      self.sel = []
+      self.draw()
+      self.draw_bar()
+    }
+  }
+
+  # ---------- the view ----------
+  fn scale() = max(0.05, self.base_scale() * self.zoom)
+  fn base_scale() {
+    let [w, hh] = self.app.p.size
+    let r = self.canvas.getBoundingClientRect()
+    return max(0.1, min((r.width - 40) / w, (r.height - 40) / hh))
+  }
+  fn fit() {
+    self.pan = {x: 0, y: 0}
+    self.zoom = 1
+    if not self.on_stage() and self.shapes().length > 0 {
+      let b = art_box(self.look().art)
+      let [w, hh] = self.app.p.size
+      self.zoom = clamp(min(w * 0.72 / b.w, hh * 0.72 / b.h), 0.4, 4)
+      self.pan = {x: b.x + b.w / 2, y: b.y + b.h / 2}
+    }
+  }
+  fn zoom_by(k, at = nil) {
+    let old = self.zoom
+    self.zoom = clamp(self.zoom * k, 0.2, 20)
+    if at != nil {
+      self.pan.x = at.x - (at.x - self.pan.x) * old / self.zoom
+      self.pan.y = at.y - (at.y - self.pan.y) * old / self.zoom
+    }
+    self.draw()
+  }
+  fn point(e) {
+    let r = self.canvas.getBoundingClientRect()
+    let k = self.scale()
+    return {x: (e.clientX - r.left - r.width / 2) / k + self.pan.x, y: (e.clientY - r.top - r.height / 2) / k + self.pan.y}
+  }
+
+  # ---------- on the screen ----------
+  fn node(s) {
+    var e = nil
+    let w = s.w ?? 40
+    let hh = s.h ?? 40
+    if s.k == "rect" { e = el("rect", {x: -w / 2, y: -hh / 2, width: w, height: hh, rx: min(s.r ?? 0, w / 2, hh / 2)}) }
+    else if s.k == "oval" { e = el("ellipse", {rx: w / 2, ry: hh / 2}) }
+    else if s.k == "image" { e = el("image", {x: -w / 2, y: -hh / 2, width: w, height: hh, href: s.src, preserveAspectRatio: "none"}) }
+    else if s.k == "text" {
+      e = el("text", {"text-anchor": "middle", "font-size": s.size ?? 30, "font-weight": s.bold == false ? 400 : 700, "font-family": FONTS[s.font] ?? FONTS.round, "paint-order": "stroke", "stroke-linejoin": "round"})
+      let lines = str(s.text ?? "").split("\n")
+      for i, l in lines {
+        let t = el("tspan", {x: 0, y: (i - (lines.length - 1) / 2) * (s.size ?? 30) * 1.15 + (s.size ?? 30) * 0.35})
+        t.textContent = l
+        e.append(t)
+      }
+    } else { e = el("path", {d: s.d}) }
+    e.setAttribute("transform", "translate({s.x ?? 0} {s.y ?? 0}) rotate({s.rot ?? 0}) scale({s.sx ?? 1} {s.sy ?? 1})")
+    e.setAttribute("fill", s.fill ?? "none")
+    if s.stroke != nil and (s.width ?? 2) > 0 {
+      e.setAttribute("stroke", s.stroke)
+      e.setAttribute("stroke-width", str(s.width ?? 2))
+      e.setAttribute("stroke-linecap", s.cap ?? "round")
+      e.setAttribute("stroke-linejoin", "round")
+    }
+    if s.alpha != nil { e.setAttribute("opacity", str(s.alpha)) }
+    # easy to grab, even when it is only a line
+    e.setAttribute("pointer-events", s.fill == nil and s.k != "image" ? "stroke" : "visiblePainted")
+    e.setAttribute("class", "pt-s")
+    return e
+  }
+  fn draw() {
+    if self.shown != true { return nil }
+    let r = self.canvas.getBoundingClientRect()
+    if r.width < 10 { return nil }
+    let k = self.scale()
+    self.svg.setAttribute("viewBox", "{self.pan.x - r.width / 2 / k} {self.pan.y - r.height / 2 / k} {r.width / k} {r.height / k}")
+    let [w, hh] = self.app.p.size
+    let page = self.on_stage() ? el("rect", {x: -w / 2, y: -hh / 2, width: w, height: hh, fill: self.look().fill ?? "#ffffff"}) : el("rect", {x: -w / 2, y: -hh / 2, width: w, height: hh, fill: "#ffffff", rx: 4})
+    let g = el("g")
+    self.nodes = self.shapes().map((s, i) => {
+      let e = self.node(s)
+      e.dataset.i = str(i)
+      return e
+    })
+    g.append(...self.nodes)
+    if self.on_stage() {
+      let clip = el("clipPath", {id: "pt-clip"})
+      clip.append(el("rect", {x: -w / 2, y: -hh / 2, width: w, height: hh}))
+      g.setAttribute("clip-path", "url(#pt-clip)")
+      self.svg.replaceChildren(clip, page, g)
+    } else {
+      let c = 7 / k
+      self.svg.replaceChildren(page, el("path", {d: "M{-c} 0H{c}M0 {-c}V{c}", stroke: "#9aa4b5", "stroke-width": 1.4 / k, "pointer-events": "none"}), g)
+    }
+    self.over = el("g")
+    self.svg.append(self.over)
+    self.draw_box()
+  }
+  # The corners of a shape on the canvas.
+  fn corners(i) {
+    let s = self.shapes()[i]
+    var b = nil
+    try { b = self.nodes[i].getBBox() } catch e { b = {x: 0, y: 0, width: 1, height: 1} }
+    return [[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]].map(p => out_of(s, p[0], p[1]))
+  }
+  fn frame() {
+    if self.sel.length == 1 {
+      let c = self.corners(self.sel[0])
+      return {p: c, one: true}
+    }
+    let all = self.sel.flatMap(i => self.corners(i))
+    let x0 = min(all.map(p => p.x))
+    let x1 = max(all.map(p => p.x))
+    let y0 = min(all.map(p => p.y))
+    let y1 = max(all.map(p => p.y))
+    return {p: [{x: x0, y: y0}, {x: x1, y: y0}, {x: x1, y: y1}, {x: x0, y: y1}], one: false}
+  }
+  fn draw_box() {
+    self.over.replaceChildren()
+    self.sel = self.sel.filter(i => i < self.shapes().length)
+    if self.sel.length == 0 { return nil }
+    let k = self.scale()
+    let f = self.frame()
+    let line = el("path", {d: "M" + f.p.map(p => "{p.x} {p.y}").join("L") + "Z", fill: "none", stroke: "#1f6feb", "stroke-width": 1.5 / k, "pointer-events": "none"})
+    self.over.append(line)
+    let mid = (a, b) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2})
+    let spots = [[f.p[0], -1, -1], [f.p[1], 1, -1], [f.p[2], 1, 1], [f.p[3], -1, 1]]
+    if f.one { spots.push([mid(f.p[0], f.p[1]), 0, -1], [mid(f.p[1], f.p[2]), 1, 0], [mid(f.p[2], f.p[3]), 0, 1], [mid(f.p[3], f.p[0]), -1, 0]) }
+    for s in spots {
+      let c = el("rect", {x: s[0].x - 5 / k, y: s[0].y - 5 / k, width: 10 / k, height: 10 / k, rx: 2 / k, class: "pt-knob"})
+      c.style.cursor = s[1] * s[2] > 0 ? "nwse-resize" : (s[1] * s[2] < 0 ? "nesw-resize" : (s[1] == 0 ? "ns-resize" : "ew-resize"))
+      c.addEventListener("pointerdown", e => self.start_scale(e, s[1], s[2], f))
+      self.over.append(c)
+    }
+    # the knob that turns
+    let top = mid(f.p[0], f.p[1])
+    let c = mid(f.p[0], f.p[2])
+    let d = Math.hypot(f.p[0].x - f.p[3].x, f.p[0].y - f.p[3].y)
+    let ux = d == 0 ? 0 : (f.p[0].x - f.p[3].x) / d
+    let uy = d == 0 ? -1 : (f.p[0].y - f.p[3].y) / d
+    let rot = el("circle", {cx: top.x + ux * 24 / k, cy: top.y + uy * 24 / k, r: 6.5 / k, class: "pt-knob"})
+    rot.style.cursor = "grab"
+    rot.addEventListener("pointerdown", e => self.start_turn(e, c))
+    self.over.append(el("path", {d: "M{top.x} {top.y}L{top.x + ux * 18 / k} {top.y + uy * 18 / k}", stroke: "#1f6feb", "stroke-width": 1.5 / k, "pointer-events": "none"}), rot)
+  }
+
+  # ---------- pointer ----------
+  fn index_at(e) {
+    let n = e.target.closest?.(".pt-s")
+    return n == nil ? nil : Number(n.dataset.i)
+  }
+  # Follows the pointer until it goes up.
+  fn track(e, move, end = nil) {
+    e.preventDefault()
+    e.stopPropagation()
+    self.svg.focus({preventScroll: true})
+    let go = m => { if m.pointerId == e.pointerId { move(self.point(m), m) } }
+    let stop = m => {
+      if m.pointerId != e.pointerId { return nil }
+      window.removeEventListener("pointermove", go)
+      window.removeEventListener("pointerup", stop)
+      window.removeEventListener("pointercancel", stop)
+      if end != nil { end(self.point(m), m) }
+    }
+    window.addEventListener("pointermove", go)
+    window.addEventListener("pointerup", stop)
+    window.addEventListener("pointercancel", stop)
+  }
+  fn down(e) {
+    if e.button == 1 or (e.button == 0 and e.shiftKey and self.tool != "select") {
+      let from = {x: e.clientX, y: e.clientY, px: self.pan.x, py: self.pan.y}
+      return self.track(e, (p, m) => {
+        let k = self.scale()
+        self.pan = {x: from.px - (m.clientX - from.x) / k, y: from.py - (m.clientY - from.y) / k}
+        self.draw()
+      })
+    }
+    if e.button != 0 { return nil }
+    let p = self.point(e)
+    let i = self.index_at(e)
+    if self.tool == "select" { return self.down_select(e, p, i) }
+    if self.tool == "fill" {
+      if i != nil {
+        let s = self.shapes()[i]
+        if s.fill == nil and s.k == "path" and s.stroke != nil { s.stroke = self.style.fill ?? s.stroke } else { s.fill = self.style.fill }
+        self.done()
+      } else if self.on_stage() {
+        self.look().fill = self.style.fill ?? "#ffffff"
+        self.done()
+      }
+      return e.preventDefault()
+    }
+    if self.tool == "pick" {
+      let s = i == nil ? nil : self.shapes()[i]
+      let c = s == nil ? (self.on_stage() ? self.look().fill : nil) : (s.fill ?? s.stroke)
+      if c != nil { self.style.fill = c }
+      self.use_tool("fill")
+      self.draw_bar()
+      return e.preventDefault()
+    }
+    if self.tool == "eraser" {
+      var gone = false
+      let rub = m => {
+        let n = document.elementFromPoint(m.clientX, m.clientY)?.closest?.(".pt-s")
+        if n != nil and self.svg.contains(n) {
+          self.shapes().splice(Number(n.dataset.i), 1)
+          gone = true
+          self.draw()
+        }
+      }
+      rub(e)
+      return self.track(e, (p2, m) => rub(m), () => { if gone { self.done() } })
+    }
+    if self.tool == "text" {
+      e.preventDefault()
+      return self.write({k: "text", x: round(p.x), y: round(p.y), text: "", size: self.style.size, font: self.style.font, fill: self.style.fill ?? "#2b2140"}, true)
+    }
+    if self.tool == "pencil" { return self.down_pencil(e, p) }
+    self.down_shape(e, p)
+  }
+  fn down_select(e, p, i) {
+    if i == nil {
+      # a box around several shapes
+      let k = self.scale()
+      let mark = el("rect", {fill: "#1f6feb22", stroke: "#1f6feb", "stroke-width": 1.2 / k, "pointer-events": "none"})
+      self.sel = e.shiftKey ? self.sel : []
+      self.draw_box()
+      self.draw_bar()
+      self.svg.append(mark)
+      return self.track(e, q => {
+        mark.setAttribute("x", str(min(p.x, q.x)))
+        mark.setAttribute("y", str(min(p.y, q.y)))
+        mark.setAttribute("width", str(abs(p.x - q.x)))
+        mark.setAttribute("height", str(abs(p.y - q.y)))
+      }, q => {
+        mark.remove()
+        if abs(p.x - q.x) + abs(p.y - q.y) > 3 / k {
+          self.sel = self.shapes().map((s, j) => j).filter(j => {
+            let c = self.corners(j)
+            return c.every(a => a.x >= min(p.x, q.x) and a.x <= max(p.x, q.x) and a.y >= min(p.y, q.y) and a.y <= max(p.y, q.y))
+          })
+          self.draw_box()
+          self.draw_bar()
+        }
+      })
+    }
+    if e.shiftKey { self.sel = self.sel.includes(i) ? self.sel.filter(x => x != i) : [...self.sel, i] }
+    else if not self.sel.includes(i) { self.sel = [i] }
+    self.draw_box()
+    self.draw_bar()
+    let from = self.sel.map(j => ({s: self.shapes()[j], x: self.shapes()[j].x ?? 0, y: self.shapes()[j].y ?? 0}))
+    var moved = false
+    self.track(e, q => {
+      if not moved and abs(q.x - p.x) + abs(q.y - p.y) < 2 / self.scale() { return nil }
+      moved = true
+      for f in from {
+        f.s.x = round(f.x + q.x - p.x, 1)
+        f.s.y = round(f.y + q.y - p.y, 1)
+      }
+      self.draw()
+    }, () => { if moved { self.done() } })
+  }
+  fn start_scale(e, hx, hy, f) {
+    let ids = self.sel.slice()
+    let from = ids.map(j => clone(self.shapes()[j]))
+    if f.one {
+      # the opposite side stays where it is
+      let i = ids[0]
+      let b = self.nodes[i].getBBox()
+      let s0 = from[0]
+      let ax = hx == 0 ? b.x + b.width / 2 : (hx > 0 ? b.x : b.x + b.width)
+      let ay = hy == 0 ? b.y + b.height / 2 : (hy > 0 ? b.y : b.y + b.height)
+      let fixed = out_of(s0, ax, ay)
+      return self.track(e, (q, m) => {
+        let s = self.shapes()[i]
+        let r = -(s0.rot ?? 0) * pi / 180
+        let dx = q.x - fixed.x
+        let dy = q.y - fixed.y
+        let lx = dx * Math.cos(r) - dy * Math.sin(r)
+        let ly = dx * Math.sin(r) + dy * Math.cos(r)
+        var kx = hx == 0 ? (s0.sx ?? 1) : lx / max(0.5, b.width) * hx
+        var ky = hy == 0 ? (s0.sy ?? 1) : ly / max(0.5, b.height) * hy
+        if hx != 0 and hy != 0 and not m.shiftKey {
+          # corners keep the proportions; with Shift they are free
+          let t = max(abs(kx / (s0.sx ?? 1)), abs(ky / (s0.sy ?? 1)))
+          kx = (s0.sx ?? 1) * t
+          ky = (s0.sy ?? 1) * t
+        }
+        let least = v => abs(v) < 0.02 ? 0.02 : v
+        s.sx = round(least(kx), 4)
+        s.sy = round(least(ky), 4)
+        let now_ = out_of({...s, x: s0.x ?? 0, y: s0.y ?? 0}, ax, ay)
+        s.x = round((s0.x ?? 0) + fixed.x - now_.x, 2)
+        s.y = round((s0.y ?? 0) + fixed.y - now_.y, 2)
+        self.draw()
+      }, () => {
+        bake(self.shapes()[i])
+        self.done()
+      })
+    }
+    let ax = hx > 0 ? f.p[0].x : f.p[1].x
+    let ay = hy > 0 ? f.p[0].y : f.p[2].y
+    let wide = max(1, abs(f.p[1].x - f.p[0].x))
+    let high = max(1, abs(f.p[2].y - f.p[0].y))
+    self.track(e, q => {
+      let k = max(0.03, max(abs(q.x - ax) / wide, abs(q.y - ay) / high))
+      for n, j in ids {
+        let s = self.shapes()[j]
+        let s0 = from[n]
+        s.x = round(ax + ((s0.x ?? 0) - ax) * k, 2)
+        s.y = round(ay + ((s0.y ?? 0) - ay) * k, 2)
+        s.sx = (s0.sx ?? 1) * k
+        s.sy = (s0.sy ?? 1) * k
+      }
+      self.draw()
+    }, () => {
+      for j in ids { bake(self.shapes()[j]) }
+      self.done()
+    })
+  }
+  fn start_turn(e, c) {
+    let p = self.point(e)
+    let a0 = Math.atan2(p.y - c.y, p.x - c.x)
+    let ids = self.sel.slice()
+    let from = ids.map(j => clone(self.shapes()[j]))
+    self.track(e, (q, m) => {
+      var d = (Math.atan2(q.y - c.y, q.x - c.x) - a0) * 180 / pi
+      if m.shiftKey { d = round(d / 15) * 15 }
+      self.turn_all(ids, from, c, d)
+      self.draw()
+    }, () => self.done())
+  }
+  fn turn_all(ids, from, c, d) {
+    let r = d * pi / 180
+    for n, j in ids {
+      let s = self.shapes()[j]
+      let s0 = from[n]
+      let dx = (s0.x ?? 0) - c.x
+      let dy = (s0.y ?? 0) - c.y
+      s.x = round(c.x + dx * Math.cos(r) - dy * Math.sin(r), 2)
+      s.y = round(c.y + dx * Math.sin(r) + dy * Math.cos(r), 2)
+      s.rot = round(((s0.rot ?? 0) + d) % 360, 1)
+    }
+  }
+  fn down_pencil(e, p) {
+    let pts = [p]
+    let k = self.scale()
+    let color = self.style.stroke ?? self.style.fill ?? "#2b2140"
+    let mark = el("path", {fill: "none", stroke: color, "stroke-width": max(1, self.style.width), "stroke-linecap": "round", "stroke-linejoin": "round", opacity: self.style.alpha, "pointer-events": "none"})
+    self.svg.append(mark)
+    self.track(e, (q, m) => {
+      for c in (m.getCoalescedEvents?.() ?? []).length > 0 ? m.getCoalescedEvents() : [m] {
+        let a = self.point(c)
+        let z = pts.at(-1)
+        if Math.hypot(a.x - z.x, a.y - z.y) > 1.6 / k { pts.push(a) }
+      }
+      mark.setAttribute("d", smooth(pts))
+    }, () => {
+      mark.remove()
+      let list = thin(pts, 0.8 / k)
+      let first = list[0]
+      let last = list.at(-1)
+      let closed = list.length > 8 and Math.hypot(first.x - last.x, first.y - last.y) < 9 / k
+      let x0 = (min(list.map(a => a.x)) + max(list.map(a => a.x))) / 2
+      let y0 = (min(list.map(a => a.y)) + max(list.map(a => a.y))) / 2
+      let d = smooth(list.map(a => ({x: a.x - x0, y: a.y - y0})), closed)
+      # a line that ends where it began becomes a shape that can be painted
+      self.put({k: "path", x: round(x0, 1), y: round(y0, 1), d: d, stroke: color, width: max(1, self.style.width), fill: closed ? self.style.fill : nil}, false)
+    })
+  }
+  fn down_shape(e, p) {
+    var s = nil
+    let t = self.tool
+    let look = {fill: self.style.fill, stroke: self.style.stroke, width: self.style.stroke == nil ? 0 : self.style.width}
+    let make = (q, m) => {
+      var w = q.x - p.x
+      var hh = q.y - p.y
+      if m.shiftKey and t != "line" {
+        let side = max(abs(w), abs(hh))
+        w = side * (w < 0 ? -1 : 1)
+        hh = side * (hh < 0 ? -1 : 1)
+      }
+      let x = round(p.x + w / 2, 1)
+      let y = round(p.y + hh / 2, 1)
+      let aw = round(abs(w), 1)
+      let ah = round(abs(hh), 1)
+      if t == "line" { return {k: "path", x: x, y: y, d: "M{round(-w / 2, 1)} {round(-hh / 2, 1)}L{round(w / 2, 1)} {round(hh / 2, 1)}", stroke: self.style.stroke ?? self.style.fill, width: max(1, self.style.width)} }
+      if t == "rect" { return {k: "rect", x: x, y: y, w: aw, h: ah, r: min(8, aw / 6, ah / 6), ...look} }
+      if t == "oval" { return {k: "oval", x: x, y: y, w: aw, h: ah, ...look} }
+      if t == "triangle" { return {k: "path", x: x, y: y, d: "M0 {-ah / 2}L{aw / 2} {ah / 2}L{-aw / 2} {ah / 2}Z", ...look} }
+      var d = ""
+      for i in 0..10 {
+        let r = i % 2 == 0 ? 1 : 0.46
+        let a = pi * i / 5 - pi / 2
+        d += "{i == 0 ? "M" : "L"}{round(Math.cos(a) * r * aw / 2, 1)} {round(Math.sin(a) * r * ah / 2, 1)}"
+      }
+      return {k: "path", x: x, y: y, d: d + "Z", ...look}
+    }
+    var mark = nil
+    self.track(e, (q, m) => {
+      s = make(q, m)
+      mark?.remove()
+      mark = self.node(s)
+      self.svg.append(mark)
+    }, (q, m) => {
+      mark?.remove()
+      if s == nil or Math.hypot(q.x - p.x, q.y - p.y) < 4 / self.scale() { return nil }
+      self.put(s, true)
+    })
+  }
+  fn put(s, choose) {
+    if self.style.alpha < 1 { s.alpha = self.style.alpha }
+    self.shapes().push(s)
+    if choose {
+      self.use_tool("select")
+      self.sel = [self.shapes().length - 1]
+    }
+    self.done()
+  }
+  fn write(s, fresh) {
+    let t = h("textarea", {class: "cd-line", rows: "3", "aria-label": self.w("write")})
+    t.value = s.text
+    self.app.ed.dialog(self.w("write"), t, [{label: self.app.say("cancel")}, {label: self.app.say("ok"), main: true, run: () => {
+      if t.value.trim() == "" { return false }
+      s.text = t.value.slice(0, 600)
+      if fresh { self.put(s, true) } else { self.done() }
+    }}])
+    t.focus()
+  }
+
+  # ---------- changes ----------
+  fn done(tag = nil) {
+    let p = self.past()
+    let text = self.snap()
+    if text != p.now {
+      if tag == nil or tag != p.tag {
+        p.back.push(p.now)
+        if p.back.length > 80 { p.back.shift() }
+      }
+      p.now = text
+      p.tag = tag
+      p.ahead = []
+    }
+    self.after()
+  }
+  fn after() {
+    let l = self.look()
+    l.rev = (l.rev ?? 0) + 1
+    self.draw()
+    self.draw_bar()
+    # the small pictures and the stage follow a moment later
+    if self.timer != nil { clearTimeout(self.timer) }
+    self.timer = setTimeout(() => {
+      if self.shown { self.draw_list() }
+      self.app.changed()
+    }, 160)
+    self.app.fresh_bar()
+  }
+  fn jump(from, to) {
+    let p = self.past()
+    if p[from].length == 0 { return nil }
+    p[to].push(p.now)
+    p.now = p[from].pop()
+    p.tag = nil
+    let d = JSON.parse(p.now)
+    self.look().art.shapes = d[0]
+    if d[1] != nil { self.look().fill = d[1] }
+    self.sel = []
+    self.after()
+  }
+  fn undo() { self.jump("back", "ahead") }
+  fn redo() { self.jump("ahead", "back") }
+  fn picked() = self.sel.map(i => self.shapes()[i])
+  # Changes the chosen shapes, or what the next ones will look like.
+  fn restyle(k, v, tag = nil) {
+    self.style[k] = v
+    for s in self.picked() {
+      if k == "size" or k == "font" { if s.k == "text" { s[k] = v } }
+      else if s.k == "image" and k != "alpha" { continue }
+      else { s[k] = v }
+      if k == "stroke" and v != nil and (s.width ?? 0) == 0 { s.width = max(1, self.style.width) }
+    }
+    if self.sel.length > 0 { self.done(tag) } else { self.draw_bar() }
+  }
+  fn order(to_front) {
+    let all = self.shapes()
+    let mine = self.picked()
+    let rest = all.filter((s, i) => not self.sel.includes(i))
+    self.look().art.shapes = to_front ? [...rest, ...mine] : [...mine, ...rest]
+    self.sel = mine.map((s, i) => to_front ? rest.length + i : i)
+    self.done()
+  }
+  fn flip(across) {
+    let f = self.frame()
+    let cx = (f.p[0].x + f.p[2].x) / 2
+    let cy = (f.p[0].y + f.p[2].y) / 2
+    for s in self.picked() {
+      if across {
+        s.x = round(2 * cx - (s.x ?? 0), 2)
+        s.sx = -(s.sx ?? 1)
+      } else {
+        s.y = round(2 * cy - (s.y ?? 0), 2)
+        s.sy = -(s.sy ?? 1)
+      }
+      s.rot = -(s.rot ?? 0)
+    }
+    self.done()
+  }
+  fn drop() {
+    self.look().art.shapes = self.shapes().filter((s, i) => not self.sel.includes(i))
+    self.sel = []
+    self.done()
+  }
+  fn copies(list) {
+    let at = self.shapes().length
+    for s in list { self.shapes().push({...clone(s), x: (s.x ?? 0) + 12, y: (s.y ?? 0) + 12}) }
+    self.sel = list.map((s, i) => at + i)
+    self.done()
+  }
+  fn center() {
+    if self.shapes().length == 0 { return nil }
+    let b = art_box(self.look().art)
+    for s in self.shapes() {
+      s.x = round((s.x ?? 0) - b.x - b.w / 2, 1)
+      s.y = round((s.y ?? 0) - b.y - b.h / 2, 1)
+    }
+    self.pan = {x: 0, y: 0}
+    self.done()
+  }
+  fn key(e) {
+    if e.target.closest?.("input, textarea, select, .cd-shade, .cd-pop") != nil { return nil }
+    let ctrl = e.ctrlKey or e.metaKey
+    let k = e.key.toLowerCase()
+    var used = true
+    if ctrl and k == "z" { if e.shiftKey { self.redo() } else { self.undo() } }
+    else if ctrl and k == "y" { self.redo() }
+    else if ctrl and k == "a" {
+      self.use_tool("select")
+      self.sel = self.shapes().map((s, i) => i)
+      self.draw_box()
+      self.draw_bar()
+    }
+    else if ctrl and k == "c" and self.sel.length > 0 { self.clip = clone(self.picked()) }
+    else if ctrl and k == "v" and self.clip.length > 0 { self.copies(self.clip) }
+    else if ctrl and k == "d" and self.sel.length > 0 { self.copies(self.picked()) }
+    else if (k == "delete" or k == "backspace") and self.sel.length > 0 { self.drop() }
+    else if k.startsWith("arrow") and self.sel.length > 0 {
+      let n = e.shiftKey ? 10 : 1
+      for s in self.picked() {
+        s.x = (s.x ?? 0) + (k == "arrowleft" ? -n : (k == "arrowright" ? n : 0))
+        s.y = (s.y ?? 0) + (k == "arrowup" ? -n : (k == "arrowdown" ? n : 0))
+      }
+      self.done("nudge")
+    }
+    else if k == "escape" {
+      self.sel = []
+      self.use_tool("select")
+      self.draw_box()
+      self.draw_bar()
+    }
+    else { used = false }
+    if used {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+
+  # ---------- around the canvas ----------
+  fn draw_bar() {
+    let one = self.picked().at(0)
+    let now_ = k => one != nil ? (k == "fill" or k == "stroke" ? one[k] : (one[k] ?? self.style[k])) : self.style[k]
+    let l = self.look()
+    let name = h("input", {type: "text", value: l.name, maxlength: "40", "aria-label": self.app.say("name")})
+    name.addEventListener("change", () => {
+      l.name = unique(tidy_name(name.value, l.name), self.looks().filter(x => not Object.is(x, l)).map(x => x.name))
+      self.draw_list()
+      self.app.changed({names: true})
+    })
+    let color = (k, label) => {
+      let v = now_(k)
+      let b = h("button", {type: "button", class: "pt-sw" + (v == nil ? " pt-no" : ""), title: label, "aria-label": label})
+      if v != nil { b.style.background = safe_color(v) ?? "#fff" }
+      b.addEventListener("click", () => {
+        color_picker(self.app.ed, b, v ?? "#ffffff", c => self.restyle(k, c))
+        let no = h("button", {type: "button", class: "cd-sw pt-sw pt-no", title: self.w("none"), "aria-label": self.w("none")})
+        no.addEventListener("click", () => {
+          self.app.ed.close_pop()
+          self.restyle(k, nil)
+        })
+        self.app.ed.over.querySelector(".cd-colors")?.prepend(no)
+      })
+      return h("label", {}, label, b)
+    }
+    let slide = (k, label, lo, hi, step) => {
+      let i = h("input", {type: "range", min: str(lo), max: str(hi), step: str(step), value: str(now_(k) ?? hi), "aria-label": label})
+      i.addEventListener("input", () => {
+        self.style[k] = Number(i.value)
+        for s in self.picked() { if s.k != "image" or k == "alpha" { s[k] = Number(i.value) } }
+        if self.sel.length > 0 { self.draw() }
+      })
+      i.addEventListener("change", () => { if self.sel.length > 0 { self.done() } })
+      return h("label", {}, label, i)
+    }
+    let parts = [name, color("fill", self.w("fill_color")), color("stroke", self.w("line_color")), slide("width", self.w("width"), 0, 30, 1), slide("alpha", self.w("alpha"), 0.05, 1, 0.05)]
+    if self.on_stage() {
+      let b = h("button", {type: "button", class: "pt-sw", title: self.w("paper"), "aria-label": self.w("paper")})
+      b.style.background = l.fill ?? "#fff"
+      b.addEventListener("click", () => color_picker(self.app.ed, b, l.fill, c => {
+        l.fill = c
+        self.done()
+      }))
+      parts.push(h("label", {}, self.w("paper"), b))
+    }
+    if one?.k == "text" or self.tool == "text" {
+      let f = h("select", {"aria-label": "font"}, ...keys(FONTS).map(k => {
+        let o = h("option", {value: k}, {round: "Aa ●", plain: "Aa", book: "Aa ❧", code: "Aa </>", hand: "Aa ~"}[k])
+        o.selected = (now_("font") ?? "round") == k
+        return o
+      }))
+      f.addEventListener("change", () => self.restyle("font", f.value))
+      parts.push(f, slide("size", self.app.say("size"), 8, 160, 1))
+    }
+    parts.push(h("span", {class: "cd-grow"}))
+    if self.sel.length > 0 {
+      parts.push(icon_button("flip_to_front", self.w("front"), () => self.order(true)), icon_button("flip_to_back", self.w("back"), () => self.order(false)), icon_button("flip", self.w("flip_h"), () => self.flip(true)), icon_button("content_copy", self.app.say("copy"), () => self.copies(self.picked())), icon_button("delete", self.app.say("remove"), () => self.drop()))
+    } else if not self.on_stage() { parts.push(icon_button("my_location", self.w("center"), () => self.center())) }
+    self.bar.replaceChildren(...parts)
+  }
+  fn choose(i) {
+    if self.on_stage() { self.app.p.scene = i } else { self.app.now().costume = i }
+    self.app.changed()
+    self.app.fresh_room()
+    self.app.fresh_bar()
+  }
+  fn add(look) {
+    let list = self.looks()
+    look.name = unique(look.name, list.map(x => x.name))
+    list.push(look)
+    self.choose(list.length - 1)
+    self.app.changed({names: true})
+  }
+  fn draw_list() {
+    let app = self.app
+    let stage = self.on_stage()
+    let list = self.looks()
+    let cards = list.map((l, i) => {
+      let on = i == self.at()
+      let b = h("div", {class: "sd-card" + (on ? " on" : "") + (stage ? " sd-wide" : ""), role: "button", tabindex: "0", title: l.name}, h("small", {}, str(i + 1)), thumb(l, stage ? {scene: true, size: app.p.size} : {}), h("span", {}, l.name))
+      b.addEventListener("click", () => self.choose(i))
+      b.addEventListener("keydown", e => { if e.key == "Enter" and Object.is(e.target, b) { self.choose(i) } })
+      let dots = h("button", {type: "button", class: "sd-dots", "aria-label": app.say("menu")}, icon("more_vert", 16))
+      let menu = e => {
+        e.preventDefault()
+        e.stopPropagation()
+        app.ed.menu(dots, [
+          {label: app.say("copy"), icon: "content_copy", run: () => self.add({...clone(l), id: uid(stage ? "s" : "c")})},
+          {label: "↑", icon: "move_up", off: i == 0, run: () => self.swap(i, i - 1)}, {label: "↓", icon: "move_down", off: i == list.length - 1, run: () => self.swap(i, i + 1)},
+          {line: true},
+          {label: app.say("remove"), icon: "delete", danger: true, off: list.length < 2, run: () => {
+            if stage { return app.drop_scene(l) }
+            list.splice(i, 1)
+            app.now().costume = clamp(app.now().costume, 0, list.length - 1)
+            app.changed({names: true})
+            app.fresh_room()
+            app.offer(app.say("removed", l.name), () => {
+              list.splice(min(i, list.length), 0, l)
+              app.changed({names: true})
+              app.fresh_room()
+            })
+          }},
+        ])
+      }
+      dots.addEventListener("click", menu)
+      b.addEventListener("contextmenu", menu)
+      b.append(dots)
+      return b
+    })
+    let add = h("button", {type: "button", class: "cd-btn small", title: stage ? app.say("add_scene") : self.w("add_costume"), "aria-label": stage ? app.say("add_scene") : self.w("add_costume")}, icon("add", 18))
+    add.addEventListener("click", () => app.ed.menu(add, [
+      {label: app.say("draw_new"), icon: "draw", run: () => self.add(stage ? dialogs.new_scene(app, "white") : {id: uid("c"), rev: 0, name: self.w("costume"), art: {shapes: []}})},
+      {label: app.say("from_library"), icon: stage ? "landscape" : "smart_toy", run: () => dialogs.library(app, stage ? "scene" : "costume", x => {
+        if stage { return self.add(dialogs.new_scene(app, x.id)) }
+        for c in x.costumes() { self.add({...c, id: uid("c"), rev: 0, name: x.id}) }
+      })},
+      {label: app.say("from_file"), icon: "image", run: () => dialogs.picture_file(app, (art, name) => self.add(stage ? {...dialogs.new_scene(app, "white"), name: name, art: art} : {id: uid("c"), rev: 0, name: name, art: art}), stage)},
+    ]))
+    self.list.replaceChildren(...cards, add)
+  }
+  fn swap(i, j) {
+    let l = self.looks()
+    let a = l[i]
+    l[i] = l[j]
+    l[j] = a
+    self.choose(j)
+    self.app.changed({names: true})
+  }
+}
+
+# A point of the shape's own space, on the canvas.
+fn out_of(s, x, y) {
+  let r = (s.rot ?? 0) * pi / 180
+  let px = x * (s.sx ?? 1)
+  let py = y * (s.sy ?? 1)
+  return {x: (s.x ?? 0) + px * Math.cos(r) - py * Math.sin(r), y: (s.y ?? 0) + px * Math.sin(r) + py * Math.cos(r)}
+}
+# Boxes and circles keep their size in w and h, so their outline does not stretch.
+fn bake(s) {
+  if s.k == "rect" or s.k == "oval" {
+    s.w = round(s.w * abs(s.sx ?? 1), 1)
+    s.h = round(s.h * abs(s.sy ?? 1), 1)
+    s.sx = (s.sx ?? 1) < 0 ? -1 : 1
+    s.sy = (s.sy ?? 1) < 0 ? -1 : 1
+  } else if s.k == "text" and abs(abs(s.sx ?? 1) - abs(s.sy ?? 1)) < 0.001 {
+    s.size = round((s.size ?? 30) * abs(s.sx ?? 1), 1)
+    s.sx = (s.sx ?? 1) < 0 ? -1 : 1
+    s.sy = (s.sy ?? 1) < 0 ? -1 : 1
+  }
+}
+fn smooth(pts, closed = false) {
+  let n = v => round(v, 1)
+  if pts.length < 2 { return "M{n(pts[0].x)} {n(pts[0].y)}L{n(pts[0].x + 0.1)} {n(pts[0].y)}" }
+  var d = "M{n(pts[0].x)} {n(pts[0].y)}"
+  for i in 1..pts.length - 1 {
+    let a = pts[i]
+    let b = pts[i + 1]
+    d += "Q{n(a.x)} {n(a.y)} {n((a.x + b.x) / 2)} {n((a.y + b.y) / 2)}"
+  }
+  let z = pts.at(-1)
+  return d + (closed ? "Z" : "L{n(z.x)} {n(z.y)}")
+}
+# Fewer points, the same line.
+fn thin(pts, most) {
+  if pts.length < 3 { return pts }
+  let a = pts[0]
+  let b = pts.at(-1)
+  let len_ = max(0.001, Math.hypot(b.x - a.x, b.y - a.y))
+  var far = 0
+  var at = 0
+  for i in 1..pts.length - 1 {
+    let p = pts[i]
+    let d = len_ < 0.01 ? Math.hypot(p.x - a.x, p.y - a.y) : abs((b.y - a.y) * p.x - (b.x - a.x) * p.y + b.x * a.y - b.y * a.x) / len_
+    if d > far {
+      far = d
+      at = i
+    }
+  }
+  if far <= most { return [a, b] }
+  return [...thin(pts.slice(0, at + 1), most).slice(0, -1), ...thin(pts.slice(at), most)]
+}

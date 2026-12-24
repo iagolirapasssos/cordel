@@ -1,0 +1,124 @@
+# The window that makes apps out of a project. Everything happens in this browser: nothing is sent anywhere.
+use "../cordel/view/el" { h, icon }
+use "../cordel/view/fields" { color_picker }
+use "../cordel/core/util" { safe_color, pick }
+use "./looks" { thumb }
+use "./project" { tidy_name }
+use "./export/web" { one_page, site_files, icon_png }
+use "./export/zip" { make_zip }
+use "./export/targets" { TARGETS }
+
+let W = {
+  title: ["Make an app", "Criar app", "Crear app"], name: ["Name", "Nome", "Nombre"], version: ["Version", "Versão", "Versión"], color: ["Color", "Cor", "Color"], icon: ["Icon", "Ícone", "Icono"], id: ["App id", "Identificador", "Identificador"], picture: ["Picture", "Imagem", "Imagen"],
+  id_hint: ["Android and iPhone use it to know this app from the others. Do not change it after you share the app.", "O Android e o iPhone usam para reconhecer o app. Não mude depois de compartilhar.", "Android y iPhone lo usan para reconocer la app. No lo cambies después de compartirla."],
+  about: ["Your app is built right here in the browser. Nothing is sent to a server.", "Seu app é montado aqui mesmo, no navegador. Nada é enviado para um servidor.", "Tu app se arma aquí mismo, en el navegador. Nada se envía a un servidor."],
+  make: ["Download", "Baixar", "Descargar"], working: ["Building...", "Montando...", "Armando..."], done: ["$n is ready", "$n ficou pronto", "$n está listo"], failed: ["It did not work: $n", "Não deu certo: $n", "No funcionó: $n"],
+  page: ["Web page", "Página web", "Página web"], page_about: ["One HTML file that opens anywhere, even without internet.", "Um arquivo HTML que abre em qualquer lugar, até sem internet.", "Un archivo HTML que abre en cualquier lugar, incluso sin internet."],
+  site: ["Website and phone app", "Site e app de celular", "Sitio y app de teléfono"], site_about: ["A .zip to put on GitHub Pages or any host. Phones and computers can install it.", "Um .zip para pôr no GitHub Pages ou em qualquer hospedagem. Celulares e computadores podem instalar.", "Un .zip para poner en GitHub Pages o en cualquier hosting. Teléfonos y computadoras pueden instalarlo."],
+  on_web: ["On the web", "Na web", "En la web"], on_computer: ["For computers", "Para computador", "Para computadora"], on_phone: ["For phones", "Para celular", "Para teléfono"],
+}
+let CSS = r"""
+.ex{display:flex;flex-direction:column;gap:14px}.ex-form{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}.ex-form label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--cd-soft)}
+.ex-form input[type=text]{border:1.5px solid var(--cd-line);border-radius:9px;background:var(--cd-paper);color:var(--cd-ink);padding:7px 10px;font:inherit}
+.ex-icon{width:84px;height:84px;border-radius:20px;border:0;padding:0;cursor:pointer;box-shadow:0 2px 9px var(--cd-shade);display:grid;place-items:center;overflow:hidden;background:none}.ex-icon img{width:84px;height:84px;display:block}
+.ex-cols{display:flex;flex-direction:column;gap:9px;flex:1;min-width:230px}.ex-sw{width:36px;height:30px;border-radius:9px;border:2px solid var(--cd-card);box-shadow:0 0 0 1.3px var(--cd-line)}
+.ex-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px}
+.ex-t{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;padding:12px 13px;border:1.5px solid var(--cd-line);border-radius:14px;background:var(--cd-card)}.ex-t>.cd-icon{grid-row:span 2;color:var(--cd-accent)}.ex-t b{font-size:14.5px}.ex-t p{margin:0;grid-column:2/4;font-size:12.5px;color:var(--cd-soft)}
+.ex-t progress{grid-column:1/4;width:100%;height:6px;accent-color:var(--cd-accent);margin-top:6px}.ex-note{margin:0;font-size:13px;color:var(--cd-soft)}
+"""
+
+fn first_id(name) {
+  let s = name.normalize("NFD").replace(RegExp("[^a-zA-Z0-9]+", "g"), "").toLowerCase().replace(RegExp("^[0-9]+"), "")
+  return "br.cordel." + (s == "" ? "app" : s.slice(0, 30))
+}
+pub fn app_info(app) {
+  let p = app.p
+  let a = is_map(p.app) ? p.app : {}
+  let name = tidy_name(str(a.name ?? p.name ?? ""), "Cordel")
+  let id = RegExp("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$").test(str(a.id ?? "")) ? a.id : first_id(name)
+  # without a choice, the icon is the actor that does the most
+  let size = x => JSON.stringify(x.doc ?? nil).length
+  let star = p.actors.length == 0 ? nil : p.actors.reduce((x, y) => size(y) > size(x) ? y : x)
+  let look = a.icon != nil ? {art: a.icon} : (star?.costumes?.at(0) ?? p.scenes[0])
+  let color = safe_color(str(a.color ?? "")) ?? "#ffd8a8"
+  return {name: name, version: RegExp("^[0-9]+(\\.[0-9]+){0,3}$").test(str(a.version ?? "")) ? a.version : "1.0", id: id, lang: app.lang, color: color, look: look, icon: (n, round_ = 0, part = 0.72) => icon_png(look, color, n, round_, part)}
+}
+
+pub fn export_window(app) {
+  let w = (k, n = nil) => {
+    let t = W[k][{en: 0, pt: 1, es: 2}[app.lang] ?? 0]
+    return n == nil ? t : t.replace("$n", () => str(n))
+  }
+  if document.getElementById("ex-css") == nil {
+    let s = document.createElement("style")
+    s.id = "ex-css"
+    s.textContent = CSS
+    document.head.append(s)
+  }
+  let set_ = (k, v) => {
+    app.p.app = {...(app.p.app ?? {}), [k]: v}
+    app.changed()
+    draw()
+  }
+  let form = h("div", {class: "ex-form"})
+  let draw = async () => {
+    let info = app_info(app)
+    let field = (k, value, width) => {
+      let i = h("input", {type: "text", value: value, maxlength: "60", spellcheck: "false"})
+      i.style.width = width
+      i.addEventListener("change", () => set_(k, i.value.trim()))
+      return h("label", {}, w(k), i)
+    }
+    let pic = h("button", {type: "button", class: "ex-icon", title: w("icon"), "aria-label": w("icon")})
+    let img = h("img", {alt: ""})
+    pic.append(img)
+    pic.addEventListener("click", () => app.ed.menu(pic, [
+      ...app.p.actors.slice(0, 14).map(a => ({label: a.name, icon: "smart_toy", run: () => set_("icon", {shapes: a.costumes[a.costume]?.art.shapes ?? []})})),
+      {line: true},
+      {label: w("picture") + "...", icon: "image", run: () => app.pick_picture(art => set_("icon", art))},
+    ]))
+    let color = h("button", {type: "button", class: "ex-sw", title: w("color"), "aria-label": w("color")})
+    color.style.background = info.color
+    color.addEventListener("click", () => color_picker(app.ed, color, info.color, c => set_("color", c)))
+    form.replaceChildren(pic, h("div", {class: "ex-cols"}, h("div", {class: "ex-form"}, field("name", info.name, "200px"), field("version", info.version, "64px"), h("label", {}, w("color"), color)), h("div", {class: "ex-form", title: w("id_hint")}, field("id", info.id, "230px"))))
+    let png = await info.icon(168, 0.24)
+    img.src = URL.createObjectURL(new globalThis.Blob([png], {type: "image/png"}))
+  }
+  let lists = h("div", {class: "ex"})
+  let card = (t, players) => {
+    let go = h("button", {type: "button", class: "cd-btn small main"}, icon("download", 16), w("make"))
+    let el = h("div", {class: "ex-t", "data-target": t.id}, icon(t.icon, 32), h("b", {}, pick(t.label, app.lang)), go, h("p", {}, pick(t.about, app.lang)))
+    go.addEventListener("click", async () => {
+      let codes = app.compile_all()
+      if codes == nil {
+        win.close()
+        return nil
+      }
+      go.disabled = true
+      let bar = h("progress")
+      el.append(bar)
+      try {
+        let made = await t.make(app, codes, app_info(app), (players ?? {})[t.id], part => { if part == nil { bar.removeAttribute("value") } else { bar.value = part } })
+        app.ed.download(made.name, made.data, made.kind ?? "application/octet-stream")
+        app.ed.toast(w("done", made.name))
+      } catch e {
+        print(e.stack ?? e)
+        app.ed.toast(w("failed", str(e?.message ?? e)), "bad")
+      }
+      bar.remove()
+      go.disabled = false
+    })
+    return el
+  }
+  let show = players => {
+    lists.replaceChildren()
+    for g in ["on_web", "on_computer", "on_phone"] {
+      let list = TARGETS.filter(t => t.group == g and (t.player != true or (players ?? {})[t.id] != nil))
+      if list.length > 0 { lists.append(h("div", {}, h("h3", {class: "sd-dh"}, w(g)), h("div", {class: "ex-list"}, ...list.map(t => card(t, players))))) }
+    }
+  }
+  show(nil)
+  fetch("players/list.json").then(r => r.ok ? r.json() : nil).then(show).catch(() => nil)
+  draw()
+  let win = app.ed.dialog(w("title"), h("div", {class: "ex"}, form, lists, h("p", {class: "ex-note"}, w("about"))), [], {class: "wide"})
+}

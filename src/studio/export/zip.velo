@@ -1,0 +1,62 @@
+# Zip files, made in the browser.
+use "./bytes" { bytes_of, make, join_bytes, u16, u32, read16, read32, crc32, crc_join, squeeze }
+
+# entry: {name, data} or, for data that is already squeezed, {name, parts: [bytes or Blob], size, packed, crc}
+# more: mode (0o755 for programs), store (do not squeeze), align (start of the data at a multiple of this)
+pub async fn make_zip(entries, more = {}) {
+  let out = []
+  let index = []
+  var at = 0
+  let put = b => {
+    out.push(b)
+    at += b.length ?? b.size
+  }
+  for e in entries {
+    let name = bytes_of(e.name)
+    var parts = e.parts
+    var size = e.size
+    var packed = e.packed
+    var crc = e.crc
+    var how = 8
+    if parts == nil {
+      let d = is_str(e.data) ? bytes_of(e.data) : e.data
+      size = d.length
+      crc = crc32(d)
+      let small = e.store == true or size == 0 ? d : await squeeze(d)
+      how = e.store == true or small.length >= size ? 0 : 8
+      parts = [how == 0 ? d : small]
+      packed = how == 0 ? size : small.length
+    }
+    let head = [u16(20), u16(0x800), u16(how), u16(0), u16(0x5b99), u32(crc), u32(packed), u32(size), u16(name.length)]
+    var gap = 0
+    if e.align != nil and how == 0 { gap = (e.align - (at + 30 + name.length) % e.align) % e.align }
+    let where_ = at
+    put(join_bytes([u32(0x04034b50), ...head, u16(gap), name, make(gap)]))
+    for p in parts { put(p) }
+    index.push(join_bytes([u32(0x02014b50), u16(0x0314), ...head, u16(0), u16(0), u16(0), u16(0), u32((e.mode ?? 0o644) * 65536 + 0x80000000), u32(where_), name]))
+  }
+  let dir = join_bytes(index)
+  let start = at
+  put(dir)
+  put(join_bytes([u32(0x06054b50), u32(0), u16(index.length), u16(index.length), u32(dir.length), u32(start), u16(0)]))
+  return more.pieces == true ? {pieces: out, start: start, index: dir, end: out.at(-1)} : new globalThis.Blob(out, {type: "application/zip"})
+}
+
+# What is inside a zip: [{name, how, crc, packed, size, bytes (still squeezed), at}]
+pub fn read_zip(b) {
+  var e = b.length - 22
+  while e >= 0 and read32(b, e) != 0x06054b50 { e -= 1 }
+  if e < 0 { throw Error("zip") }
+  let n = read16(b, e + 10)
+  var at = read32(b, e + 16)
+  let out = []
+  for _ in 0..n {
+    let name_len = read16(b, at + 28)
+    let head = read32(b, at + 42)
+    let from = head + 30 + read16(b, head + 26) + read16(b, head + 28)
+    let packed = read32(b, at + 20)
+    out.push({name: new globalThis.TextDecoder().decode(b.subarray(at + 46, at + 46 + name_len)), how: read16(b, at + 10), crc: read32(b, at + 16), packed: packed, size: read32(b, at + 24), bytes: b.subarray(from, from + packed), at: from})
+    at += 46 + name_len + read16(b, at + 30) + read16(b, at + 32)
+  }
+  return out
+}

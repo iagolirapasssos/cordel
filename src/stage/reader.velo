@@ -1,0 +1,169 @@
+# From the Velo code of an actor back to blocks: what the kit writes, it can also read.
+use "../cordel/core/read" { Reader }
+use "../cordel/core/to_blocks" { Builder, collect, collect_values }
+use "../cordel/core/doc" { new_doc, add_var, put_thread }
+use "../cordel/core/util" { uid }
+
+fn less(n) = n.t == "num" ? {...n, v: 0 - n.v} : (n.t == "neg" ? n.a : {t: "neg", a: n, from: n.from, to: n.to})
+fn is_me(n) = n?.t == "name" and n.name == "me"
+# me.tick() -> "tick"
+fn me_call(n) = n?.t == "call" and n.f.t == "member" and is_me(n.f.a) ? n.f.name : nil
+fn waits_for(s, names) = s?.t == "do" and s.value.t == "await" and names.includes(me_call(s.value.a))
+# game.data.score -> {of: nil, key: "score"}
+fn var_of(n) {
+  if n?.t != "member" or n.a.t != "member" or n.a.name != "data" or n.a.a.t != "name" { return nil }
+  if n.a.a.name == "game" { return {mine: false, key: n.name} }
+  return n.a.a.name == "me" ? {mine: true, key: n.name} : nil
+}
+
+# The waits that end each round of a loop are written by the kit: take them away.
+fn clean(list) {
+  let out = []
+  for i, s in list {
+    if waits_for(s, ["tick"]) and list.at(i + 1)?.t == "continue" { continue }
+    for k in ["body", "other", "handler", "last"] { if is_list(s[k]) { s[k] = clean(s[k]) } }
+    for t in s.tests ?? [] { t.body = clean(t.body) }
+    for a in s.arms ?? [] { a.body = clean(a.body) }
+    if ["for", "while", "loop"].includes(s.t) and s.body.length > 0 and waits_for(s.body.at(-1), ["tick", "frame"]) and not (s.t == "while" and s.body.length == 1 and s.cond.t == "not") { s.body.pop() }
+    out.push(s)
+  }
+  return out
+}
+
+pub fn install_reader(kit, ctx, lists) {
+  kit.id_of = (kind, name) => {
+    let all = {actor: ctx.project().actors, scene: ctx.project().scenes, message: ctx.project().messages}[kind]?.map(x => [x.id, x.name]) ?? lists[kind]()
+    let it = all.find(x => x[1] == name)
+    if it != nil { return it[0] }
+    # a message nobody used before
+    if kind == "message" and ctx.message != nil and name != "" { return ctx.message(name) }
+    return name
+  }
+  let find_var = (v, kind = nil) => {
+    let all = (ctx.project().vars ?? []).filter(x => x.key == v.key and (v.mine ? x.of == ctx.actor().id : x.of == nil))
+    return all.at(0) ?? ctx.variable?.(v.key, v.mine ? ctx.actor().id : nil, kind)
+  }
+  let make_var = (b, v, list_wanted = nil) => {
+    let x = find_var(v)
+    if x == nil { return nil }
+    return b.make(x.kind == "list" ? "var.list" : "var.get", {v: x.id})
+  }
+  let hats = {
+    on_flag: (b, a) => b.make("start.flag"), on_click: (b, a) => b.make("start.click"), on_copy: (b, a) => b.make("start.copy"),
+    on_key: (b, a) => b.make("start.key", {key: a[0].v}), on_message: (b, a) => b.make("start.message", {m: kit.id_of("message", a[0].v)}), on_scene: (b, a) => b.make("start.scene", {s: kit.id_of("scene", a[0].v)}),
+    on_when: (b, a) => b.make("start.when", {}, {cond: a[0].body?.at(0)?.value ?? a[0].value}),
+  }
+
+  kit.reader = {
+    value: (n, b) => {
+      let v = var_of(n)
+      if v != nil { return make_var(b, v) }
+      if n.t == "await" and n.a.t == "call" and n.a.f.t == "name" and b.fns[n.a.f.name] != nil {
+        let q = b.make("mine.ask", {of: b.fns[n.a.f.name].id})
+        n.a.args.slice(1).forEach((x, i) => b.put(q, "p_" + b.fns[n.a.f.name].params[i], x))
+        return q
+      }
+      # Date().getHours()
+      if n.t == "call" and n.f.t == "member" and n.f.a.t == "call" and n.f.a.f.t == "name" and n.f.a.f.name == "Date" { return b.make("time.now", {what: n.f.name}) }
+      if n.t == "bin" and n.op == "+" and b.text_of(n).startsWith("Date().getMonth()") { return b.make("time.now", {what: "month"}) }
+      return nil
+    },
+    step: (s, b) => {
+      # me.x -= 5 is the block "change x by -5"
+      if s.t == "assign" and s.op == "-=" and s.target.t == "member" and is_me(s.target.a) {
+        return b.own_block({...s, op: "+=", value: less(s.value)}, "step")
+      }
+      if s.t == "assign" {
+        let v = var_of(s.target)
+        if v == nil { return nil }
+        let x = find_var(v)
+        if x == nil or x.kind == "list" { return nil }
+        if s.op == "=" { return b.make("var.set", {v: x.id}, {value: s.value}) }
+        if s.op == "+=" { return b.make("var.add", {v: x.id}, {by: s.value}) }
+        if s.op == "-=" { return b.make("var.add", {v: x.id}, {by: less(s.value)}) }
+        return b.make("var.set", {v: x.id}, {value: {t: "bin", op: s.op.slice(0, -1), a: s.target, b: s.value, from: s.from, to: s.to}})
+      }
+      if s.t == "while" and s.cond.t == "not" and s.body.length == 1 and waits_for(s.body[0], ["frame"]) { return b.make("time.until", {}, {cond: s.cond.a}) }
+      if s.t != "do" { return nil }
+      let n = s.value.t == "await" ? s.value.a : s.value
+      if n.t != "call" { return nil }
+      if n.f.t == "name" and b.fns[n.f.name] != nil {
+        let q = b.make("mine.call", {of: b.fns[n.f.name].id})
+        n.args.slice(1).forEach((x, i) => b.put(q, "p_" + b.fns[n.f.name].params[i], x))
+        return q
+      }
+      let a = n.args
+      if ["glide", "glide_to"].includes(me_call(n)) and a.length == (me_call(n) == "glide" ? 3 : 2) { return b.own_block({...s, value: {...s.value, a: {...n, args: [...a, {t: "str", v: "soft", from: n.to, to: n.to}]}}}, "step") }
+      match me_call(n) {
+        "turn" => {
+          let left = a[0].t == "neg" or (a[0].t == "num" and a[0].v < 0)
+          return b.make("move.turn", {side: left ? "left" : "right"}, {n: a[0].t == "neg" ? a[0].a : (left ? {...a[0], v: 0 - a[0].v} : a[0])})
+        }
+        "say_for" => { return b.make("looks.say_for", {how: a.at(2)?.v == "think" ? "think" : "say"}, {text: a[0], s: a[1]}) }
+        "stop" => { return b.make("time.stop", {what: a.at(0)?.v ?? "this"}) }
+        "tune" => { return a.at(0)?.t == "str" ? b.make("music.tune", {tune: a[0].v}) : nil }
+        "show_var" => { return show_var(b, a, "show") }
+        "hide_var" => { return show_var(b, a, "hide") }
+        _ => { return nil }
+      }
+    },
+    doc: (k, code, name) => {
+      let doc = new_doc(name)
+      let r = Reader(code)
+      let tree = clean(r.program())
+      let b = Builder(k, doc, code)
+      b.notes = r.notes
+      let names = set([])
+      let real = []
+      for s in tree {
+        if s.t == "set" and ["game", "actor"].includes(s.name) { continue }
+        if s.t == "do" and s.value.t == "call" and s.value.f.t == "member" and s.value.f.a.t == "name" and s.value.f.a.name == "actor" and hats[s.value.f.name] != nil {
+          let args = s.value.args
+          for x in args { if is_list(x.body) { x.body = clean(x.body) } }
+          real.push({hat: s.value.f.name, args: args, body: args.at(-1).body ?? [], from: args.at(-1).from})
+        } else if s.t == "fn" { real.push(s) }
+        else { real.push({hat: nil, body: [s], from: s.from}) }
+      }
+      for s in real {
+        collect(s.t == "fn" ? [s] : s.body, names)
+        collect_values(s.body, names)
+      }
+      names.delete("me")
+      for n in names { add_var(doc, n) }
+      for f in real.filter(x => x.t == "fn") { b.fns[f.name] = {id: uid("b"), params: f.params.filter(p => p != "me").map(p => b.id(p))} }
+      var y = 40
+      var x = 40
+      for s in real {
+        var list = nil
+        if s.t == "fn" {
+          let info = b.fns[s.name]
+          let d = b.make("mine.define", {title: s.name.replaceAll("_", " ")})
+          d.id = info.id
+          d.count.param = info.params.length
+          info.params.forEach((p, i) => { d.vals["param#{i}"] = p })
+          var body = s.body
+          if body.at(0)?.t == "do" and me_call(body[0].value) == "hurry" {
+            d.vals.fast = true
+            body = body.filter(z => not b.src.slice(z.from, z.to).includes("me.hurry("))
+          }
+          list = [d, ...b.steps(body, s.from)]
+        } else if s.hat != nil { list = [hats[s.hat](b, s.args), ...b.steps(s.body, s.from)] }
+        else { list = b.steps(s.body) }
+        if list.length == 0 { continue }
+        put_thread(doc.sheets[0], x, y, list)
+        y += 70 + count_of(list) * 44
+        if y > 900 {
+          y = 40
+          x += 520
+        }
+      }
+      return doc
+    },
+  }
+  fn show_var(b, a, how) {
+    if a.at(0)?.t != "str" { return nil }
+    let v = find_var({key: a[0].v, mine: true}, "old") ?? find_var({key: a[0].v, mine: false})
+    return v == nil ? nil : b.make(v.kind == "list" ? "var.show_list" : "var.show", {how: how, v: v.id})
+  }
+}
+fn count_of(list) = list.reduce((n, b) => n + 1 + values(b.bodies ?? {}).reduce((m, l) => m + 1 + count_of(l), 0), 0)

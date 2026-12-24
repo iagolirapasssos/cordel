@@ -50,8 +50,10 @@ pub fn text_width(s, font) {
 }
 pub fn fit(input) {
   let st = window.getComputedStyle(input)
-  let font = st.font == "" ? "14px sans-serif" : st.font
-  let s = input.value == "" ? (input.placeholder ?? "") : input.value
+  let font = st.font == "" ? "{st.fontWeight} {st.fontSize} {st.fontFamily}" : st.font
+  let typed = input.value == "" ? (input.placeholder ?? "") : input.value
+  # numbers are written with digits that are all as wide as a 0
+  let s = input.classList.contains("cd--number") ? typed.replace(RegExp("[0-9]", "g"), "0") : typed
   let least = Number(input.dataset.min ?? 10)
   let pad = Number.parseFloat(st.paddingLeft) + Number.parseFloat(st.paddingRight)
   input.style.width = "{ceil(clamp(text_width(s, font) + pad + 3, least, 420))}px"

@@ -45,7 +45,7 @@ pub let velo = {
   ident: velo_ident,
   reserved: n => WORDS.has(n) or n.startsWith("cordel_"),
   literal: literal,
-  empty_value: (part, g) => match part.type {
+  empty_value: (part, g) => match is_list(part.type) ? part.type[0] : part.type {
     "number" => ["0", ATOM]
     "text" => ["\"\"", ATOM]
     "bool" => ["false", ATOM]

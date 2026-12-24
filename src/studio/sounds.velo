@@ -1,0 +1,345 @@
+# The sound room: record, choose, invent and change sounds.
+use "../cordel/view/el" { h, icon, icon_button }
+use "../cordel/core/util" { uid, clone, pick }
+use "../stage/sound" { Player }
+use "../stage/synth" { make_sound, unpack_pcm, pack_pcm, resample, CHANGES, RATE }
+use "./library" { SOUNDS }
+use "./project" { unique, tidy_name, sound_from }
+
+let W = {
+  add: ["Add a sound", "Pôr um som", "Añadir un sonido"], record: ["Record", "Gravar", "Grabar"], stop_record: ["Stop recording", "Parar de gravar", "Parar de grabar"], file: ["Sound from a file", "Som de um arquivo", "Sonido de un archivo"], invent: ["Invent an effect", "Inventar um efeito", "Inventar un efecto"],
+  empty: ["This actor has no sounds yet.", "Este ator ainda não tem sons.", "Este actor todavía no tiene sonidos."], no_mic: ["The browser did not allow the microphone.", "O navegador não liberou o microfone.", "El navegador no permitió el micrófono."], too_long: ["Only the first 60 seconds were kept.", "Só os primeiros 60 segundos foram guardados.", "Solo se guardaron los primeros 60 segundos."],
+  faster: ["Faster", "Mais rápido", "Más rápido"], slower: ["Slower", "Mais devagar", "Más lento"], louder: ["Louder", "Mais alto", "Más fuerte"], softer: ["Softer", "Mais baixo", "Más suave"], backwards: ["Backwards", "De trás para frente", "Al revés"], fade_in: ["Fade in", "Começar baixinho", "Empezar suave"], fade_out: ["Fade out", "Terminar baixinho", "Terminar suave"], echo: ["Echo", "Eco", "Eco"], robot: ["Robot", "Robô", "Robot"],
+  cut: ["Cut this part", "Cortar esta parte", "Cortar esta parte"], keep: ["Keep only this part", "Ficar só com esta parte", "Quedarse solo con esta parte"], hint: ["Drag over the wave to choose a part.", "Arraste sobre a onda para escolher um pedaço.", "Arrastra sobre la onda para elegir una parte."], seconds: ["seconds", "segundos", "segundos"],
+  coin: ["Coin", "Moeda", "Moneda"], jump: ["Jump", "Pulo", "Salto"], laser: ["Laser", "Laser", "Láser"], boom: ["Explosion", "Explosão", "Explosión"], hit: ["Hit", "Batida", "Golpe"], power: ["Power", "Poder", "Poder"], beep: ["Beep", "Bipe", "Pitido"],
+  use_it: ["Use this sound", "Usar este som", "Usar este sonido"], again: ["Another one", "Outro", "Otro"],
+}
+let CSS = r"""
+.sr{display:flex;flex:1;min-width:0;min-height:0}.sr-list{width:132px;flex:none;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:7px;border-inline-end:1px solid var(--cd-line);background:var(--cd-panel)}
+.sr-list .sd-card{flex:none;flex-direction:row;padding:8px 6px;gap:6px}.sr-list .sd-card span{text-align:start}
+.sr-main{flex:1;min-width:0;overflow:auto;padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+.sr-wave{width:100%;height:190px;border-radius:14px;background:var(--cd-card);border:1.5px solid var(--cd-line);touch-action:none;cursor:text}
+.sr-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sr-row input[type=text]{border:1.5px solid var(--cd-line);border-radius:9px;background:var(--cd-paper);color:var(--cd-ink);padding:8px 11px;font-weight:600;width:200px}
+.sr-hint{color:var(--cd-soft);margin:0;font-size:13px}.sr-rec{background:#c8341c!important;border-color:#c8341c!important;color:#fff!important}
+"""
+let KINDS = {
+  coin: r => ({wave: "square", f: [600 + r() * 700], t: 0.25 + r() * 0.3, d: 3 + r() * 2, gain: 0.4, steps: r() < 0.5 ? [1, 1.335, 1.335, 1.335] : [1, 1.26, 1.5, 2]}),
+  jump: r => ({wave: r() < 0.5 ? "square" : "triangle", f: [140 + r() * 160, 420 + r() * 500], t: 0.15 + r() * 0.25, d: 2 + r() * 2, gain: 0.45}),
+  laser: r => ({wave: ["saw", "square", "triangle"][Math.floor(r() * 3)], f: [900 + r() * 1400, 90 + r() * 260], t: 0.12 + r() * 0.3, d: 2 + r() * 3, gain: 0.45, vib: r() < 0.4 ? [20 + r() * 30, 0.12] : [0, 0]}),
+  boom: r => ({parts: [{wave: "noise", f: [1500 + r() * 4000, 120 + r() * 300], t: 0.5 + r() * 0.9, d: 4 + r() * 3, gain: 0.8, low: r() * 0.7, seed: Math.floor(r() * 9999)}, {wave: "sine", f: [90 + r() * 80, 30], t: 0.4 + r() * 0.4, d: 4, gain: 0.7}]}),
+  hit: r => ({parts: [{wave: "noise", f: [3000 + r() * 6000, 600], t: 0.05 + r() * 0.1, d: 5, gain: 0.6, seed: Math.floor(r() * 9999)}, {wave: "square", f: [150 + r() * 250, 50 + r() * 60], t: 0.08 + r() * 0.15, d: 5, gain: 0.5}]}),
+  power: r => ({wave: ["square", "triangle", "saw"][Math.floor(r() * 3)], f: [220 + r() * 260], t: 0.4 + r() * 0.5, d: 1 + r() * 2, gain: 0.35, steps: r() < 0.5 ? [1, 1.26, 1.5, 2, 2.52, 3] : [1, 1.12, 1.26, 1.33, 1.5, 1.68, 1.89, 2], vib: [r() * 12, r() * 0.03]}),
+  beep: r => ({wave: ["sine", "square", "triangle"][Math.floor(r() * 3)], f: [260 + r() * 1200], t: 0.08 + r() * 0.25, d: 1 + r() * 4, gain: 0.45}),
+}
+
+pub class SoundRoom {
+  fn init(app) {
+    self.app = app
+    self.player = Player()
+    self.root = nil
+    self.at = 0
+    self.part = nil
+    self.rec = nil
+    self.points = {}
+  }
+  fn w(k) = W[k][{en: 0, pt: 1, es: 2}[self.app.lang] ?? 0]
+  fn list() {
+    let a = self.app.now()
+    if a.sounds == nil { a.sounds = [] }
+    return a.sounds
+  }
+  fn sound() = self.list().at(self.at)
+  fn open(room) {
+    if self.root == nil {
+      let s = document.createElement("style")
+      s.textContent = CSS
+      document.head.append(s)
+      self.root = h("div", {class: "sr"})
+    }
+    if not Object.is(self.root.parentElement, room) { room.replaceChildren(self.root) }
+    self.shown = true
+    self.at = clamp(self.at, 0, max(0, self.list().length - 1))
+    self.draw()
+  }
+  fn close() {
+    if self.shown == true { self.root.remove() }
+    self.shown = false
+    self.player.stop()
+  }
+  # The sound as points, ready to draw and change.
+  async fn wave_of(s) {
+    if s.pcm != nil { return s.rate != nil and s.rate != RATE ? resample(unpack_pcm(s.pcm), s.rate / RATE) : unpack_pcm(s.pcm) }
+    if s.synth != nil { return make_sound(s.synth) }
+    if self.points[s.id] == nil { self.points[s.id] = to_points(await self.player.decode(s.src)) }
+    return self.points[s.id]
+  }
+  fn add(s) {
+    s.name = unique(s.name, self.list().map(x => x.name))
+    self.list().push(s)
+    self.at = self.list().length - 1
+    self.part = nil
+    self.app.changed({names: true})
+    self.draw()
+  }
+  async fn play(s, part = nil) {
+    self.player.stop()
+    var p = await self.wave_of(s)
+    if part != nil { p = p.slice(floor(part[0] * p.length), ceil(part[1] * p.length)) }
+    self.player.play(self.player.from_points(p))
+  }
+  # A sound that was changed is kept as points: 16 bits, 22050 per second.
+  fn put_points(s, p) {
+    for k in ["synth", "src", "rate"] { Reflect.deleteProperty(s, k) }
+    s.pcm = pack_pcm(p)
+    self.app.changed()
+    self.draw()
+  }
+
+  fn draw() {
+    let app = self.app
+    let list = self.list()
+    let cards = list.map((s, i) => {
+      let b = h("div", {class: "sd-card" + (i == self.at ? " on" : ""), role: "button", tabindex: "0", title: s.name}, icon("music_note", 18), h("span", {}, s.name))
+      let go = () => {
+        self.at = i
+        self.part = nil
+        self.draw()
+        self.play(s)
+      }
+      b.addEventListener("click", go)
+      b.addEventListener("keydown", e => { if e.key == "Enter" and Object.is(e.target, b) { go() } })
+      return b
+    })
+    let add = h("button", {type: "button", class: "cd-btn small main"}, icon("add", 17), self.w("add"))
+    add.addEventListener("click", () => app.ed.menu(add, [
+      {label: app.say("from_library"), icon: "library_music", run: () => self.library()},
+      {label: self.w("record"), icon: "mic", run: () => self.record()},
+      {label: self.w("invent"), icon: "casino", run: () => self.invent()},
+      {label: self.w("file"), icon: "upload_file", run: () => app.pick_file("audio/*", f => self.from_file(f))},
+    ]))
+    let main = h("div", {class: "sr-main"})
+    self.root.replaceChildren(h("div", {class: "sr-list"}, ...cards, add), main)
+    if self.rec != nil {
+      let b = h("button", {type: "button", class: "cd-btn sr-rec"}, icon("stop", 19), self.w("stop_record"))
+      b.addEventListener("click", () => self.rec.stop())
+      main.append(h("div", {class: "sr-row"}, b))
+      return nil
+    }
+    let s = self.sound()
+    if s == nil {
+      main.append(h("p", {class: "sr-hint"}, self.w("empty")))
+      return nil
+    }
+    let name = h("input", {type: "text", value: s.name, maxlength: "40", "aria-label": app.say("name")})
+    name.addEventListener("change", () => {
+      s.name = unique(tidy_name(name.value, s.name), list.filter(x => not Object.is(x, s)).map(x => x.name))
+      app.changed({names: true})
+      self.draw()
+    })
+    let play = h("button", {type: "button", class: "cd-btn main"}, icon("play_arrow", 20), app.say("listen"))
+    play.addEventListener("click", () => self.play(s, self.part))
+    let time = h("span", {class: "sd-xy"})
+    let cv = h("canvas", {class: "sr-wave", "aria-label": s.name})
+    let del = icon_button("delete", app.say("remove"), () => {
+      let i = self.at
+      list.splice(i, 1)
+      self.at = max(0, i - 1)
+      app.changed({names: true})
+      self.draw()
+      app.offer(app.say("removed", s.name), () => {
+        list.splice(min(i, list.length), 0, s)
+        app.changed({names: true})
+        self.draw()
+      })
+    })
+    let undo_ = icon_button("undo", app.say("undo"), () => {
+      let old = self.before?.[s.id]?.pop()
+      if old == nil { return nil }
+      for k in ["synth", "src", "pcm", "rate"] { Reflect.deleteProperty(s, k) }
+      Object.assign(s, old)
+      Reflect.deleteProperty(self.points, s.id)
+      app.changed()
+      self.draw()
+    })
+    undo_.disabled = (self.before?.[s.id] ?? []).length == 0
+    let changes = h("div", {class: "sr-row"})
+    let change = async f => {
+      let p = await self.wave_of(s)
+      if self.before == nil { self.before = {} }
+      if self.before[s.id] == nil { self.before[s.id] = [] }
+      self.before[s.id].push(clone(s))
+      if self.before[s.id].length > 20 { self.before[s.id].shift() }
+      let a = floor((self.part?.at(0) ?? 0) * p.length)
+      let z = ceil((self.part?.at(1) ?? 1) * p.length)
+      let out = f(p, a, z)
+      self.part = nil
+      if out.length < 20 { return nil }
+      self.put_points(s, out)
+      self.play(s)
+    }
+    for k in keys(CHANGES) {
+      let b = h("button", {type: "button", class: "cd-btn small"}, icon({faster: "fast_forward", slower: "fast_rewind", louder: "volume_up", softer: "volume_off", backwards: "replay", fade_in: "trending_up", fade_out: "trending_down", echo: "graphic_eq", robot: "smart_toy"}[k], 16), self.w(k))
+      b.addEventListener("click", () => change((p, a, z) => glue(p.slice(0, a), CHANGES[k](p.slice(a, z)), p.slice(z))))
+      changes.append(b)
+    }
+    let cut = h("button", {type: "button", class: "cd-btn small"}, icon("content_cut", 16), self.w("cut"))
+    cut.addEventListener("click", () => change((p, a, z) => glue(p.slice(0, a), p.slice(z))))
+    let keep = h("button", {type: "button", class: "cd-btn small"}, icon("tune", 16), self.w("keep"))
+    keep.addEventListener("click", () => change((p, a, z) => p.slice(a, z)))
+    let parts = h("div", {class: "sr-row"}, cut, keep)
+    parts.hidden = true
+    main.append(h("div", {class: "sr-row"}, name, play, time, h("span", {class: "cd-grow"}), undo_, del), cv, h("p", {class: "sr-hint"}, self.w("hint")), parts, changes)
+    self.wave_of(s).then(p => {
+      time.textContent = "{round(p.length / RATE, 2)} {self.w("seconds")}"
+      self.draw_wave(cv, p)
+      let at = e => {
+        let r = cv.getBoundingClientRect()
+        return clamp((e.clientX - r.left) / r.width, 0, 1)
+      }
+      cv.addEventListener("pointerdown", e => {
+        cv.setPointerCapture(e.pointerId)
+        let a = at(e)
+        let move = m => {
+          let b = at(m)
+          self.part = abs(b - a) < 0.01 ? nil : [min(a, b), max(a, b)]
+          parts.hidden = self.part == nil
+          self.draw_wave(cv, p)
+        }
+        let end = () => {
+          cv.removeEventListener("pointermove", move)
+          cv.removeEventListener("pointerup", end)
+        }
+        move(e)
+        cv.addEventListener("pointermove", move)
+        cv.addEventListener("pointerup", end)
+      })
+    }).catch(() => { time.textContent = "?" })
+  }
+  fn draw_wave(cv, p) {
+    let w = max(200, cv.clientWidth * 2)
+    let hh = max(100, cv.clientHeight * 2)
+    cv.width = w
+    cv.height = hh
+    let c = cv.getContext("2d")
+    let st = window.getComputedStyle(self.root)
+    let accent = st.getPropertyValue("--cd-accent").trim()
+    if self.part != nil {
+      c.fillStyle = accent
+      c.globalAlpha = 0.18
+      c.fillRect(self.part[0] * w, 0, (self.part[1] - self.part[0]) * w, hh)
+      c.globalAlpha = 1
+    }
+    c.fillStyle = accent
+    let step = p.length / (w / 3)
+    var x = 0
+    while x < w / 3 {
+      var top = 0
+      let z = Math.min(p.length, Math.floor((x + 1) * step))
+      var i = Math.floor(x * step)
+      let hop = Math.max(1, Math.floor((z - i) / 60))
+      while i < z {
+        top = Math.max(top, Math.abs(p[i]))
+        i += hop
+      }
+      let t = Math.max(2, top * hh * 0.92)
+      c.fillRect(x * 3, (hh - t) / 2, 2, t)
+      x += 1
+    }
+  }
+
+  # ---------- where sounds come from ----------
+  fn library() {
+    let grid = h("div", {class: "sd-lib"})
+    let win = self.app.ed.dialog(self.app.say("from_library"), grid, [], {class: "wide"})
+    for s in SOUNDS {
+      let b = h("button", {type: "button", class: "sd-card"}, icon("music_note", 26), h("span", {}, pick(s.name, self.app.lang)))
+      b.addEventListener("pointerenter", e => { if e.pointerType == "mouse" { self.play(s) } })
+      b.addEventListener("click", () => {
+        win.close()
+        self.add(sound_from(s.id, self.app.lang))
+      })
+      grid.append(b)
+    }
+  }
+  fn invent() {
+    var spec = nil
+    let box = h("div", {class: "sr-row"})
+    for k in keys(KINDS) {
+      let b = h("button", {type: "button", class: "cd-btn"}, icon("casino", 17), self.w(k))
+      b.addEventListener("click", () => {
+        spec = KINDS[k](() => Math.random())
+        spec.name = self.w(k)
+        self.play({id: "try", synth: spec})
+      })
+      box.append(b)
+    }
+    self.app.ed.dialog(self.w("invent"), box, [{label: self.app.say("cancel")}, {label: self.w("use_it"), main: true, run: () => {
+      if spec == nil { return false }
+      let name = spec.name
+      Reflect.deleteProperty(spec, "name")
+      self.add({id: uid("z"), name: name, synth: spec})
+    }}])
+  }
+  async fn from_file(f) {
+    try {
+      let c = self.player.wake()
+      let b = await c.decodeAudioData(await f.arrayBuffer())
+      self.keep_points(to_points(b), tidy_name(f.name.replace(RegExp("\\.[a-zA-Z0-9]+$"), ""), "1"))
+    } catch e { self.app.ed.toast(self.app.say("bad_file"), "bad") }
+  }
+  fn keep_points(p, name) {
+    if p.length > RATE * 60 { self.app.ed.toast(self.w("too_long")) }
+    self.add({id: uid("z"), name: name, pcm: pack_pcm(p.slice(0, RATE * 60))})
+  }
+  async fn record() {
+    var stream = nil
+    try { stream = await window.navigator.mediaDevices.getUserMedia({audio: true}) } catch e { return self.app.ed.toast(self.w("no_mic"), "bad") }
+    let r = new window.MediaRecorder(stream)
+    let parts = []
+    r.ondataavailable = e => parts.push(e.data)
+    r.onstop = async () => {
+      self.rec = nil
+      for t in stream.getTracks() { t.stop() }
+      try {
+        let b = await self.player.wake().decodeAudioData(await (new window.Blob(parts, {type: r.mimeType})).arrayBuffer())
+        self.keep_points(no_silence(to_points(b)), self.w("record"))
+      } catch e {
+        self.app.ed.toast(self.app.say("bad_file"), "bad")
+        self.draw()
+      }
+    }
+    self.rec = r
+    r.start()
+    self.draw()
+    setTimeout(() => { if Object.is(self.rec, r) { r.stop() } }, 60000)
+  }
+}
+# One channel, 22050 points per second.
+fn to_points(b) {
+  let n = b.length
+  var out = b.getChannelData(0)
+  if b.numberOfChannels > 1 {
+    let r = b.getChannelData(1)
+    let both = new window.Float32Array(n)
+    for i in 0..n { both[i] = (out[i] + r[i]) / 2 }
+    out = both
+  }
+  return b.sampleRate == RATE ? out.slice() : resample(out, b.sampleRate / RATE)
+}
+fn glue(...parts) {
+  let out = new window.Float32Array(parts.reduce((n, p) => n + p.length, 0))
+  var at = 0
+  for p in parts {
+    out.set(p, at)
+    at += p.length
+  }
+  return out
+}
+# Takes away the silence before and after somebody speaks.
+fn no_silence(p) {
+  var a = 0
+  while a < p.length and Math.abs(p[a]) < 0.015 { a += 1 }
+  var z = p.length
+  while z > a and Math.abs(p[z - 1]) < 0.015 { z -= 1 }
+  return z - a < 400 ? p : p.slice(max(0, a - 600), min(p.length, z + 1500))
+}

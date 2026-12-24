@@ -1,0 +1,326 @@
+# The stage as a piece of a page: the drawing, the values on top of it, the question box, the buttons
+# for phones. The Studio and the finished games use the same one.
+#
+#   let s = Screen(element, {kept, keep, error, ended, ...})
+#   s.load(project)      shows it
+#   s.play(programs)     programs: {actor id: javascript made by Velo}
+use "./engine" { Game }
+use "./sound" { Player }
+use "./art" { load_pictures }
+
+pub let SCREEN = r"""
+.st{position:relative;overflow:hidden;background:#fff;touch-action:none;user-select:none;-webkit-user-select:none;margin:auto;container-type:size}
+.st>canvas{display:block;width:100%;height:100%;outline:0}
+.st .st-vals{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+.st .st-val{position:absolute;display:flex;align-items:center;gap:6px;font:600 12px/1 "Atkinson Hyperlegible",system-ui,sans-serif;color:#1c2230;background:#ffffffee;border:1px solid #1c223030;border-radius:8px;padding:4px 5px 4px 8px;white-space:nowrap}
+.st .st-val b{background:var(--c,#d9622b);color:#fff;border-radius:5px;padding:3px 7px;min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
+.st .st-val.st-big{background:none;border:0;padding:0;font-size:30px;font-weight:800;color:#fff;text-shadow:0 2px 0 #0008,0 0 5px #0008}.st .st-val.st-big span{display:none}.st .st-val.st-big b{background:none;padding:0;text-shadow:inherit}
+.st .st-val i{display:block;width:84px;height:10px;border-radius:5px;background:#1c223025;overflow:hidden}.st .st-val i:before{content:"";display:block;height:100%;width:var(--p,0%);background:var(--c,#d9622b)}
+.st .st-list{flex-direction:column;align-items:stretch;gap:3px;min-width:96px;max-height:170px;overflow:auto;padding:6px;pointer-events:auto}.st .st-list span{text-align:center}.st .st-list div{display:flex;gap:6px;align-items:center;color:#677}.st .st-list b{flex:1;text-align:left;font-weight:600;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.st .st-slide{pointer-events:auto;flex-wrap:wrap;width:min-content}.st .st-slide input{width:104px;height:16px;margin:0;accent-color:var(--c)}
+.st form{position:absolute;left:2cqw;right:2cqw;bottom:2.4cqh;display:flex;flex-wrap:wrap;gap:8px;background:#fff;border:2px solid #1c223040;border-radius:12px;padding:8px;font:600 16px "Atkinson Hyperlegible",system-ui,sans-serif;color:#1c2230;z-index:4}
+.st form[hidden]{display:none}.st form p{margin:2px 4px;flex-basis:100%}.st form p:empty{display:none}.st form input{flex:1;min-width:0;font:inherit;color:inherit;background:#f2f4f8;border:1px solid #1c223030;border-radius:8px;padding:8px 10px}.st form button{font:inherit;border:0;border-radius:8px;background:#1f6b4f;color:#fff;padding:0 16px;min-height:40px;cursor:pointer}
+.st-pad{position:absolute;inset:auto 0 0;display:flex;justify-content:space-between;align-items:end;padding:max(12px,env(safe-area-inset-bottom)) 14px;pointer-events:none;z-index:3}.st-pad[hidden]{display:none}
+.st-pad div{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:5px}.st-pad div+div{display:flex;flex-direction:row-reverse;gap:9px;flex-wrap:wrap;max-width:46%}
+.st-pad button{pointer-events:auto;touch-action:none;border:1.5px solid #ffffffb0;background:#1c223075;color:#fff;border-radius:14px;font:700 15px system-ui,sans-serif;min-width:52px;height:52px;padding:0 10px;-webkit-user-select:none;user-select:none}.st-pad div+div button{border-radius:30px;min-width:62px;height:62px}.st-pad button.on{background:#ffffffd0;color:#1c2230}
+.st-pad svg{width:24px;height:24px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+"""
+let ARROWS = {left: "M15 5 8 12l7 7", right: "M9 5l7 7-7 7", up: "M5 15l7-7 7 7", down: "M5 9l7 7 7-7"}
+let SVG = "http://www.w3.org/2000/svg"
+let Program = Object.getPrototypeOf(async fn() { return nil }).constructor
+
+fn tag(name, cls = "", kids = []) {
+  let e = document.createElement(name)
+  if cls != "" { e.className = cls }
+  for k in kids { e.append(k) }
+  return e
+}
+pub fn show_value(v) {
+  if is_float(v) { return str(round(v, 2)) }
+  if is_list(v) { return v.map(show_value).join(" ") }
+  if v == true or v == false { return v ? "true" : "false" }
+  return str(v ?? "")
+}
+
+pub class Screen {
+  fn init(el, opts = {}) {
+    self.el = el
+    self.opts = opts
+    self.audio = Player()
+    self.looks = new Map()
+    self.game = nil
+    self.project = nil
+    self.canvas = tag("canvas")
+    self.canvas.tabIndex = 0
+    self.canvas.setAttribute("role", "img")
+    self.vals = tag("div", "st-vals")
+    self.box = tag("form")
+    self.box.hidden = true
+    el.classList.add("st")
+    el.replaceChildren(self.canvas, self.vals, self.box)
+    self.pad = nil
+    self.touch = window.matchMedia?.("(pointer: coarse)")?.matches == true
+    self.listen()
+    new window.ResizeObserver(() => self.fit()).observe(el)
+    let again = now => {
+      if self.game != nil {
+        self.game.frame(now)
+        self.show_values()
+      }
+      requestAnimationFrame(again)
+    }
+    requestAnimationFrame(again)
+  }
+  async fn load(project, state = nil) {
+    self.project = project
+    self.game?.stop()
+    await load_pictures([...(project.scenes ?? []), ...(project.actors ?? []).flatMap(a => a.costumes ?? [])].map(c => c.art))
+    if not Object.is(self.project, project) { return nil }
+    self.fresh_game()
+  }
+  fn fresh_game() {
+    let o = self.opts
+    self.game = Game(self.project, {
+      canvas: self.canvas, audio: self.audio, looks: self.looks, kept: o.kept ?? {}, keep: o.keep, error: o.error, drawn: o.drawn, loudness: o.loudness,
+      ended: () => {
+        self.stop()
+        o.ended?.()
+      },
+      asking: (text, done) => self.ask(text, done),
+    })
+    window.game = self.game
+    self.vals.replaceChildren()
+    self.val_els = new Map()
+    self.fit()
+  }
+  async fn play(programs) {
+    self.audio.wake()
+    self.game?.stop()
+    self.fresh_game()
+    let g = self.game
+    # sounds are made before the start, so the first one is not late
+    let sounds = [self.project.stage, ...(self.project.actors ?? [])].flatMap(a => a?.sounds ?? [])
+    await self.audio.load(sounds)
+    for id, code in programs {
+      try { await self.run(code) } catch e { self.opts.error?.(str(e?.message ?? e), g.role(id).def.name) }
+      if not Object.is(self.game, g) { return nil }
+    }
+    g.start()
+    self.canvas.focus?.({preventScroll: true})
+    self.show_pad()
+  }
+  # Runs a few blocks of one actor, with the game stopped or going.
+  async fn try_(id, code) {
+    self.audio.wake()
+    if self.game?.running != true {
+      self.fresh_game()
+      self.game.running = true
+    }
+    let g = self.game
+    let role = g.role(id)
+    let before = role.scripts.length
+    try { await self.run(code) } catch e { return self.opts.error?.(str(e?.message ?? e), role.def.name) }
+    let made = role.scripts.splice(before)
+    let a = g.everyone().find(x => Object.is(x.role, role))
+    if a != nil { for s in made { g.launch(a, s) } }
+  }
+  async fn run(code) {
+    # made by Velo from the blocks: a module that only needs the runtime
+    await Program(str(code).replace(RegExp("^export ", "gm"), ""))()
+  }
+  fn stop() {
+    self.game?.stop()
+    if self.pad != nil { self.pad.hidden = true }
+  }
+  # Back to how the project is.
+  fn reset() {
+    self.stop()
+    self.fresh_game()
+  }
+
+  fn fit() {
+    let r = self.el.getBoundingClientRect()
+    let g = self.game
+    if g == nil or r.width < 4 { return nil }
+    let w = clamp(round(r.width * min(window.devicePixelRatio ?? 1, 2.5)), g.w, 2200)
+    if self.canvas.width != w {
+      self.canvas.width = w
+      self.canvas.height = round(w * g.h / g.w)
+      g.dirty = true
+    }
+    self.vals.style.width = "{g.w}px"
+    self.vals.style.height = "{g.h}px"
+    self.vals.style.transform = "scale({r.width / g.w})"
+  }
+  fn place(e) {
+    let r = self.canvas.getBoundingClientRect()
+    return [(e.clientX - r.left) / r.width * self.game.w - self.game.w / 2, self.game.h / 2 - (e.clientY - r.top) / r.height * self.game.h]
+  }
+  fn listen() {
+    let c = self.canvas
+    c.addEventListener("pointerdown", e => {
+      if self.game == nil or e.button > 0 { return nil }
+      c.focus({preventScroll: true})
+      try { c.setPointerCapture(e.pointerId) } catch x { x }
+      let [x, y] = self.place(e)
+      if self.game.running { self.game.press(x, y) } else { self.opts.pick?.("down", x, y) }
+      e.preventDefault()
+    })
+    c.addEventListener("pointermove", e => {
+      if self.game == nil { return nil }
+      let [x, y] = self.place(e)
+      if self.game.running { self.game.drag(x, y) } else { self.opts.pick?.("move", x, y) }
+    })
+    for n in ["pointerup", "pointercancel"] {
+      c.addEventListener(n, e => {
+        if self.game == nil { return nil }
+        if self.game.running { self.game.release() } else { self.opts.pick?.("up", 0, 0) }
+      })
+    }
+    window.addEventListener("keydown", e => {
+      if self.game?.running != true or e.target?.tagName == "INPUT" or e.ctrlKey or e.metaKey or e.altKey { return nil }
+      self.game.key_press(e.key)
+      if [" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Backspace"].includes(e.key) { e.preventDefault() }
+    })
+    window.addEventListener("keyup", e => self.game?.key_release(e.key))
+    window.addEventListener("blur", () => self.game?.keys?.clear())
+    self.box.addEventListener("submit", e => {
+      e.preventDefault()
+      let f = self.answering
+      self.answering = nil
+      f?.(self.box.querySelector("input").value)
+    })
+  }
+  fn ask(text, done) {
+    if text == nil {
+      self.box.hidden = true
+      if document.activeElement?.tagName == "INPUT" { self.canvas.focus({preventScroll: true}) }
+      return nil
+    }
+    self.answering = done
+    let p = tag("p", "", [text])
+    let i = tag("input")
+    i.setAttribute("aria-label", text == "" ? "?" : text)
+    i.autocomplete = "off"
+    let b = tag("button", "", ["OK"])
+    self.box.replaceChildren(p, i, b)
+    self.box.hidden = false
+    i.focus()
+  }
+
+  # ---------- the values on the stage ----------
+  fn show_values() {
+    let g = self.game
+    var y = 6
+    for v in self.project.vars ?? [] {
+      var it = self.val_els.get(v.id)
+      if g.shown_vars[v.id] != true {
+        if it != nil {
+          it.el.remove()
+          self.val_els.delete(v.id)
+        }
+        continue
+      }
+      let home = v.of == nil ? g.data : g.find(v.of)?.data
+      if home == nil { continue }
+      let now = home[v.key]
+      if it == nil {
+        it = self.value_el(v, home)
+        self.val_els.set(v.id, it)
+        self.vals.append(it.el)
+      }
+      let t = v.kind == "list" ? (now ?? []).slice(0, 200).map(show_value).join("\n") : show_value(now)
+      if it.was != t {
+        it.was = t
+        it.show(now, t)
+      }
+      if v.at != nil { it.el.style.cssText = "left:{v.at[0]}px;top:{v.at[1]}px;--c:{v.color ?? "#d9622b"};--p:{it.p ?? 0}%" } else {
+        it.el.style.cssText = "left:6px;top:{y}px;--c:{v.color ?? "#d9622b"};--p:{it.p ?? 0}%"
+        y += it.tall ?? 27
+      }
+    }
+  }
+  fn value_el(v, home) {
+    let el = tag("div", "st-val" + (v.kind == "list" ? " st-list" : (v.look == "big" ? " st-big" : (v.look == "slider" ? " st-slide" : ""))), [tag("span", "", [v.name])])
+    el.dataset.id = v.id
+    let it = {el: el, was: nil, p: 0, tall: v.look == "big" ? 38 : 27}
+    if v.kind == "list" {
+      it.show = (now, t) => {
+        el.replaceChildren(el.firstChild, ...(now ?? []).slice(0, 200).map((x, i) => tag("div", "", [str(i + 1), tag("b", "", [show_value(x)])])))
+        it.tall = el.offsetHeight + 5
+      }
+      return it
+    }
+    if v.look == "bar" {
+      let i = tag("i")
+      el.append(i)
+      it.show = (now, t) => {
+        let [a, b] = v.range ?? [0, 100]
+        it.p = clamp((Number(now) - a) / (b - a) * 100, 0, 100)
+        el.title = t
+      }
+      return it
+    }
+    let b = tag("b")
+    el.append(b)
+    if v.look == "slider" {
+      let i = tag("input")
+      i.type = "range"
+      i.min = str((v.range ?? [0, 100])[0])
+      i.max = str((v.range ?? [0, 100])[1])
+      i.setAttribute("aria-label", v.name)
+      i.addEventListener("input", () => { home[v.key] = Number(i.value) })
+      el.append(i)
+      it.tall = 50
+      it.show = (now, t) => {
+        b.textContent = t
+        i.value = str(now)
+      }
+      return it
+    }
+    it.show = (now, t) => { b.textContent = t }
+    return it
+  }
+
+  # ---------- buttons for phones ----------
+  # Only the keys that the scripts really use get a button.
+  fn show_pad() {
+    let used = set([])
+    let all = [...self.game.roles.flatMap(r => r.scripts.filter(s => s.kind == "key").map(s => str(s.arg))), ...(self.project.keys ?? [])]
+    for k in all { used.add(k == "any" ? "space" : k) }
+    if self.pad != nil { self.pad.remove() }
+    self.pad = nil
+    if not self.touch or used.size == 0 { return nil }
+    let button = k => {
+      let b = tag("button")
+      b.type = "button"
+      b.setAttribute("aria-label", k)
+      if ARROWS[k] != nil {
+        let s = document.createElementNS(SVG, "svg")
+        s.setAttribute("viewBox", "0 0 24 24")
+        let p = document.createElementNS(SVG, "path")
+        p.setAttribute("d", ARROWS[k])
+        s.append(p)
+        b.append(s)
+        b.style.gridArea = {up: "1/2", left: "2/1", down: "2/2", right: "2/3"}[k]
+      } else { b.textContent = k == "space" ? "A" : k.toUpperCase() }
+      b.addEventListener("pointerdown", e => {
+        e.preventDefault()
+        b.className = "on"
+        try { b.setPointerCapture(e.pointerId) } catch x { x }
+        self.game.key_press(k)
+      })
+      for n in ["pointerup", "pointercancel"] {
+        b.addEventListener(n, () => {
+          b.className = ""
+          self.game.key_release(k)
+        })
+      }
+      return b
+    }
+    let arrows = ["up", "left", "down", "right"].filter(k => used.has(k))
+    let more = [...used].filter(k => ARROWS[k] == nil).slice(0, 6)
+    self.pad = tag("div", "st-pad", [tag("div", "", arrows.map(button)), tag("div", "", more.map(button))])
+    (self.opts.pad_in ?? self.el).append(self.pad)
+  }
+}

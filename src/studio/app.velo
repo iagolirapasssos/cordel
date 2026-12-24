@@ -1,0 +1,509 @@
+# The Studio: one editor of blocks, a stage that is always alive, and the project around them.
+use "../cordel/view/editor" { Editor }
+use "../cordel/view/el" { h, icon, icon_button }
+use "../cordel/core/history" { History }
+use "../cordel/core/util" { uid, clone, pick }
+use "../cordel/core/doc" { new_doc }
+use "../cordel/core/generate" { generate }
+use "../cordel/core/to_blocks" { code_to_doc }
+use "../cordel/themes" { THEMES }
+use "../stage/kit" { stage_kit, EXTENSIONS }
+use "../site/common" { remember, recall }
+use "./words" { word }
+use "./style" { STYLE }
+use "./project" { new_project, actor_from, blank_actor, scene_from, sound_from, unique, tidy_name, var_key, read_project, for_player, keep_project, kept_project }
+use "./cast" { stage_panel }
+use "./dialogs" as dialogs
+use "./games" { open_game }
+use "./tunes" as tunes
+use "./paint" { Paint }
+use "./sounds" { SoundRoom }
+
+pub class Studio {
+  fn init(target, lang) {
+    let s = document.createElement("style")
+    s.textContent = STYLE
+    document.head.append(s)
+    self.lang = lang
+    self.p = new_project(lang)
+    self.at = self.p.actors[0].id
+    self.tab = "blocks"
+    self.running = false
+    self.memory = {}          # undo steps and view of each actor
+    self.kit = stage_kit({project: () => self.p, actor: () => self.now(), make: (kind, done) => dialogs.make(self, kind, done), manage: () => dialogs.manage(self), message: name => self.new_message(name).id, variable: (key, of, kind) => self.new_var(key, of)})
+    tunes.install(self.kit)
+    self.kit.show_for(false, [])
+    self.top = h("div", {class: "sd-top"})
+    self.ed = Editor(target, self.kit, {
+      lang: lang, theme: recall("theme") ?? "auto", skin: recall("skin") ?? "paper", widths: self.old_widths(), bar: "own", side: ["code", "look", "problems"],
+      panels: [{id: "stage", label: {en: "Stage", pt: "Palco", es: "Escenario"}, icon: "theaters", draw: (ed, el) => stage_panel(self, el)}],
+      rail_items: [{label: {en: "Extensions", pt: "Extensões", es: "Extensiones"}, icon: "extension", run: ed => dialogs.extensions(self)}],
+      block_menu: [{label: self.say("try_these"), icon: "play_circle", run: (ed, id) => self.try_blocks(id)}],
+      starter: "start.flag",
+    })
+    let ed = self.ed
+    ed.root.classList.add("sd")
+    ed.run = () => self.play()
+    ed.stop = () => self.stop()
+    ed.save_file = () => self.save_file()
+    ed.open_text = (text, name) => self.open_text(text)
+    self.room = h("div", {class: "sd-room"})
+    self.room.hidden = true
+    ed.main.insertBefore(self.room, ed.side)
+    self.paint = Paint(self)
+    self.sound_room = SoundRoom(self)
+    dialogs.bar(self)
+    self.quiet = true
+    ed.on("change", e => { if not self.quiet { self.touched() } })
+    ed.on("widths", w => remember("stage.widths", JSON.stringify(w)))
+    ed.on("theme", t => remember("theme", t))
+    ed.on("lang", l => self.set_lang(l))
+    ed.on("code", () => nil)
+    window.addEventListener("message", e => self.hear(e))
+    window.addEventListener("pagehide", () => self.keep_now())
+    document.addEventListener("visibilitychange", () => { if document.visibilityState == "hidden" { self.keep_now() } })
+    window.addEventListener("keydown", e => {
+      if (e.ctrlKey or e.metaKey) and e.key == "Enter" {
+        e.preventDefault()
+        self.toggle()
+      }
+    })
+    if not ed.root.classList.contains("cd--narrow") { ed.open_side("stage") }
+  }
+  fn old_widths() {
+    try { return JSON.parse(recall("stage.widths") ?? "\{\}") } catch e { return {} }
+  }
+  fn say(key, n = nil) = word(key, self.lang, n)
+  fn set_lang(l) {
+    remember("lang", l)
+    if l == self.lang { return nil }
+    self.lang = l
+    self.p.lang = l
+    document.documentElement.lang = l
+    # everything on the screen has words: draw all of it again
+    self.keep_now().then(() => { window.location.href = window.location.pathname })
+  }
+
+  # ---------- the project ----------
+  fn now() = self.at == "stage" ? self.p.stage : (self.p.actors.find(a => a.id == self.at) ?? self.p.stage)
+  fn on_stage() = self.now().id == "stage"
+  fn scene() = self.p.scenes[clamp(self.p.scene, 0, self.p.scenes.length - 1)]
+
+  fn load(p) {
+    self.stop()
+    self.memory = {}
+    self.p = p
+    p.lang = self.lang
+    self.loaded = {}
+    self.at = nil
+    self.use_packs()
+    self.show_actor(p.actors.at(0)?.id ?? "stage")
+    self.changed({save: false})
+    self.fresh_bar()
+  }
+  # A project to begin with: one actor that already says something.
+  fn fresh_project(size = [480, 360]) {
+    let p = new_project(self.lang, size)
+    self.p = p
+    self.at = p.actors[0].id
+    let hello = {en: "Hello! Let us make a game?", pt: "Oi! Vamos criar um jogo?", es: "¡Hola! ¿Creamos un juego?"}[self.lang]
+    p.actors[0].doc = code_to_doc(self.kit, "actor.on_flag(async fn(me) \{\n  await me.say_for(\"" + hello + "\", 2)\n  for _ in 0..10 \{\n    me.move(10)\n    me.next_costume()\n    await me.wait(0.1)\n  \}\n\})")
+    return p
+  }
+  fn open_example(id) {
+    self.stop()
+    self.keep_now()
+    let p = open_game(self, id)
+    self.load(p)
+    # start by the actor that does the most
+    let size = a => JSON.stringify(a.doc).length
+    self.show_actor(p.actors.reduce((a, b) => size(b) > size(a) ? b : a).id)
+    self.keep_soon()
+  }
+  # Blocks from packs that the person added to this project.
+  fn use_packs() {
+    for k in self.p.packs { try { self.kit.load(k) } catch e { print(e.message) } }
+  }
+  # Put the blocks on the screen back into the project.
+  fn commit() {
+    let a = self.at == nil ? nil : self.now()
+    if a != nil and self.ed.doc != nil { a.doc = self.ed.save() }
+  }
+  fn show_actor(id) {
+    if self.at != nil { self.leave() }
+    self.at = id
+    let a = self.now()
+    self.at = a.id
+    let ed = self.ed
+    self.kit.show_for(a.id == "stage", self.p.ext)
+    self.quiet = true
+    let m = self.memory[a.id]
+    ed.sheet_at = 0
+    ed.sel = []
+    if ed.close_shelf != nil { ed.close_shelf() }
+    if m == nil {
+      ed.hist = History(200)
+      ed.load(a.doc ?? new_doc())
+      # blocks that came from code are put in order the first time they are seen
+      if a.untidy == true {
+        Reflect.deleteProperty(a, "untidy")
+        ed.tidy(true)
+      }
+    } else {
+      ed.hist = m.hist
+      ed.doc = m.doc
+      ed.redraw()
+      ed.view = m.view
+      ed.apply_view()
+      ed.bus.emit("load", ed.doc)
+      ed.bus.emit("change", {label: "load"})
+    }
+    ed.bus.emit("kit")
+    self.quiet = false
+    self.send({kind: "choose", id: a.id})
+    self.fresh_cast?.()
+    self.fresh_room()
+    self.fresh_bar()
+  }
+  fn leave() {
+    self.commit()
+    self.memory[self.at] = {hist: self.ed.hist, doc: self.ed.doc, view: {...self.ed.view}}
+  }
+  # The blocks changed.
+  fn touched() {
+    self.fresh_bar()
+    self.keep_soon()
+  }
+  # Something else in the project changed: actors, drawings, names. names: menus of blocks show them.
+  fn changed(o = {}) {
+    if o.names == true {
+      self.kit.show_for(self.on_stage(), self.p.ext)
+      self.ed.redraw()
+      self.ed.bus.emit("kit")
+    }
+    self.fresh_cast?.()
+    self.fresh_bar()
+    self.sync_soon()
+    if o.save != false { self.keep_soon() }
+  }
+  fn keep_soon() {
+    if self.keep_timer != nil { clearTimeout(self.keep_timer) }
+    self.keep_timer = setTimeout(() => self.keep_now(), 900)
+  }
+  async fn keep_now() {
+    if self.keep_timer != nil { clearTimeout(self.keep_timer) }
+    self.keep_timer = nil
+    self.commit()
+    try {
+      await keep_project(self.p)
+      remember("stage.last", self.p.id)
+      self.kept = true
+    } catch e { self.kept = false }
+    self.fresh_bar()
+  }
+
+  # ---------- actors ----------
+  fn names(list) = list.map(x => x.name)
+  fn add_actor(a) {
+    a.name = unique(a.name, self.names(self.p.actors))
+    self.p.actors.push(a)
+    self.show_actor(a.id)
+    self.changed({names: true})
+    return a
+  }
+  fn add_from_library(id) {
+    let a = actor_from(id, self.lang, self.names(self.p.actors))
+    let n = self.p.actors.length
+    # not all in the same place
+    a.x = [0, -110, 110, -60, 60, 160, -160][n % 7]
+    a.y = [0, 40, -40, -80, 80][n % 5]
+    return self.add_actor(a)
+  }
+  fn copy_actor(a) {
+    self.commit()
+    let b = clone(a)
+    b.id = uid("a")
+    b.costumes = b.costumes.map(c => ({...c, id: uid("c")}))
+    b.sounds = b.sounds.map(c => ({...c, id: uid("z")}))
+    b.x += 30
+    b.y -= 20
+    for v in self.p.vars.filter(v => v.of == a.id) { self.p.vars.push({...clone(v), id: uid("v"), of: b.id}) }
+    # its blocks must look at its own variables
+    let mine = self.p.vars.filter(v => v.of == b.id)
+    var text = JSON.stringify(b.doc)
+    for v in self.p.vars.filter(v => v.of == a.id) { text = text.replaceAll("\"{v.id}\"", "\"{mine.find(x => x.key == v.key)?.id}\"") }
+    b.doc = JSON.parse(text)
+    self.add_actor(b)
+  }
+  fn drop_actor(a) {
+    self.commit()
+    let i = self.p.actors.indexOf(a)
+    if i < 0 { return nil }
+    let vars = self.p.vars.filter(v => v.of == a.id)
+    if self.at == a.id { self.show_actor(self.p.actors.at(i + 1)?.id ?? (i > 0 ? self.p.actors[i - 1].id : nil) ?? "stage") }
+    self.p.actors.splice(i, 1)
+    self.p.vars = self.p.vars.filter(v => v.of != a.id)
+    self.changed({names: true})
+    self.offer(self.say("removed", a.name), () => {
+      self.p.actors.splice(min(i, self.p.actors.length), 0, a)
+      self.p.vars.push(...vars)
+      self.show_actor(a.id)
+      self.changed({names: true})
+    })
+  }
+  fn add_scene(s) {
+    s.name = unique(s.name, self.names(self.p.scenes))
+    self.p.scenes.push(s)
+    self.show_scene(self.p.scenes.length - 1)
+    self.changed({names: true})
+  }
+  fn show_scene(i) {
+    self.p.scene = clamp(i, 0, self.p.scenes.length - 1)
+    if not self.on_stage() { self.show_actor("stage") } else { self.fresh_room() }
+    self.changed()
+  }
+  fn drop_scene(s) {
+    if self.p.scenes.length < 2 { return nil }
+    let i = self.p.scenes.indexOf(s)
+    self.p.scenes.splice(i, 1)
+    self.p.scene = clamp(self.p.scene, 0, self.p.scenes.length - 1)
+    self.fresh_room()
+    self.changed({names: true})
+    self.offer(self.say("removed", s.name), () => {
+      self.p.scenes.splice(min(i, self.p.scenes.length), 0, s)
+      self.fresh_room()
+      self.changed({names: true})
+    })
+  }
+  # A message with a way back.
+  fn offer(text, undo) {
+    let b = h("button", {type: "button"}, self.say("undo"))
+    let t = h("div", {class: "cd-toast sd-toast", role: "status"}, text, b)
+    b.addEventListener("click", () => {
+      t.remove()
+      undo()
+    })
+    self.ed.toasts.append(t)
+    setTimeout(() => t.remove(), 7000)
+  }
+
+  # ---------- variables and messages ----------
+  fn add_var(kind, name, of = nil, more = nil) {
+    let used = self.p.vars.map(v => v.key)
+    let clean = tidy_name(name, "x")
+    let v = {id: uid("v"), name: clean, key: var_key(clean, used), kind: kind, of: of, show: true, value: kind == "list" ? [] : 0, ...(more ?? {})}
+    self.p.vars.push(v)
+    self.changed({names: true})
+    return v
+  }
+  # names that appear only in code
+  fn new_message(name) {
+    let m = {id: uid("m"), name: tidy_name(name, "go")}
+    self.p.messages.push(m)
+    return m
+  }
+  fn new_var(key, of) {
+    let v = {id: uid("v"), name: key.replaceAll("_", " "), key: key, kind: "value", of: of, show: false, value: 0}
+    self.p.vars.push(v)
+    return v
+  }
+  fn add_message(name) {
+    let have = self.p.messages.find(m => m.name == name)
+    if have != nil { return have }
+    let m = {id: uid("m"), name: tidy_name(name, "go")}
+    self.p.messages.push(m)
+    self.changed({names: true})
+    return m
+  }
+
+  # ---------- rooms: blocks, drawings, sounds ----------
+  fn open_tab(t) {
+    self.tab = t
+    let blocks = t == "blocks"
+    self.ed.shelf.hidden = not blocks
+    self.ed.stage.hidden = not blocks
+    self.room.hidden = blocks
+    self.fresh_room()
+    self.fresh_bar()
+    if blocks { self.ed.redraw() }
+    if self.ed.root.classList.contains("cd--narrow") { self.ed.close_side() }
+  }
+  fn fresh_room() {
+    if self.room == nil { return nil }
+    if self.tab == "drawings" { self.paint.open(self.room) } else { self.paint.close() }
+    if self.tab == "sounds" { self.sound_room.open(self.room) } else { self.sound_room.close() }
+  }
+
+  # ---------- the stage ----------
+  # The frame where games run. It cannot reach this page, only answer messages.
+  fn frame_in(holder) {
+    let f = document.createElement("iframe")
+    f.setAttribute("sandbox", "allow-scripts allow-modals")
+    f.setAttribute("allow", "autoplay; gamepad")
+    f.title = self.say("stage")
+    f.src = "player.html?studio"
+    holder.append(f)
+    self.frame = f
+  }
+  fn send(m) { self.frame?.contentWindow?.postMessage({cordel: 1, ...m}, "*") }
+  fn sync_soon() {
+    if self.sync_timer != nil { clearTimeout(self.sync_timer) }
+    self.sync_timer = setTimeout(() => self.sync(), 90)
+  }
+  fn sync() {
+    self.sync_timer = nil
+    # a running game is not interrupted: it changes when it stops
+    if self.running or self.ready != true { return nil }
+    self.send({kind: "load", project: for_player(self.p), chosen: self.at, kept: self.saved_values()})
+  }
+  fn saved_values() {
+    try { return JSON.parse(recall("stage.kept." + self.p.id) ?? "\{\}") } catch e { return {} }
+  }
+  fn hear(e) {
+    if self.frame == nil or not Object.is(e.source, self.frame.contentWindow) { return nil }
+    let m = e.data
+    if not is_map(m) or m.cordel == nil { return nil }
+    match m.kind {
+      "ready" => {
+        self.ready = true
+        self.sync()
+      }
+      "ended" => { if self.running { self.set_running(false) } }
+      "error" => { self.show_error(str(m.text), str(m.actor ?? "")) }
+      "picked" => { if m.id != nil and m.id != self.at and self.p.actors.some(a => a.id == m.id) { self.show_actor(m.id) } }
+      "moving" => { self.moving?.(m.id, m.x, m.y) }
+      "moved" => {
+        let a = self.p.actors.find(x => x.id == m.id)
+        if a != nil and Number.isFinite(m.x) and Number.isFinite(m.y) {
+          a.x = m.x
+          a.y = m.y
+          self.fresh_cast?.()
+          self.keep_soon()
+        }
+      }
+      "keep" => {
+        let v = self.saved_values()
+        v[str(m.name)] = m.value
+        remember("stage.kept." + self.p.id, JSON.stringify(v))
+      }
+      "touched" => {
+        self.ed.close_pop()
+        self.ed.close_shelf?.()
+      }
+      "keys" => { if m.key == "Escape" { self.stop() } else { self.toggle() } }
+      _ => {}
+    }
+  }
+  fn code_of(a, doc = nil) {
+    let old = self.at
+    self.at = a.id
+    try { return generate(self.kit, doc ?? a.doc, "velo", {words: self.lang}).code } finally { self.at = old }
+  }
+  # Velo into the JavaScript that the player runs. Gives nil, and says why, when something is wrong.
+  fn compile(a, doc = nil) {
+    try { return window.Velo.compile(self.code_of(a, doc), {target: "web"}).code } catch e {
+      self.show_error(str(e.message ?? e).split("\n")[0], a.id == "stage" ? self.say("stage") : a.name)
+      return nil
+    }
+  }
+  fn compile_all() {
+    self.commit()
+    let codes = {}
+    for a in [self.p.stage, ...self.p.actors] {
+      let js = self.compile(a)
+      if js == nil { return nil }
+      codes[a.id] = js
+    }
+    return codes
+  }
+  fn toggle() { if self.running { self.stop() } else { self.play() } }
+  fn play() {
+    self.show_error(nil)
+    let codes = self.compile_all()
+    if codes == nil { return nil }
+    if self.ed.root.classList.contains("cd--narrow") or not self.ed.side.classList.contains("cd--open") { self.ed.open_side("stage") }
+    self.set_running(true)
+    self.send({kind: "load", project: for_player(self.p), codes: codes, kept: self.saved_values()})
+    self.frame?.focus()
+  }
+  fn stop() {
+    if not self.running { return nil }
+    self.send({kind: "stop"})
+    self.set_running(false)
+  }
+  # Runs only the blocks from this one down.
+  fn try_blocks(id) {
+    self.commit()
+    let a = self.now()
+    let doc = clone(a.doc)
+    var found = nil
+    for t in doc.sheets[0].threads {
+      let i = t.blocks.findIndex(b => b.id == id)
+      if i >= 0 { found = t.blocks.slice(self.kit.role(t.blocks[i]) == "start" ? i + 1 : i) }
+    }
+    if found == nil { return nil }
+    if found.length == 1 and self.kit.role(found[0]) == "value" {
+      let say_ = self.kit.make(a.id == "stage" ? "sense.ask" : "looks.say")
+      say_.id = uid("b")
+      say_.slots[a.id == "stage" ? "q" : "text"] = found[0]
+      found = [say_]
+    }
+    let start_ = self.kit.make("start.flag")
+    start_.id = uid("b")
+    doc.sheets = [{...doc.sheets[0], threads: [{id: uid("t"), x: 0, y: 0, blocks: [start_, ...found]}, ...doc.sheets.flatMap(s => s.threads.filter(t => t.blocks[0].type == "mine.define"))]}]
+    let js = self.compile(a, doc)
+    if js != nil {
+      self.show_error(nil)
+      self.set_running(true)
+      self.send({kind: "try", id: a.id, code: js})
+    }
+  }
+  fn set_running(on) {
+    self.running = on
+    self.fresh_play?.()
+    self.fresh_bar()
+    if not on { self.sync_soon() }
+  }
+
+  # ---------- files ----------
+  fn save_file() {
+    self.commit()
+    self.ed.download(self.file_name(".cordel"), JSON.stringify(self.p), "application/json")
+  }
+  fn file_name(ending) = (tidy_name(self.p.name, "cordel").replace(RegExp("[^\\p\{L\}\\p\{N\}_-]+", "gu"), "-")) + ending
+  fn open_text(text) {
+    try {
+      let d = JSON.parse(text)
+      if d.format == "cordel-actor" {
+        let one = read_project({format: "cordel-stage", actors: [d.actor], vars: d.vars})
+        let a = one.actors[0]
+        a.id = uid("a")
+        for v in one.vars { self.p.vars.push({...v, of: a.id}) }
+        for m in d.messages ?? [] { if not self.p.messages.some(x => x.id == m.id) { self.p.messages.push(m) } }
+        self.add_actor(a)
+        return true
+      }
+      let p = read_project(d)
+      self.keep_now()
+      # an opened file is a project of its own
+      p.id = uid("p")
+      self.load(p)
+      self.keep_soon()
+      return true
+    } catch e {
+      self.ed.toast(self.say("bad_file"), "bad")
+      return false
+    }
+  }
+  fn pick_picture(done) { dialogs.picture_file(self, done) }
+  fn pick_file(accept, done) {
+    let i = h("input", {type: "file", accept: accept, hidden: true})
+    i.addEventListener("change", () => {
+      let f = i.files[0]
+      i.remove()
+      if f != nil { done(f) }
+    })
+    self.ed.root.append(i)
+    i.click()
+  }
+}

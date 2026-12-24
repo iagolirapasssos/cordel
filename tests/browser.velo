@@ -7,6 +7,25 @@ use env
 use js "node:http" as node_http
 use js "playwright" as playwright
 
+use "../src/studio/games" { GAMES }
+
+# Runs inside the page of the player (this is the language of browsers, because it is the browser that reads it).
+let PLAY = r"""(async () => {
+  const g = window.stage.game, wrong = [], keys = ["left", "right", "up", "down", "space", "a", "1"];
+  const told = g.host.error; g.host.error = (t, a) => { wrong.push(a + ": " + t) };
+  g.host.asking = (t, done) => { if (done) setTimeout(() => done("7"), 0) };
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  if (g.asks.length) { const q = g.asks.shift(); g.answer = 7; q.done(); g.ask_next() }
+  for (let i = 0; i < 180 && g.running; i++) {
+    if (i % 5 === 0) { const k = keys[Math.floor(rnd() * keys.length)]; rnd() < 0.6 ? g.key_press(k) : g.key_release(k) }
+    if (i % 11 === 0) { g.press((rnd() - 0.5) * 460, (rnd() - 0.5) * 340) } else if (i % 11 === 4) { g.release() }
+    g.step(1 / 30);
+    await new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) });
+  }
+  g.host.error = told;
+  return wrong.slice(0, 3).join("; ");
+})()"""
+
 let KINDS = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json"}
 let server = node_http.createServer((q, r) => {
   let name = decodeURIComponent(q.url.split("?")[0])
@@ -74,7 +93,7 @@ let jobs = []
 let check = (name, f) => jobs.push([name, f])
 
 check("blocks from the shelf hang where they are dropped, and undo takes them away", async () => {
-  await on_page("studio.html#example=guess", async page => {
+  await on_page("programs.html#example=guess", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     let before = await code(page)
     # the drawer opens with a click on its name and closes with a click outside
@@ -94,7 +113,7 @@ check("blocks from the shelf hang where they are dropped, and undo takes them aw
   })
 })
 check("people choose how wide each part is, and it is remembered", async () => {
-  await on_page("studio.html", async page => {
+  await on_page("programs.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     let wide = what => page.evaluate("Math.round(document.querySelector('{what}').getBoundingClientRect().width)")
     let pull = async (what, dx) => {
@@ -121,7 +140,7 @@ check("people choose how wide each part is, and it is remembered", async () => {
   })
 })
 check("the bead moves one block, the card moves everything below", async () => {
-  await on_page("studio.html", async page => {
+  await on_page("programs.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     await page.evaluate("editor.load_code('print(1)\\nprint(2)\\nprint(3)')")
     let free = {x: 560, y: 560}
@@ -133,7 +152,7 @@ check("the bead moves one block, the card moves everything below", async () => {
   })
 })
 check("quick add understands words, values and code", async () => {
-  await on_page("studio.html", async page => {
+  await on_page("programs.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     await page.evaluate("editor.start_new(); editor.stage.focus()")
     await page.keyboard.press("/")
@@ -148,7 +167,7 @@ check("quick add understands words, values and code", async () => {
   })
 })
 check("a program asks, answers and ends", async () => {
-  await on_page("studio.html", async page => {
+  await on_page("programs.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     await page.evaluate("editor.load_code('let n = input(\"Name? \")\\nprint(\"Hi \" + n)')")
     await page.click(".cd-run")
@@ -159,7 +178,7 @@ check("a program asks, answers and ends", async () => {
   })
 })
 check("a program goes one step at a time and can be stopped", async () => {
-  await on_page("studio.html", async page => {
+  await on_page("programs.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     await page.evaluate("editor.load_code('var n = 0\\nloop \{\\n  n += 1\\n\}'); editor.step()")
     await until(page, "editor.run_state == 'paused'")
@@ -175,7 +194,7 @@ check("a program goes one step at a time and can be stopped", async () => {
   })
 })
 check("programs cannot reach the page around them", async () => {
-  await on_page("studio.html", async page => {
+  await on_page("programs.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     await page.evaluate("editor.load_code('try \{ print(window.parent.document.title) \} catch e \{ print(\"closed\") \}\\ntry \{ print(window.localStorage.length) \} catch e \{ print(\"closed too\") \}'); editor.run()")
     await until(page, "document.querySelector('.cd-out-list').innerText.includes('closed too')")
@@ -183,7 +202,7 @@ check("programs cannot reach the page around them", async () => {
   })
 })
 check("a project from a stranger cannot put code in the page", async () => {
-  await on_page("studio.html", async page => {
+  await on_page("programs.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     await page.evaluate("window.hit = 0; const d = editor.save(); const x = '<img src=x onerror=\"window.hit=1\">'; d.name = x; d.sheets[0].name = x; d.sheets[0].threads[0].blocks[0].note = x; d.sheets[0].threads[0].blocks[0].look = \{color: 'red;background:url(x)', image: 'javascript:window.hit=1', icon: x\}; d.sheets[0].threads[0].blocks.push(\{type: 'talk.say', vals: \{what: x\}\}, \{type: x\}); d.vars.push(\{id: 'q', name: x\}); editor.load(d)")
     await page.waitForTimeout(300)
@@ -192,7 +211,7 @@ check("a project from a stranger cannot put code in the page", async () => {
   })
 })
 check("every language, theme and skin draws", async () => {
-  await on_page("studio.html#example=primes", async page => {
+  await on_page("programs.html#example=primes", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     for l in ["pt", "es", "en"] { await page.evaluate("editor.set_lang('{l}')") }
     for t in ["night", "woodcut", "sea", "contrast", "auto", "paper"] { await page.evaluate("editor.set_theme('{t}')") }
@@ -201,7 +220,7 @@ check("every language, theme and skin draws", async () => {
   })
 })
 check("a shared link opens the same blocks", async () => {
-  await on_page("studio.html#example=flower", async page => {
+  await on_page("programs.html#example=flower", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     let mine = await code(page)
     await page.click("text=Share")
@@ -214,7 +233,7 @@ check("a shared link opens the same blocks", async () => {
 })
 check("the pages open in the three languages, on a phone too", async () => {
   for l in ["en", "pt", "es"] {
-    for p in ["index.html", "docs.html", "maker.html", "garden.html", "studio.html"] {
+    for p in ["index.html", "docs.html", "maker.html", "garden.html", "programs.html"] {
       await on_page("{p}?lang={l}", async page => {
         await page.waitForTimeout(250)
         test.equal(await page.evaluate("document.documentElement.lang"), l)
@@ -264,6 +283,58 @@ check("another website can use cordel.js", async () => {
   })
   fs.remove("dist/zz.html")
   fs.remove("dist/zz.json")
+})
+
+check("every example game of the Studio opens and plays", async () => {
+  await on_page("studio.html?lang=pt", async page => {
+    await page.waitForFunction("window.studio?.frame != nil".replace("nil", "null"))
+    let ids = await page.evaluate("(async () => \{ studio.top; document.querySelector('.sd-extra').click(); const n = document.querySelectorAll('.sd-big .sd-card').length; document.querySelector('.cd-dialog header button').click(); return n \})()")
+    test.equal(ids, GAMES.length)
+    for g in GAMES {
+      await page.evaluate("studio.open_example('{g.id}')")
+      await page.evaluate("studio.play()")
+      let frame = page.frames().find(f => f.url().includes("player.html"))
+      await frame.waitForFunction("window.stage?.game?.running")
+      # six seconds of the game, as fast as this computer can, with random keys and clicks
+      let said = await frame.evaluate(PLAY)
+      test.equal("{g.id}: {said}", "{g.id}: ")
+      test.equal(await page.locator(".sd-err").isVisible(), false)
+      await page.evaluate("studio.stop()")
+    }
+  })
+})
+check("a project of the Studio is drawn, heard, saved, opened again and made into a page", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await page.waitForSelector(".cd-stage .cd-b[data-type='start.flag']")
+    await page.click(".sd-tabs button:nth-child(2)")
+    await page.click(".pt-tools button:nth-child(4)")
+    let c = await center(page, ".pt-canvas > svg")
+    let shapes = () => page.evaluate("studio.now().costumes[0].art.shapes.length")
+    let before = await shapes()
+    await drag(page, {x: c.x - 60, y: c.y - 60}, {x: c.x + 40, y: c.y + 30})
+    test.equal(await shapes(), before + 1)
+    await page.keyboard.press("Control+z")
+    test.equal(await shapes(), before)
+    await page.click(".sd-tabs button:nth-child(3)")
+    await page.click(".sr-list .cd-btn")
+    await page.click(".cd-pop button:nth-child(1)")
+    await page.click(".cd-dialog .sd-card:nth-child(3)")
+    await page.waitForSelector(".sr-wave")
+    test.equal(await page.evaluate("studio.now().sounds.at(-1).name"), "Jump")
+    let [file] = await Promise.all([page.waitForEvent("download"), page.evaluate("studio.save_file()")])
+    let text = fs.read(await file.path())
+    test.equal(JSON.parse(text).format, "cordel-stage")
+    await page.evaluate("t => studio.open_text(t)", text)
+    test.equal(await page.evaluate("studio.now().sounds.at(-1).name"), "Jump")
+    await page.click(".sd-extra.cd--main")
+    let [made] = await Promise.all([page.waitForEvent("download"), page.click("[data-target='page'] button")])
+    fs.copy(await made.path(), "dist/zz-game.html")
+  })
+  await on_page("zz-game.html", async page => {
+    await page.click(".pl-start")
+    await page.waitForFunction("!document.querySelector('.pl-start:not([hidden])')")
+  })
+  fs.remove("dist/zz-game.html")
 })
 
 var bad = 0

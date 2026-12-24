@@ -1,0 +1,789 @@
+# Example projects: stories, music, drawing, big worlds and things to play with.
+let INK = "#2b2140"
+fn pad(color) = [{k: "rect", x: 0, y: 0, w: 26, h: 26, r: 6, fill: color, stroke: "#ffffff", width: 1.5}]
+fn key(n) = [{k: "rect", x: 0, y: 0, w: 44, h: 130, r: 8, fill: "#ffffff", stroke: INK, width: 3}, {k: "text", x: 0, y: 40, text: n, size: 20, fill: "#adb5bd"}]
+fn planet() = [{k: "oval", x: 0, y: 0, w: 900, h: 260, fill: "#adb5bd", stroke: "#495057", width: 4}, {k: "oval", x: -120, y: -70, w: 70, h: 20, fill: "#868e96"}, {k: "oval", x: 90, y: -88, w: 46, h: 13, fill: "#868e96"}, {k: "rect", x: 0, y: -132, w: 90, h: 10, r: 4, fill: "#51cf66", stroke: "#1b4d2b", width: 2}]
+
+pub let CREATE = [
+  {id: "legend", title: ["The moon's friend", "O amigo da lua", "El amigo de la luna"], about: ["A story with scenes, voices of characters and a choice.", "Uma história com cenas, conversa e uma escolha.", "Una historia con escenas, diálogo y una elección."],
+    vars: {}, scenes: ["sertao", "city", "space"],
+    actors: [
+      {as: "nara", x: -150, y: -80, size: 100, sounds: ["step"], code: r"""
+actor.on_flag(async fn(me) {
+  me.scene("%sertao", "cut")
+  me.show()
+  me.go(-280, -80)
+  for _ in 0..13 {
+    me.x += 10
+    me.next_costume()
+    await me.wait(0.08)
+  }
+  me.wear("1")
+  await me.say_for("[[Tito, why are you so sad?|Tito, por que você está triste?|Tito, ¿por qué estás triste?]]", 2.5)
+  me.send("[[1. sad|1. triste|1. triste]]")
+})
+actor.on_message("[[2. idea|2. ideia|2. idea]]", async fn(me) {
+  await me.say_for("[[Then let us go up there!|Então vamos até lá!|¡Entonces vamos allá!]]", 2)
+  me.scene("%city", "slide")
+  await me.ask("[[Rocket or balloon?|Foguete ou balão?|¿Cohete o globo?]]")
+  if str(me.answer).lower().contains("[[ball|bal|glob]]") {
+    me.send("[[3. balloon|3. balao|3. globo]]")
+  } else {
+    me.send("[[3. rocket|3. foguete|3. cohete]]")
+  }
+  me.play("~step")
+  me.hide()
+})
+"""},
+      {as: "tito", x: 140, y: -120, size: 80, code: r"""
+actor.on_flag(async fn(me) {
+  me.show()
+  me.go(140, -120)
+  me.size = 80
+  me.dir = -90
+})
+actor.on_message("[[1. sad|1. triste|1. triste]]", async fn(me) {
+  await me.say_for("[[The moon looks so lonely up there.|A lua parece tão sozinha lá em cima.|La luna parece tan sola allá arriba.]]", 3)
+  me.send("[[2. idea|2. ideia|2. idea]]")
+})
+actor.on_scene("%city", async fn(me) {
+  me.hide()
+})
+actor.on_scene("%space", async fn(me) {
+  me.size = 45
+  me.go(120, 60)
+  me.dir = 90
+  me.show()
+  await me.wait(1.5)
+  await me.say_for("[[Hello, moon! I came to visit.|Oi, lua! Vim te visitar.|¡Hola, luna! Vine a visitarte.]]", 3)
+  await me.say_for("[[She smiled. The end.|Ela sorriu. Fim.|Ella sonrió. Fin.]]", 3)
+  await me.stop("all")
+})
+"""},
+      {as: "rocket", x: 0, y: -100, size: 90, visible: false, sounds: ["engine"], code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+})
+actor.on_message("[[3. rocket|3. foguete|3. cohete]]", async fn(me) {
+  me.go(0, -100)
+  me.show()
+  me.play("~engine")
+  await me.glide(2, 0, 260, "soft")
+  me.scene("%space", "circle")
+  me.go(-260, -60)
+  me.dir = 75
+  await me.glide(1.2, 40, 40)
+})
+"""},
+      {as: "balloon", x: 0, y: -80, size: 130, visible: false, sounds: ["wind"], code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+})
+actor.on_message("[[3. balloon|3. balao|3. globo]]", async fn(me) {
+  me.go(0, -80)
+  me.show()
+  me.play("~wind")
+  await me.glide(3, 40, 260, "straight")
+  me.scene("%space", "fade")
+  me.go(-60, -230)
+  await me.glide(2, 60, 20)
+})
+"""},
+    ]},
+
+  {id: "atelier", title: ["Little atelier", "Pequeno ateliê", "Pequeño taller"], about: ["Draw with the pointer. Keys 1 to 5 change the color, C clears.", "Desenhe com o ponteiro. As teclas 1 a 5 mudam a cor, C limpa.", "Dibuja con el puntero. Las teclas 1 a 5 cambian el color, C borra."],
+    vars: {width: {look: "slider", range: [1, 40], value: 8}}, ext: ["pen"], scenes: ["white"],
+    actors: [
+      {name: ["Brush", "Pincel", "Pincel"], key: "brush", art: [{k: "oval", x: 0, y: 0, w: 12, h: 12, fill: "#e64980", stroke: "#ffffff", width: 2}], turns: "none", sounds: ["pop"], code: r"""
+actor.on_flag(async fn(me) {
+  me.clear_pen()
+  me.pen_color = "#e64980"
+  loop {
+    me.pen_size = game.data.@width@
+    if me.mouse_down {
+      me.go_to("mouse")
+      me.pen(true)
+    } else {
+      me.pen(false)
+      me.go_to("mouse")
+    }
+  }
+})
+async fn [[paint_with|pintar_com|pintar_con]](me, [[paint|tinta|tinta]]) {
+  me.pen_color = [[paint|tinta|tinta]]
+  me.play("~pop")
+}
+actor.on_key("1", async fn(me) {
+  await [[paint_with|pintar_com|pintar_con]](me, "#e64980")
+})
+actor.on_key("2", async fn(me) {
+  await [[paint_with|pintar_com|pintar_con]](me, "#1c7ed6")
+})
+actor.on_key("3", async fn(me) {
+  await [[paint_with|pintar_com|pintar_con]](me, "#2f9e44")
+})
+actor.on_key("4", async fn(me) {
+  await [[paint_with|pintar_com|pintar_con]](me, "#fcc419")
+})
+actor.on_key("5", async fn(me) {
+  await [[paint_with|pintar_com|pintar_con]](me, "#212529")
+})
+actor.on_key("c", async fn(me) {
+  me.clear_pen()
+})
+"""},
+    ]},
+
+  {id: "flowers", title: ["Turtle garden", "Jardim de traços", "Jardín de trazos"], about: ["Loops that draw flowers, one after the other.", "Repetições que desenham flores, uma depois da outra.", "Bucles que dibujan flores, una tras otra."],
+    vars: {}, ext: ["pen"], scenes: ["dark"],
+    actors: [
+      {as: "butterfly", size: 28, code: r"""
+async fn [[flower|flor|flor]](me, [[petals|petalas|petalos]], [[size_|tamanho|tamano]]) {
+  for _ in 0..[[petals|petalas|petalos]] {
+    for _ in 0..2 {
+      for _ in 0..9 {
+        me.move([[size_|tamanho|tamano]])
+        me.turn(10)
+      }
+      me.turn(90)
+    }
+    me.turn(360 / [[petals|petalas|petalos]])
+    me.turn_pen_color(200 / [[petals|petalas|petalos]])
+  }
+}
+actor.on_flag(async fn(me) {
+  me.clear_pen()
+  me.pen_size = 2
+  me.pen_color = "#ff6b9d"
+  loop {
+    me.pen(false)
+    await me.glide(0.6, random.int(-190, 190), random.int(-130, 130))
+    me.next_costume()
+    me.pen(true)
+    await [[flower|flor|flor]](me, random.int(5, 10), random.int(2, 6))
+  }
+})
+"""},
+    ]},
+
+  {id: "accordion", title: ["Beto's accordion", "Sanfona do Beto", "El acordeón de Beto"], about: ["Play with the keys A to K, or click. Space plays a song.", "Toque com as teclas A a K, ou clique. Espaço toca uma música.", "Toca con las teclas A a K, o haz clic. Espacio toca una canción."],
+    vars: {}, ext: ["music"], scenes: ["theater"],
+    actors: [
+      {name: ["Key", "Tecla", "Tecla"], key: "key", x: -170, y: -70, looks: ["A", "S", "D", "F", "G", "H", "J", "K"].map(key), turns: "none", code: r"""
+actor.on_flag(async fn(me) {
+  me.instrument("sanfona")
+  me.hide()
+  for [[number|numero|numero]] in 1..=8 {
+    me.data.[[note|nota|nota]] = [60, 62, 64, 65, 67, 69, 71, 72][[[number|numero|numero]] - 1]
+    me.data.[[letter|letra|letra]] = "asdfghjk"[[[number|numero|numero]] - 1]
+    me.wear([[number|numero|numero]])
+    me.go(-172 + ([[number|numero|numero]] - 1) * 49, -70)
+    me.copy("me")
+  }
+})
+actor.on_copy(async fn(me) {
+  me.show()
+  loop {
+    if me.key(me.data.[[letter|letra|letra]]) or (me.touching("mouse") and me.mouse_down) {
+      me.effect("color", 100)
+      me.effect("brightness", -15)
+      await me.note(me.data.[[note|nota|nota]], 0.35)
+      me.clear_effects()
+    }
+  }
+})
+"""},
+      {as: "beto", x: 0, y: 60, size: 85, code: r"""
+actor.on_flag(async fn(me) {
+  me.instrument("sanfona")
+  me.tempo = 150
+  me.say("[[Press space to hear me|Aperte espaço para me ouvir|Pulsa espacio para oírme]]")
+})
+actor.on_key("space", async fn(me) {
+  me.say("")
+  me.send("[[dance|dançar|bailar]]")
+  await me.tune("G4 A4 B4 C5:2 B4 A4 G4:2 E4 G4 A4 B4:2 A4 G4 E4:2 G4 A4 B4 C5:2 D5 C5 B4:2 A4 B4 A4 G4:3")
+})
+actor.on_message("[[dance|dançar|bailar]]", async fn(me) {
+  for _ in 0..34 {
+    me.next_costume()
+    await me.wait(0.4)
+  }
+  me.wear("1")
+})
+actor.on_message("[[dance|dançar|bailar]]", async fn(me) {
+  me.instrument("piano")
+  for _ in 0..12 {
+    await me.drum("zabumba", 1)
+    await me.drum("triangle", 0.5)
+    await me.drum("triangle", 0.5)
+    await me.drum("pandeiro", 1)
+  }
+})
+"""},
+    ]},
+
+  {id: "beats", title: ["Beat machine", "Caixa de ritmos", "Caja de ritmos"], about: ["Click the squares to build a rhythm.", "Clique nos quadrados e monte um ritmo.", "Haz clic en los cuadros y arma un ritmo."],
+    vars: {step: {show: false}, speed: {look: "slider", range: [60, 220], value: 120}}, ext: ["music"], scenes: ["dark"],
+    actors: [
+      {name: ["Square", "Quadrado", "Cuadro"], key: "square", x: -170, y: 90, looks: [pad("#495057"), pad("#ffd43b")], turns: "none", code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+  for [[row|linha|fila]] in 0..=3 {
+    for [[column|coluna|columna]] in 0..=7 {
+      me.data.[[row|linha|fila]] = [[row|linha|fila]]
+      me.data.[[column|coluna|columna]] = [[column|coluna|columna]]
+      me.go(-130 + [[column|coluna|columna]] * 44, 70 - [[row|linha|fila]] * 48)
+      if [[column|coluna|columna]] % 4 == 0 and [[row|linha|fila]] == 0 or [[column|coluna|columna]] % 4 == 2 and [[row|linha|fila]] == 1 or [[row|linha|fila]] == 2 and [[column|coluna|columna]] % 2 == 1 {
+        me.wear("2")
+      } else {
+        me.wear("1")
+      }
+      me.copy("me")
+    }
+  }
+})
+actor.on_copy(async fn(me) {
+  me.size = 130
+  me.show()
+  loop {
+    while not (game.data.@step@ == me.data.[[column|coluna|columna]]) {
+      await me.frame()
+    }
+    me.effect("brightness", 25)
+    if me.costume == 2 {
+      if me.data.[[row|linha|fila]] == 0 {
+        await me.drum("kick", 0.1)
+      } else if me.data.[[row|linha|fila]] == 1 {
+        await me.drum("snare", 0.1)
+      } else if me.data.[[row|linha|fila]] == 2 {
+        await me.drum("hat", 0.1)
+      } else {
+        await me.drum("cowbell", 0.1)
+      }
+    }
+    while game.data.@step@ == me.data.[[column|coluna|columna]] {
+      await me.wait(0.01)
+    }
+    me.effect("brightness", 0)
+  }
+})
+actor.on_click(async fn(me) {
+  me.wear("next")
+})
+"""},
+      {as: "robot", x: -195, y: -110, size: 62, turns: "none", code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@step@ = 0
+  loop {
+    me.tempo = game.data.@speed@
+    await me.rest(0.5)
+    game.data.@step@ = (game.data.@step@ + 1) % 8
+    me.next_costume()
+  }
+})
+"""},
+    ]},
+
+  {id: "pet", title: ["Take care of Porridge", "Cuide do Mingau", "Cuida a Mingau"], about: ["Feed, play and rest. Porridge remembers you next time.", "Dê comida, brinque e descanse. Ele lembra de você na próxima vez.", "Dale comida, juega y descansa. Te recordará la próxima vez."],
+    vars: {food: {look: "bar", range: [0, 100]}, joy: {look: "bar", range: [0, 100]}, days: {}}, ext: ["memory"], scenes: ["room"],
+    actors: [
+      {as: "cat", x: 0, y: -50, size: 130, turns: "none", sounds: ["meow", "boing"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@days@ = me.kept("[[days|dias|dias]]") + 1
+  me.keep("[[days|dias|dias]]", game.data.@days@)
+  game.data.@food@ = 70
+  game.data.@joy@ = 70
+  me.play("~meow")
+  if game.data.@days@ > 1 {
+    await me.say_for("[[You came back!|Você voltou!|¡Volviste!]]", 2)
+  }
+  loop {
+    await me.wait(1)
+    game.data.@food@ = max(0, game.data.@food@ - 2)
+    game.data.@joy@ = max(0, game.data.@joy@ - 1.5)
+    if game.data.@food@ < 25 {
+      me.think("[[I am hungry|Estou com fome|Tengo hambre]]")
+      me.wear("2")
+    } else if game.data.@joy@ < 25 {
+      me.think("[[Shall we play?|Vamos brincar?|¿Jugamos?]]")
+      me.wear("2")
+    } else {
+      me.say("")
+      me.wear("1")
+    }
+  }
+})
+actor.on_click(async fn(me) {
+  game.data.@joy@ = min(100, game.data.@joy@ + 6)
+  me.play("~meow")
+  for _ in 0..4 {
+    me.size += 4
+  }
+  for _ in 0..4 {
+    me.size -= 4
+  }
+})
+"""},
+      {as: "fish", x: 185, y: 90, size: 60, sounds: ["bubble"], code: r"""
+actor.on_flag(async fn(me) {
+  me.go(185, 90)
+})
+actor.on_click(async fn(me) {
+  await me.glide(0.5, 0, -30)
+  me.play("~bubble")
+  game.data.@food@ = min(100, game.data.@food@ + 25)
+  me.hide()
+  me.go(185, 90)
+  await me.wait(1)
+  me.show()
+})
+"""},
+      {as: "ball", x: -185, y: -130, size: 80, sounds: ["boing"], code: r"""
+actor.on_flag(async fn(me) {
+  me.go(-185, -130)
+})
+actor.on_click(async fn(me) {
+  me.play("~boing")
+  await me.glide(0.6, -70, 60)
+  await me.glide(0.6, 100, -120, "bounce")
+  game.data.@joy@ = min(100, game.data.@joy@ + 20)
+  await me.glide(0.5, -185, -130)
+})
+"""},
+    ]},
+
+  {id: "factory", title: ["Coin factory", "Fábrica de moedas", "Fábrica de monedas"], about: ["Click the coin, buy helpers. It saves by itself.", "Clique na moeda, compre ajudantes. Salva sozinho.", "Haz clic en la moneda, compra ayudantes. Se guarda solo."],
+    vars: {coins: {look: "big"}, helpers: {}, price: {}}, ext: ["memory"], scenes: ["cave"],
+    actors: [
+      {as: "coin", x: -70, y: -10, size: 260, turns: "none", sounds: ["coin"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@coins@ = me.kept("[[coins|moedas|monedas]]")
+  game.data.@helpers@ = me.kept("[[helpers|ajudantes|ayudantes]]")
+  loop {
+    game.data.@price@ = 15 + game.data.@helpers@ * 10
+    await me.wait(1)
+    game.data.@coins@ += game.data.@helpers@
+    me.keep("[[coins|moedas|monedas]]", game.data.@coins@)
+    me.keep("[[helpers|ajudantes|ayudantes]]", game.data.@helpers@)
+  }
+})
+actor.on_click(async fn(me) {
+  game.data.@coins@ += 1
+  me.play("~coin")
+  me.next_costume()
+  me.size = 240
+  await me.wait(0.05)
+  me.size = 260
+  me.wear("1")
+})
+"""},
+      {as: "robot", x: 170, y: -20, size: 90, turns: "none", sounds: ["power", "hit"], code: r"""
+actor.on_flag(async fn(me) {
+  loop {
+    if game.data.@coins@ < game.data.@price@ {
+      me.effect("ghost", 50)
+      me.say("")
+    } else {
+      me.effect("ghost", 0)
+      me.say("[[Hire me!|Me contrate!|¡Contrátame!]]")
+    }
+    if game.data.@helpers@ > 0 {
+      me.next_costume()
+    }
+    await me.wait(0.25)
+  }
+})
+actor.on_click(async fn(me) {
+  if game.data.@coins@ < game.data.@price@ {
+    me.play("~hit")
+  } else {
+    game.data.@coins@ -= game.data.@price@
+    game.data.@helpers@ += 1
+    me.play("~power")
+  }
+})
+"""},
+    ]},
+
+  {id: "explorer", title: ["Nara the explorer", "Nara exploradora", "Nara exploradora"], about: ["A world bigger than the screen. Find the eight stars.", "Um mundo maior que a tela. Ache as oito estrelas.", "Un mundo más grande que la pantalla. Encuentra las ocho estrellas."],
+    vars: {stars: {}}, ext: ["camera"], scenes: [{key: "world", name: ["Meadow", "Campina", "Pradera"], fill: "#8fd18a", moves: "near", shapes: [{k: "path", d: "M-200 -120l6 -16 6 16zM-90 60l6 -16 6 16zM40 -60l6 -16 6 16zM170 110l6 -16 6 16zM120 -140l6 -16 6 16zM-170 140l6 -16 6 16z", fill: "#5fae5c"}, {k: "oval", x: 90, y: 30, w: 12, h: 12, fill: "#ffd43b"}, {k: "oval", x: -140, y: -40, w: 12, h: 12, fill: "#ff8787"}, {k: "oval", x: -20, y: 130, w: 12, h: 12, fill: "#ffffff"}]}],
+    actors: [
+      {as: "tree", x: 0, y: 90, size: 110, code: r"""
+actor.on_flag(async fn(me) {
+  me.go(0, 90)
+  for _ in 0..26 {
+    me.go(random.int(-900, 900), random.int(-700, 700))
+    me.size = random.int(80, 140)
+    if me.distance("center") > 160 {
+      me.copy("me")
+    }
+  }
+  me.go(-190, 110)
+})
+"""},
+      {as: "star", x: 200, y: 100, size: 60, sounds: ["coin"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@stars@ = 0
+  me.hide()
+  for _ in 0..8 {
+    me.go(random.int(-800, 800), random.int(-600, 600))
+    me.copy("me")
+  }
+})
+actor.on_copy(async fn(me) {
+  me.show()
+  me.to_front()
+  while not (me.touching("#nara")) {
+    me.turn(5)
+    await me.wait(0.05)
+  }
+  game.data.@stars@ += 1
+  me.play("~coin")
+  await me.vanish()
+})
+"""},
+      {as: "nara", x: 0, y: 0, size: 60, sounds: ["win"], code: r"""
+actor.on_flag(async fn(me) {
+  me.go(0, 0)
+  me.camera_follow("me")
+  loop {
+    if me.key("left") {
+      me.dir = -90
+      await [[walk|andar|andar]](me, -7, 0)
+    }
+    if me.key("right") {
+      me.dir = 90
+      await [[walk|andar|andar]](me, 7, 0)
+    }
+    if me.key("up") {
+      await [[walk|andar|andar]](me, 0, 7)
+    }
+    if me.key("down") {
+      await [[walk|andar|andar]](me, 0, -7)
+    }
+    if me.mouse_down and me.distance("mouse") > 12 {
+      me.x += clamp(me.mouse_x - me.x, -7, 7)
+      me.y += clamp(me.mouse_y - me.y, -7, 7)
+      me.wear(round(me.timer * 7) % 2 + 2)
+    }
+    if game.data.@stars@ == 8 {
+      me.play("~win")
+      await me.say_for("[[All the stars are home!|Todas as estrelas em casa!|¡Todas las estrellas en casa!]]", 3)
+      await me.stop("all")
+    }
+  }
+})
+async fn [[walk|andar|andar]](me, [[sideways|lado|lado]], [[up|cima|arriba]]) {
+  me.x = clamp(me.x + [[sideways|lado|lado]], -900, 900)
+  me.y = clamp(me.y + [[up|cima|arriba]], -700, 700)
+  me.wear(round(me.timer * 7) % 2 + 2)
+}
+"""},
+      {as: "bee", x: 190, y: 140, size: 45, code: r"""
+actor.on_flag(async fn(me) {
+  me.pin(true)
+  me.go(195, 140)
+  me.dir = -90
+  loop {
+    me.say("{game.data.@stars@} / 8")
+    me.next_costume()
+    await me.wait(0.1)
+  }
+})
+"""},
+    ]},
+
+  {id: "lander", title: ["Moon landing", "Pouso na Lua", "Alunizaje"], about: ["Land softly on the green mark. Watch the fuel.", "Pouse de leve na marca verde. Olhe o combustível.", "Aterriza suave en la marca verde. Mira el combustible."],
+    vars: {fuel: {look: "bar", range: [0, 100]}, falling: {}}, ext: ["physics", "camera"], scenes: ["space"],
+    actors: [
+      {name: ["Moon", "Lua", "Luna"], key: "moon", x: 0, y: -235, art: planet(), turns: "none", code: r"""
+actor.on_flag(async fn(me) {
+  me.body("solid")
+})
+"""},
+      {as: "rocket", x: -150, y: 140, size: 42, turns: "none", sounds: ["wind", "win", "boom"], code: r"""
+actor.on_flag(async fn(me) {
+  me.go(-150, 140)
+  me.wear("1")
+  me.clear_effects()
+  game.data.@fuel@ = 100
+  me.gravity(-0.09)
+  me.body("falls")
+  me.vx = 1.5
+  while not me.on_ground {
+    game.data.@falling@ = round(0 - me.vy, 1)
+    if (me.key("up") or me.mouse_down) and game.data.@fuel@ > 0 {
+      me.vy += 0.24
+      game.data.@fuel@ -= 1
+      me.wear("2")
+    } else {
+      me.wear("1")
+    }
+    if me.key("left") and game.data.@fuel@ > 0 {
+      me.vx -= 0.08
+      game.data.@fuel@ -= 0.4
+    }
+    if me.key("right") and game.data.@fuel@ > 0 {
+      me.vx += 0.08
+      game.data.@fuel@ -= 0.4
+    }
+  }
+  me.vx = 0
+  if game.data.@falling@ > 2.6 {
+    me.play("~boom")
+    me.shake(12, 0.6)
+    me.effect("whirl", 120)
+    await me.say_for("[[Too fast!|Rápido demais!|¡Demasiado rápido!]]", 2)
+  } else if abs(me.x) < 42 {
+    me.play("~win")
+    await me.say_for("[[Perfect landing!|Pouso perfeito!|¡Alunizaje perfecto!]]", 3)
+  } else {
+    await me.say_for("[[Safe, but far from the mark.|Inteiro, mas longe da marca.|Entero, pero lejos de la marca.]]", 3)
+  }
+  await me.stop("all")
+})
+"""},
+    ]},
+
+  {id: "fireworks", title: ["June fireworks", "Fogos de São João", "Fuegos de San Juan"], about: ["Click anywhere to light one.", "Clique em qualquer lugar para soltar um.", "Haz clic en cualquier lugar para lanzar uno."],
+    vars: {}, ext: ["physics"], scenes: ["city"],
+    actors: [
+      {name: ["Spark", "Faísca", "Chispa"], key: "spark", art: [{k: "oval", x: 0, y: 0, w: 9, h: 9, fill: "#ff4d4d"}, {k: "oval", x: 0, y: 0, w: 4, h: 4, fill: "#fff3bf"}], sounds: ["boom", "pop"], code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+  me.gravity(-0.22)
+  loop {
+    await [[launch|lancar|lanzar]](me, random.int(-190, 190), random.int(20, 140))
+    await me.wait(random.int(6, 16) / 10)
+  }
+})
+async fn [[launch|lancar|lanzar]](me, [[place|lugar|lugar]], [[height|altura|altura]]) {
+  me.go([[place|lugar|lugar]], [[height|altura|altura]])
+  me.effect("color", random.int(0, 199))
+  me.play("~boom")
+  for _ in 0..22 {
+    me.copy("me")
+  }
+}
+actor.on_when(fn(me) = me.mouse_down, async fn(me) {
+  if not me.is_copy {
+    await [[launch|lancar|lanzar]](me, me.mouse_x, me.mouse_y)
+  }
+})
+actor.on_copy(async fn(me) {
+  me.volume = 0
+  me.body("falls")
+  me.vx = random.int(-50, 50) / 10
+  me.vy = random.int(-20, 70) / 10
+  me.show()
+  for _ in 0..25 {
+    me.add_effect("ghost", 3.5)
+    me.vx = me.vx * 0.97
+    await me.wait(0.03)
+  }
+  await me.vanish()
+})
+"""},
+      {as: "tito", x: -160, y: -140, size: 60, code: r"""
+actor.on_flag(async fn(me) {
+  loop {
+    await me.glide(2.5, 160, -140)
+    me.dir = -90
+    await me.glide(2.5, -160, -140)
+    me.dir = 90
+  }
+})
+actor.on_flag(async fn(me) {
+  loop {
+    me.wear(round(me.timer * 6) % 2 + 1)
+  }
+})
+"""},
+    ]},
+
+  {id: "teach", title: ["Teach Bip", "Ensine o Bip", "Enseña a Bip"], about: ["Bip learns from examples and guesses the mood of a sentence.", "O Bip aprende com exemplos e adivinha o sentimento da frase.", "Bip aprende con ejemplos y adivina el ánimo de la frase."],
+    vars: {examples: {}}, ext: ["learn"], scenes: ["room"],
+    actors: [
+      {as: "robot", x: 30, y: -40, size: 120, turns: "none", sounds: ["robot", "power"], code: r"""
+actor.on_flag(async fn(me) {
+  me.forget()
+  me.learn("[[I love this, it is great|adoro isso, é ótimo|me encanta esto, es genial]]", "[[happy|feliz|feliz]]")
+  me.learn("[[what a beautiful day|que dia lindo|qué día tan lindo]]", "[[happy|feliz|feliz]]")
+  me.learn("[[this is awful, I hate it|isso é horrível, odeio|esto es horrible, lo odio]]", "[[sad|triste|triste]]")
+  me.learn("[[I lost my toy|perdi meu brinquedo|perdí mi juguete]]", "[[sad|triste|triste]]")
+  game.data.@examples@ = 4
+  me.play("~robot")
+  loop {
+    me.wear("1")
+    await me.ask("[[Tell me something|Me conte alguma coisa|Cuéntame algo]]")
+    me.data.[[sentence|frase|frase]] = me.answer
+    me.data.[[guess|palpite|respuesta]] = me.guess(me.data.[[sentence|frase|frase]])
+    if me.data.[[guess|palpite|respuesta]] == "[[happy|feliz|feliz]]" {
+      me.wear("2")
+    } else {
+      me.wear("3")
+    }
+    await me.ask("[[That sounds|Isso parece|Eso parece]] {me.data.[[guess|palpite|respuesta]]} ({me.sure}%). [[Right? If not, type the right word|Certo? Se não, digite a palavra certa|¿Cierto? Si no, escribe la palabra correcta]]")
+    if len(str(me.answer)) > 3 {
+      me.learn(me.data.[[sentence|frase|frase]], str(me.answer).lower())
+      game.data.@examples@ += 1
+      me.play("~power")
+      await me.say_for("[[Thank you, I learned!|Obrigado, aprendi!|¡Gracias, aprendí!]]", 1.5)
+    }
+  }
+})
+"""},
+    ]},
+
+  {id: "duel", title: ["Soccer for two", "Futebol de dois", "Fútbol de dos"], about: ["Two people, one keyboard: W A S D against the arrows.", "Duas pessoas, um teclado: W A S D contra as setas.", "Dos personas, un teclado: W A S D contra las flechas."],
+    vars: {yellow: {}, green: {}}, scenes: ["field"],
+    actors: [
+      {as: "ball", x: 0, y: 0, size: 55, sounds: ["win", "pop"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@yellow@ = 0
+  game.data.@green@ = 0
+  while game.data.@yellow@ < 5 and game.data.@green@ < 5 {
+    me.go(0, 0)
+    me.data.@speed@ = 0
+    await me.wait(0.7)
+    while abs(me.x) < 218 or abs(me.y) > 62 {
+      if me.touching("#lia") {
+        me.point_to("#lia")
+        me.turn(180)
+        me.data.@speed@ = 11
+        me.play("~pop")
+      }
+      if me.touching("#beto") {
+        me.point_to("#beto")
+        me.turn(180)
+        me.data.@speed@ = 11
+        me.play("~pop")
+      }
+      me.move(me.data.@speed@)
+      me.data.@speed@ = me.data.@speed@ * 0.97
+      if abs(me.y) > 150 {
+        me.y = clamp(me.y, -150, 150)
+        me.dir = 180 - me.dir
+      }
+      if abs(me.x) > 205 and abs(me.y) > 62 {
+        me.x = clamp(me.x, -205, 205)
+        me.dir = 0 - me.dir
+      }
+    }
+    if me.x > 0 {
+      game.data.@yellow@ += 1
+    } else {
+      game.data.@green@ += 1
+    }
+    me.play("~win")
+    await me.say_for("[[Goal!|Gol!|¡Gol!]]", 1)
+  }
+  me.go(0, 0)
+  if game.data.@yellow@ == 5 {
+    await me.say_for("[[Yellow wins!|Amarelo venceu!|¡Ganó el amarillo!]]", 3)
+  } else {
+    await me.say_for("[[Green wins!|Verde venceu!|¡Ganó el verde!]]", 3)
+  }
+  await me.stop("all")
+})
+"""},
+      {as: "lia", x: -120, y: 0, size: 60, turns: "none", code: r"""
+actor.on_flag(async fn(me) {
+  me.go(-120, 0)
+  loop {
+    if me.key("w") {
+      me.y += 6
+    }
+    if me.key("s") {
+      me.y -= 6
+    }
+    if me.key("a") {
+      me.x -= 6
+    }
+    if me.key("d") {
+      me.x += 6
+    }
+    me.go(clamp(me.x, -210, 210), clamp(me.y, -150, 150))
+  }
+})
+"""},
+      {as: "beto", x: 120, y: 0, size: 60, turns: "none", code: r"""
+actor.on_flag(async fn(me) {
+  me.go(120, 0)
+  loop {
+    if me.key("up") {
+      me.y += 6
+    }
+    if me.key("down") {
+      me.y -= 6
+    }
+    if me.key("left") {
+      me.x -= 6
+    }
+    if me.key("right") {
+      me.x += 6
+    }
+    me.go(clamp(me.x, -210, 210), clamp(me.y, -150, 150))
+  }
+})
+"""},
+    ]},
+
+  {id: "tower", title: ["Crate tower", "Torre de caixotes", "Torre de cajas"], about: ["Drop each crate on top of the last one.", "Solte cada caixote em cima do outro.", "Suelta cada caja encima de la otra."],
+    vars: {height: {look: "big"}}, ext: ["physics", "camera"], scenes: ["sky"],
+    actors: [
+      {as: "ground", y: -168, code: r"""
+actor.on_flag(async fn(me) {
+  me.body("solid")
+})
+"""},
+      {as: "box", x: 0, y: 120, size: 75, sounds: ["hit", "lose"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@height@ = 0
+  me.hide()
+  me.go(0, -125)
+  me.copy("me")
+})
+actor.on_flag(async fn(me) {
+  await me.wait(0.6)
+  loop {
+    me.show()
+    me.data.[[top|topo|cima]] = -125 + game.data.@height@ * 45 + 170
+    me.camera(0, max(0, game.data.@height@ * 45 - 90))
+    while not (me.key("space") or me.mouse_down) {
+      me.go(math.sin(math.radians(me.timer * 130)) * 150, me.data.[[top|topo|cima]])
+    }
+    me.hide()
+    me.copy("me")
+    await me.wait(0.9)
+  }
+})
+actor.on_message("[[fell|caiu|cayó]]", async fn(me) {
+  if not me.is_copy {
+    me.stop("others")
+    me.hide()
+  }
+})
+actor.on_copy(async fn(me) {
+  me.show()
+  me.body("falls")
+  me.data.[[floor|chao|piso]] = -160 + game.data.@height@ * 45
+  await me.wait(0.1)
+  while not (me.on_ground) {
+    await me.frame()
+  }
+  me.body("solid")
+  me.play("~hit")
+  if me.y < me.data.[[floor|chao|piso]] + 12 and game.data.@height@ > 0 {
+    me.send("[[fell|caiu|cayó]]")
+    me.play("~lose")
+    me.shake(8, 0.4)
+    await me.say_for("{game.data.@height@} [[crates!|caixotes!|¡cajas!]]", 3)
+    await me.stop("all")
+  }
+  game.data.@height@ += 1
+})
+"""},
+    ]},
+]

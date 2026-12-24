@@ -63,6 +63,7 @@ code{font-family:var(--mono);font-size:.9em}
 :not(pre)>code{background:color-mix(in srgb,var(--ink) 8%,transparent);padding:.12em .38em;border-radius:6px;overflow-wrap:anywhere}
 .c-note{color:var(--soft);font-style:italic}.c-str{color:var(--teal)}.c-num{color:#2f6fc4}.c-key{color:var(--accent);font-weight:700}.c-call{color:var(--violet)}
 @media (prefers-color-scheme:dark){.c-num{color:#7fb2ff}}
+.shot{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:14px}
 .mini{border:1px solid var(--line);border-radius:14px;overflow:hidden;height:330px;background:var(--panel)}
 #both-code{width:100%;height:330px;resize:vertical;padding:18px 20px;border-radius:14px;border:1px solid var(--line);background:var(--code);color:var(--ink);font:14.5px/1.6 var(--mono);tab-size:2}
 .work{list-style:none;margin:26px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px 40px}

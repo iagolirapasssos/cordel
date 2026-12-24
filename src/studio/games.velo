@@ -1,0 +1,84 @@
+# Opens the example games: Velo code, turned into blocks for the language of the person.
+use "../cordel/core/util" { uid, pick }
+use "../cordel/core/to_blocks" { code_to_doc }
+use "./library" { ACTORS, SCENES, SOUNDS }
+use "./project" { new_project, scene_from, var_key }
+use "./games/arcade" { ARCADE }
+use "./games/puzzle" { PUZZLE }
+use "./games/create" { CREATE }
+
+let all = [...ARCADE, ...PUZZLE, ...CREATE]
+let list3 = a => ({en: a[0], pt: a[1], es: a[2]})
+pub let GAMES = all.map(g => ({id: g.id, kind: ARCADE.includes(g) ? "arcade" : (PUZZLE.includes(g) ? "puzzle" : "create"), title: list3(g.title), about: list3(g.about), cover: () => cover(g)}))
+
+# words that many games use, for names of variables
+let WORDS = {
+  score: ["score", "pontos", "puntos"], lives: ["lives", "vidas", "vidas"], best: ["best", "recorde", "récord"], speed: ["speed", "velocidade", "velocidad"], crates: ["crates", "caixotes", "cajas"], coins: ["coins", "moedas", "monedas"], meters: ["meters", "metros", "metros"], crossings: ["crossings", "travessias", "cruces"], time: ["time", "tempo", "tiempo"], laps: ["laps", "voltas", "vueltas"], goals: ["goals", "gols", "goles"], kicks: ["kicks", "chutes", "tiros"],
+  tries: ["tries", "tentativas", "intentos"], pairs: ["pairs", "pares", "pares"], open_cards: ["open cards", "cartas abertas", "cartas abiertas"], deck: ["deck", "baralho", "baraja"], busy: ["busy", "ocupado", "ocupado"], board: ["board", "tabuleiro", "tablero"], turn: ["turn", "vez", "turno"], winner: ["winner", "vencedor", "ganador"], lines: ["lines", "linhas", "líneas"], choice: ["choice", "escolha", "elección"], length: ["length", "comprimento", "largo"], key: ["key", "chave", "llave"], moves: ["moves", "jogadas", "jugadas"], gap: ["gap", "vazio", "hueco"], right: ["right places", "certas", "correctas"], ready: ["ready", "pronto", "listo"],
+  questions: ["questions", "perguntas", "preguntas"], answers: ["answers", "respostas", "respuestas"], a: ["a", "a", "a"], b: ["b", "b", "b"], words: ["words", "palavras", "palabras"], secret: ["secret", "segredo", "secreto"], shown: ["shown", "mostrada", "mostrada"], used: ["used letters", "letras usadas", "letras usadas"], round: ["round", "rodada", "ronda"], tune: ["tune", "melodia", "melodía"], clicked: ["clicked", "clicada", "pulsada"], playing: ["playing", "jogando", "jugando"], target: ["target", "meta", "meta"], total: ["total", "total", "total"], level: ["level", "fase", "nivel"],
+  width: ["thickness", "espessura", "grosor"], step: ["step", "passo", "paso"], food: ["food", "comida", "comida"], joy: ["joy", "alegria", "alegría"], days: ["days", "dias", "días"], helpers: ["helpers", "ajudantes", "ayudantes"], price: ["price", "preço", "precio"], stars: ["stars", "estrelas", "estrellas"], fuel: ["fuel", "combustível", "combustible"], falling: ["falling", "queda", "caída"], examples: ["examples", "exemplos", "ejemplos"], yellow: ["yellow", "amarelo", "amarillo"], green: ["green", "verde", "verde"], height: ["height", "altura", "altura"],
+}
+let COLORS = ["#d9622b", "#1f6feb", "#0c8f7d", "#8449c9", "#d6456b", "#a16207"]
+
+fn title_of(a, l) = a.name != nil ? a.name[l] : pick(ACTORS.find(x => x.id == a.as).name, ["en", "pt", "es"][l]).split(",")[0]
+fn looks_of(a) = a.looks != nil ? a.looks.map((s, i) => ({name: str(i + 1), shapes: s})) : (a.art != nil ? [{name: "1", shapes: a.art}] : ACTORS.find(x => x.id == a.as).costumes().map(c => ({name: c.name, shapes: c.art.shapes})))
+
+# world: {kit, set(project, actor id)}: the kit reads the project while the code becomes blocks.
+pub fn build_game(id, lang, world) {
+  let g = all.find(x => x.id == id)
+  let l = {en: 0, pt: 1, es: 2}[lang] ?? 0
+  let p = new_project(lang)
+  p.name = g.title[l]
+  p.ext = (g.ext ?? []).slice()
+  p.example = g.id
+  p.scenes = g.scenes.map(s => is_str(s) ? scene_from(s, lang) : {id: uid("s"), rev: 0, name: s.name[l], fill: s.fill, moves: s.moves ?? "still", art: {shapes: s.shapes}})
+  let scene_names = {}
+  g.scenes.forEach((s, i) => { scene_names[is_str(s) ? s : s.key] = p.scenes[i].name })
+  let translate = t => t.replace(RegExp("\\[\\[([^|\\[\\]]*)\\|([^|\\[\\]]*)\\|([^|\\[\\]]*)\\]\\]", "g"), (m, en, pt, es) => [en, pt, es][l])
+  let names = {}
+  for a in g.actors { names[a.key ?? a.as] = title_of(a, l) }
+  let own_vars = []
+  var n = 0
+  for k, v in g.vars {
+    let name = WORDS[k][l]
+    let val = is_list(v.value) ? v.value.map(x => is_str(x) ? translate(x) : x) : (v.value ?? 0)
+    p.vars.push({id: uid("v"), name: name, key: var_key(name, p.vars.map(x => x.key)), word: k, kind: v.kind ?? "value", of: nil, show: v.show != false, look: v.look, range: v.range, value: v.kind == "list" and v.value == nil ? [] : val, color: COLORS[n % COLORS.length]})
+    n += 1
+  }
+  p.actors = g.actors.map(a => ({
+    id: uid("a"), name: names[a.key ?? a.as], x: a.x ?? 0, y: a.y ?? 0, dir: 90, size: a.size ?? 100, visible: a.visible != false, turns: a.turns ?? (a.as == nil ? "around" : ACTORS.find(x => x.id == a.as).turns ?? "around"), drag: false,
+    costumes: looks_of(a).map(c => ({id: uid("c"), rev: 0, name: c.name, art: {shapes: c.shapes}})), costume: 0,
+    sounds: (a.sounds ?? []).map(s => ({id: uid("z"), name: pick(SOUNDS.find(x => x.id == s).name, lang), synth: SOUNDS.find(x => x.id == s).synth})), scenes: (a.scenes ?? []).map(s => p.scenes.find(x => x.name == scene_names[s]).id), doc: nil,
+  }))
+  let words = code => {
+    var t = translate(code)
+    t = t.replace(RegExp("@([a-z_]+)@", "g"), (m, w) => p.vars.find(v => v.word == w)?.key ?? var_key(WORDS[w][l], []))
+    t = t.replace(RegExp("\"#([a-z]+)\"", "g"), (m, k) => names[k] == nil ? m : "\"" + names[k] + "\"")
+    t = t.replace(RegExp("\"%([a-z]+)\"", "g"), (m, k) => "\"" + scene_names[k] + "\"")
+    return t.replace(RegExp("\"~([a-z]+)\"", "g"), (m, k) => "\"" + pick(SOUNDS.find(x => x.id == k).name, lang) + "\"")
+  }
+  g.actors.forEach((a, i) => {
+    world.set(p, p.actors[i].id)
+    p.actors[i].doc = code_to_doc(world.kit, words(a.code.trim()))
+    p.actors[i].untidy = true
+  })
+  for v in p.vars { Reflect.deleteProperty(v, "word") }
+  return p
+}
+pub fn open_game(app, id) = build_game(id, app.lang, {kit: app.kit, set: (p, at) => {
+  app.p = p
+  app.at = at
+}})
+
+# The picture of a game: its first scene with the actors in their places.
+fn cover(g) {
+  let s = g.scenes[0]
+  let from = is_str(s) ? SCENES.find(x => x.id == s) : s
+  let shapes = (is_str(s) ? from.shapes() : from.shapes).slice()
+  for a in g.actors {
+    if a.visible == false or (a.scenes != nil and a.scenes.at(0) != s) { continue }
+    let k = (a.size ?? 100) / 100
+    for x in looks_of(a)[a.looks != nil ? min(1, a.looks.length - 1) : 0].shapes { shapes.push({...x, x: (a.x ?? 0) + (x.x ?? 0) * k, y: (x.y ?? 0) * k - (a.y ?? 0), sx: (x.sx ?? 1) * k, sy: (x.sy ?? 1) * k}) }
+  }
+  return {art: {shapes: shapes}, fill: from.fill}
+}

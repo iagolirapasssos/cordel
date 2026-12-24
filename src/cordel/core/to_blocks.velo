@@ -11,7 +11,7 @@ let CHANGES = ["sqrt", "abs", "round", "floor", "ceil"]
 let MATH_CHANGES = ["log", "log10", "exp", "factorial"]
 let TRIG = ["sin", "cos", "tan"]
 
-class Builder {
+pub class Builder {
   fn init(kit, doc, src) {
     self.kit = kit
     self.doc = doc
@@ -30,7 +30,7 @@ class Builder {
       let b = self.make(p.spec.id)
       for k, v in got.vals {
         let part = self.kit.part(b, k, self.doc)
-        b.vals[k] = part.field == "name" ? self.id(v) : v
+        b.vals[k] = part.field == "name" ? self.id(v) : (part.ref != nil and self.kit.id_of != nil ? self.kit.id_of(part.ref, v) : v)
       }
       for k, n in got.slots { self.put(b, k, n) }
       for k, list in got.bodies { self.body(b, k, list) }
@@ -55,6 +55,11 @@ class Builder {
     let want = part.type ?? "any"
     let types = is_list(want) ? want : [want]
     let any = types.includes("any")
+    # a menu of things with names: the code has the name, the block keeps its id
+    if part.ref != nil and node.t == "str" and self.kit.id_of != nil {
+      b.vals[name] = self.kit.id_of(part.ref, node.v)
+      return nil
+    }
     match node.t {
       "num" => {
         if any or types.includes("number") {
@@ -96,6 +101,9 @@ class Builder {
 
   # ---------- values ----------
   fn value(n) {
+    # a kit can read some things its own way: kit.reader = {doc, step, value}
+    let special = self.kit.reader?.value?.(n, self)
+    if special != nil { return special }
     let mine = self.own.value.length > 0 ? self.own_block(n, "value") : nil
     if mine != nil { return mine }
     match n.t {
@@ -139,6 +147,7 @@ class Builder {
       }
       "template" => { return self.template(n) }
       "index" => {
+        if n.a.t == "str" { return self.make("text.letter", {}, {i: self.plus_one(n.i), s: n.a}) }
         if n.a.t == "name" or n.a.t == "index" or n.a.t == "member" or n.a.t == "call" or n.a.t == "list" {
           if n.i.t == "num" and n.i.v == -1 { return self.make("list.pick", {which: "last"}, {list: n.a}) }
           if n.i.t == "num" or n.i.t == "bin" { return self.make("list.item", {}, {i: self.plus_one(n.i), list: n.a}) }
@@ -331,7 +340,7 @@ class Builder {
   }
   fn body(b, name, list) { b.bodies[name] = list.length == 0 ? [] : self.steps(list, self.src.lastIndexOf("\{", list[0].from)) }
 
-  fn step(s) = (self.own.step.length > 0 ? self.own_block(s, "step") : nil) ?? self.known_step(s) ?? self.make("code.step", {code: dedent(self.src.slice(s.from, s.to))})
+  fn step(s) = self.kit.reader?.step?.(s, self) ?? (self.own.step.length > 0 ? self.own_block(s, "step") : nil) ?? self.known_step(s) ?? self.make("code.step", {code: dedent(self.src.slice(s.from, s.to))})
 
   fn known_step(s) {
     match s.t {
@@ -562,7 +571,7 @@ fn dedent(s) {
 }
 
 # Names that become variables of the document: everything the program declares with let, var, for...
-fn collect(list, names) {
+pub fn collect(list, names) {
   for s in list {
     if s.t == "set" { names.add(s.name) }
     if s.t == "for" { for n in s.names { if n != "_" { names.add(n) } } }
@@ -581,7 +590,7 @@ fn collect(list, names) {
   }
 }
 # Loop names inside values: [x * 2 for x in list], and steps inside button clicks.
-fn collect_values(node, names) {
+pub fn collect_values(node, names) {
   if is_list(node) {
     for x in node { collect_values(x, names) }
     return nil
@@ -593,6 +602,7 @@ fn collect_values(node, names) {
 }
 
 pub fn code_to_doc(kit, code, name = "") {
+  if kit.reader?.doc != nil { return kit.reader.doc(kit, code, name) }
   let doc = new_doc(name)
   let r = Reader(code)
   let tree = r.program()
