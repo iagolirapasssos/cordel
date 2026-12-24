@@ -58,6 +58,7 @@ document.addEventListener("cordel:ready", () => {
 | `groups` | Ids of the drawers to show |
 | `side`, `panels` | Panels to show, and panels of your own |
 | `shelf`, `bar`, `map`, `zoom` | `false` hides each of them |
+| `widths` | How wide each part starts, in pixels: `{rail: 170, drawer: 340, side: 480}`. People can drag the edges |
 | `bar_items`, `menu` | Buttons and menu items of your own: `{label, icon, run: fn(editor)}` |
 | `block_menu`, `canvas_menu` | More items for the menus of a block and of the canvas |
 | `brand` | A name or an element at the start of the bar |
@@ -90,7 +91,7 @@ document.addEventListener("cordel:ready", () => {
 | `editor.on(event, f)` | Listens. It gives back a function that stops listening |
 | `editor.destroy()` | Takes the editor out of the page |
 
-The events are `change`, `select`, `run`, `finished`, `tell`, `panel`, `sheet`, `theme`, `lang`, `load`, `drag` and `view`. A running program can talk to your page with `window.cordel_run?.tell(data)`, and your page hears it with `editor.on("tell", ...)`. That is how the [Robot garden](garden.html) knows that all the flowers were watered.
+The events are `change`, `select`, `run`, `finished`, `tell`, `panel`, `sheet`, `theme`, `lang`, `load`, `drag`, `widths` and `view`. A running program can talk to your page with `window.cordel_run?.tell(data)`, and your page hears it with `editor.on("tell", ...)`. That is how the [Robot garden](garden.html) knows that all the flowers were watered.
 
 ## Make a block
 

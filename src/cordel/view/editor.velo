@@ -54,7 +54,9 @@ pub class Editor {
     self.bad = {}
     self.recent = []
     self.sound = self.opts.sound == true
+    self.widths = {}
     self.build(target)
+    for k, v in self.opts.widths ?? {} { self.set_width(k, v) }
     pop.install(self)
     actions.install(self)
     notes.install(self)
@@ -100,6 +102,17 @@ pub class Editor {
     self.root.classList.toggle("cd--narrow", w < 820)
     self.root.classList.toggle("cd--phone", w < 560)
     self.bus.emit("resize")
+  }
+  # How wide a part is, in pixels: "rail", "drawer" or "side". nil gives the first size back.
+  fn set_width(what, px) {
+    if not ["rail", "drawer", "side"].includes(what) { return nil }
+    if px == nil or not Number.isFinite(Number(px)) {
+      Reflect.deleteProperty(self.widths, what)
+      self.root.style.removeProperty("--cd-w-" + what)
+    } else {
+      self.widths[what] = clamp(round(Number(px)), 40, 4000)
+      self.root.style.setProperty("--cd-w-" + what, "{self.widths[what]}px")
+    }
   }
   # Listeners outside the editor's own elements, removed by destroy().
   fn listen(target, name, f, capture = false) {

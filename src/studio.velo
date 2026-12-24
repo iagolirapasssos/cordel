@@ -29,8 +29,11 @@ let open_examples = ed => {
   }
 }
 
+let read_widths = () => {
+  try { return JSON.parse(recall("widths") ?? "\{\}") } catch e { return {} }
+}
 let editor = cordel.mount("#app", {
-  lang: lang, theme: recall("theme") ?? "auto", skin: recall("skin") ?? "paper", sound: recall("sound") == "true",
+  lang: lang, theme: recall("theme") ?? "auto", skin: recall("skin") ?? "paper", sound: recall("sound") == "true", widths: read_widths(),
   side: ["run", "code", "look", "problems", "history"],
   bar_items: [
     {label: W.examples, icon: "star", run: open_examples},
@@ -79,6 +82,7 @@ editor.on("change", fn(e) {
   if timer != nil { clearTimeout(timer) }
   timer = setTimeout(() => remember("work", JSON.stringify(editor.save())), 500)
 })
+editor.on("widths", w => remember("widths", JSON.stringify(w)))
 editor.on("theme", t => remember("theme", t))
 editor.on("sound", s => remember("sound", str(s)))
 editor.on("lang", l => {

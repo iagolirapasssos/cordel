@@ -58,6 +58,7 @@ document.addEventListener("cordel:ready", () => {
 | `groups` | Ids de los cajones que se muestran |
 | `side`, `panels` | Paneles que se muestran, y paneles tuyos |
 | `shelf`, `bar`, `map`, `zoom` | `false` esconde cada uno de ellos |
+| `widths` | El ancho inicial de cada parte, en píxeles: `{rail: 170, drawer: 340, side: 480}`. Las personas pueden arrastrar los bordes |
 | `bar_items`, `menu` | Botones y opciones de menú tuyos: `{label, icon, run: fn(editor)}` |
 | `block_menu`, `canvas_menu` | Más opciones para el menú de un bloque y el del lienzo |
 | `brand` | Un nombre o un elemento al comienzo de la barra |
@@ -90,7 +91,7 @@ document.addEventListener("cordel:ready", () => {
 | `editor.on(event, f)` | Escucha un evento. Devuelve una función que deja de escuchar |
 | `editor.destroy()` | Quita el editor de la página |
 
-Los eventos son `change`, `select`, `run`, `finished`, `tell`, `panel`, `sheet`, `theme`, `lang`, `load`, `drag` y `view`. Un programa en marcha puede hablar con tu página con `window.cordel_run?.tell(data)`, y tu página lo oye con `editor.on("tell", ...)`. Así sabe el [Jardín del robot](garden.html) que todas las flores están regadas.
+Los eventos son `change`, `select`, `run`, `finished`, `tell`, `panel`, `sheet`, `theme`, `lang`, `load`, `drag`, `widths` y `view`. Un programa en marcha puede hablar con tu página con `window.cordel_run?.tell(data)`, y tu página lo oye con `editor.on("tell", ...)`. Así sabe el [Jardín del robot](garden.html) que todas las flores están regadas.
 
 ## Crear un bloque
 

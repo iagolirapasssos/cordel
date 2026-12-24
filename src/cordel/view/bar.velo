@@ -43,7 +43,7 @@ pub fn install(ed) {
   let run = h("button", {type: "button", class: "cd-btn main cd-run"})
   run.addEventListener("click", () => { if ed.run_state == "on" or ed.run_state == "page" or ed.run_state == "paused" { ed.stop() } else { ed.run() } })
   let more = icon_button("more_vert", ed.say("menu"), () => open_more())
-  let blocks = icon_button("widgets", ed.say("shelf"), () => ed.toggle_shelf(), "cd-only-narrow")
+  let blocks = icon_button("widgets", ed.say("shelf"), () => ed.toggle_shelf(), "cd-only-narrow cd-bopen")
   let side = icon_button("dock_to_left", ed.say("result"), () => {
     if ed.side.classList.contains("cd--open") { ed.close_side() } else { ed.open_side(ed.last_side ?? "code") }
   })

@@ -2,6 +2,7 @@
 # Add your own: opts.panels: [{id, label, icon, draw: fn(editor, element)}]
 use "./el" { h, icon, icon_button }
 use "./run" { Box }
+use "./split" { edge }
 use "./draw" { look_of, sentence, title_of }
 use "./fields" { color_picker }
 use "../core/color" { color_code }
@@ -18,7 +19,7 @@ pub fn install(ed) {
   let body = h("div", {class: "cd-sbody"})
   let panes = {}
   let buttons = {}
-  ed.side.append(tabs, body)
+  ed.side.append(tabs, body, edge(ed, "side", {el: ed.side, edge: "start", min: 240, max: () => ed.root.classList.contains("cd--narrow") ? ed.root.clientWidth * 0.94 : ed.root.clientWidth - (ed.shelf.isConnected ? ed.shelf.offsetWidth : 0) - 160}))
   if list.length == 0 { ed.side.remove() }
   var now_ = nil
 
