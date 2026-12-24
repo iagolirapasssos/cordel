@@ -193,7 +193,7 @@ pub async fn iphone_ipa(file, meta, game, info) {
   let old = read_zip(file).find(e => e.name == place + "Info.plist")
   let list = text_of(old.how == 0 ? old.bytes : await unsqueeze(old.bytes)).replaceAll(ID, xml(info.id)).replaceAll(NAME, xml(info.name)).replaceAll("<string>0.0.1</string>", "<string>" + info.version + "</string>")
   let files = {}
-  for k, v in {"Info.plist": list, "capacitor.config.json": JSON.stringify({appId: info.id, appName: info.name, webDir: "www", plugins: {SystemBars: {hidden: true}}}), "public/game.json": game, "public/player.js": info.files["player.js"], "public/velo-runtime.mjs": info.files["velo-runtime.mjs"]} { files[place + k] = v }
+  for k, v in {"Info.plist": list, "capacitor.config.json": JSON.stringify({appId: info.id, appName: info.name, webDir: "www", backgroundColor: "#14181f", plugins: {SystemBars: {hidden: true}}}), "public/game.json": game, "public/player.js": info.files["player.js"], "public/velo-runtime.mjs": info.files["velo-runtime.mjs"]} { files[place + k] = v }
   let entries = with_files(file, files, n => n.includes("/_CodeSignature/") or n.includes("/AppIcon"), n => ({mode: n == place + "App" or n.endsWith(".dylib") or RegExp("\\.framework/[^/.]+$").test(n) ? 0o755 : 0o644}))
   for k in keys(files) { if not entries.some(e => e.name == k) { throw Error("IPA: " + k) } }
   for i in [["AppIcon60x60@2x.png", 120], ["AppIcon60x60@3x.png", 180], ["AppIcon76x76@2x~ipad.png", 152]] { entries.push({name: place + i[0], data: await info.icon(i[1])}) }
