@@ -25,7 +25,11 @@ jobs:
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
       - name: Tests
-        run: velo run tests/all.velo browser
+        timeout-minutes: 3
+        run: velo run tests/all.velo
+      - name: Tests in the browser
+        timeout-minutes: 4
+        run: velo run tests/browser.velo
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

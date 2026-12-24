@@ -26,7 +26,10 @@ if env.has("CHROME") {
   options.executablePath = env.get("CHROME")
   options.args = ["--no-sandbox", "--headless=shell"]
 }
-let chrome = await playwright.chromium.launch(options)
+let chrome = await playwright.chromium.launch(options).catch(e => {
+  print("  FAIL the browser did not open: {e.message}")
+  exit(1)
+})
 
 # Open a page, do something with it, and make sure that it had no errors.
 async fn on_page(url, f, extra = {}) {
