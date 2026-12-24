@@ -50,7 +50,7 @@ The [guide](https://iagolirapasssos.github.io/cordel/docs.html) explains everyth
 
 ## Work on Cordel
 
-You need [Node.js](https://nodejs.org) 18 or newer and Velo:
+You need [Node.js](https://nodejs.org) 18 or newer and Velo 1.4.7 or newer:
 
 ```bash
 npm install -g velo-lang

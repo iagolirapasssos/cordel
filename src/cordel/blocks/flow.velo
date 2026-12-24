@@ -125,7 +125,6 @@ pub fn install(kit) {
     parts: {a: {type: "any"}, kind: choice("num", [["num", t("number", "número", "número")], ["str", t("text", "texto", "texto")], ["bool", t("true/false", "verdadeiro/falso", "verdadero/falso")], ["list", t("list", "lista", "lista")], ["map", t("record", "ficha", "ficha")], ["nil", t("nothing", "nada", "nada")]])},
     code: {velo: fn(b, g) {
       let k = g.field(b, "kind")
-      if k == "map" { return ["is_map({g.loose(b, "a")})", POST] }
       if k == "nil" { return ["{g.at(b, "a", EQ + 1)} == nil", EQ] }
       return ["{g.at(b, "a", CMP + 1)} is {k}", CMP]
     }},

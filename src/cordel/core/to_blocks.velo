@@ -203,7 +203,7 @@ class Builder {
     if ["==", "!=", "<", ">", "<=", ">="].includes(n.op) { return self.make("decide.compare", {op: n.op}, ab) }
     if n.op == "??" { return self.make("decide.default", {}, ab) }
     if n.op == "is" and n.b.t == "name" {
-      let k = {int: "num", float: "num", num: "num", str: "str", bool: "bool", list: "list"}[n.b.name]
+      let k = {int: "num", float: "num", num: "num", str: "str", bool: "bool", list: "list", map: "map"}[n.b.name]
       if k != nil and n.b.name == k { return self.make("decide.kind", {kind: k}, {a: n.a}) }
       return self.raw(n)
     }

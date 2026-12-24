@@ -49,6 +49,18 @@ test.run("typed expressions become value blocks", fn() {
   test.equal(r.block.vals.a, 2)
   test.ok(r.block.slots.b != nil)
 })
+test.run("every kind a value can have keeps its own block", fn() {
+  for k in ["num", "str", "bool", "list", "map"] {
+    let source = "let a = \{x: 1\}\nprint(a is {k})\n"
+    let doc = code_to_doc(kit, source)
+    var kinds = []
+    walk_doc(kit, doc, (b, p) => { if b.type == "decide.kind" { kinds.push(b.vals.kind) } })
+    test.equal(kinds, [k])
+    let clean = generate(kit, doc).code
+    test.ok(clean.includes("a is {k}"))
+    test.equal(run(clean, "kind").trim(), str(k == "map"))
+  }
+})
 test.run("code that has no block is kept as it is", fn() {
   let source = "class Cat \{\n  fn meow() = print(\"meow\")\n\}\n\nCat().meow()\n"
   test.equal(run(generate(kit, code_to_doc(kit, source)).code, "raw").trim(), "meow")
