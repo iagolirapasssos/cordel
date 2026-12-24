@@ -190,6 +190,16 @@ check("the Robot garden can be won", async () => {
     test.equal(await page.locator("#g-levels .done").count(), 1)
   })
 })
+check("without the bar, a phone can still run a program and close the result", async () => {
+  await on_page("garden.html", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("garden.load_code('await robot.turn(1)')")
+    await page.click(".cd-float")
+    await page.waitForSelector(".cd-side iframe")
+    await page.click(".cd-sclose")
+    test.ok(await page.locator(".cd-float").isVisible())
+  }, {viewport: {width: 390, height: 800}, hasTouch: true, isMobile: true})
+})
 check("the Block maker makes a block that works", async () => {
   await on_page("maker.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")

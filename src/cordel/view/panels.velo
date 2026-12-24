@@ -35,10 +35,14 @@ pub fn install(ed) {
       b.setAttribute("aria-selected", k == id ? "true" : "false")
     }
     ed.side.classList.add("cd--open")
+    ed.root.classList.add("cd--side")
     if panes[id].show != nil { panes[id].show() }
     ed.bus.emit("panel", id)
   }
-  ed.close_side = () => ed.side.classList.remove("cd--open")
+  ed.close_side = () => {
+    ed.side.classList.remove("cd--open")
+    ed.root.classList.remove("cd--side")
+  }
 
   let add = (id, pane) => {
     panes[id] = pane
@@ -71,6 +75,18 @@ pub fn install(ed) {
     ed.close_side()
   }
   ed.on("lang", () => { for k, b in buttons { b.querySelector("span").textContent = label_of(k) } })
+
+  # Without the bar at the top, a button on the canvas opens the side again.
+  if ed.opts.bar == false and list.length > 0 {
+    let runs = list.includes("run")
+    let b = h("button", {type: "button", class: "cd-btn main cd-float"})
+    let face = () => b.replaceChildren(icon(runs ? "play_arrow" : INFO[list[0]]?.[1] ?? "widgets", 19), h("span", {}, runs ? ed.say("run") : label_of(list[0])))
+    b.addEventListener("pointerdown", e => e.stopPropagation())
+    b.addEventListener("click", () => { if runs { ed.run() } else { ed.open_side(list[0]) } })
+    face()
+    ed.on("lang", face)
+    ed.stage.append(b)
+  }
 
   # Panels that follow the document are drawn at most once per frame, and only when they are open.
   var asked = false
