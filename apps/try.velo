@@ -28,7 +28,7 @@ node_fs.writeFileSync(file, globalThis.Buffer.from(await blob.arrayBuffer()))
 print("{file}: {round(node_fs.statSync(file).size / 1048576, 1)} MB")
 if argv.at(1) == "run" {
   # Windows and the Mac have tar, which opens zip files too
-  let r = proc.platform == "linux" ? os.run("unzip", ["-q", file, "-d", box]) : os.run("tar", ["-xf", file, "-C", box])
+  let r = proc.platform == "linux" ? os.run("unzip", ["-q", file, "-d", box]) : os.run(proc.platform == "win32" ? "C:\\Windows\\System32\\tar.exe" : "tar", ["-xf", file, "-C", box])
   if r.code != 0 { throw Error(r.out + r.err) }
   let program = path.join(box, s == "windows" ? "Ola-Mundo.exe" : (s.startsWith("mac") ? "Ola-Mundo.app/Contents/MacOS/player" : "Ola-Mundo/Ola-Mundo"))
   if s.startsWith("mac") {
