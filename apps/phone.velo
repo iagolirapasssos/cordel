@@ -215,6 +215,7 @@ fn pack(platform) {
   if platform == "android" { fs.copy(here("android/app/build/outputs/apk/release/app-release-unsigned.apk"), "apps/out/site/android.bin") }
   else {
     let made = here("ios/build/Build/Products/Release-iphoneos/App.app")
+    if not fs.exists(path.join(made, "App")) { throw Error("Xcode did not make the app") }
     must("plutil", ["-convert", "xml1", path.join(made, "Info.plist")])
     fs.mkdir("apps/out/ipa/Payload")
     must("cp", ["-R", made, "apps/out/ipa/Payload/App.app"])

@@ -1,0 +1,29 @@
+# Is a color in a picture of the screen? For the checks on GitHub, with a .bmp file.
+#   velo run apps/see.velo picture.bmp rrggbb [how far each part can be]
+use js "node:fs" as node_fs
+let b = node_fs.readFileSync(argv[0])
+let want = [globalThis.parseInt(argv[1].slice(0, 2), 16), globalThis.parseInt(argv[1].slice(2, 4), 16), globalThis.parseInt(argv[1].slice(4, 6), 16)]
+let far = int(argv.at(2) ?? "14")
+let from = b.readUInt32LE(10)
+let step = b.readUInt16LE(28) / 8
+let wide = b.readInt32LE(18)
+let line = Math.ceil(wide * step / 4) * 4
+let tall = abs(b.readInt32LE(22))
+var found = 0
+let count = {}
+for y in 0..tall {
+  for x in 0..wide {
+    let i = from + y * line + x * step
+    let r = b[i + 2]
+    let g = b[i + 1]
+    let bl = b[i]
+    if abs(r - want[0]) <= far and abs(g - want[1]) <= far and abs(bl - want[2]) <= far { found += 1 }
+    if x % 4 == 0 and y % 4 == 0 {
+      let k = "{r},{g},{bl}"
+      count[k] = (count[k] ?? 0) + 1
+    }
+  }
+}
+print("{wide}x{tall}, {found} points of {argv[1]}")
+print(keys(count).sort((p, q) => count[q] - count[p]).slice(0, 8).join("  "))
+if found < 60 { exit(1) }

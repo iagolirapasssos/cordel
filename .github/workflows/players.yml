@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: true
 env:
   VELO: velo-lang@1.4.7
+defaults:
+  run:
+    shell: bash
 jobs:
   computers:
     runs-on: ubuntu-latest
@@ -40,7 +43,7 @@ jobs:
           sudo dpkg -i apps/out/release/*_amd64.deb
           CORDEL_NO_WINDOW=1 cordel-studio > said.txt &
           sleep 4
-          curl -sf "$(cat said.txt)" | grep -q "Cordel Studio"
+          curl -sf -o page.html "$(cat said.txt)" && grep -q "Cordel Studio" page.html
           kill %1
       - uses: actions/upload-artifact@v4
         with: { name: site-computers, path: apps/out/site, compression-level: 0 }
@@ -107,26 +110,70 @@ jobs:
         run: |
           velo run apps/build.velo studio mac mac-intel
           velo run apps/installers.velo mac mac-intel
-      - name: iPhone
-        run: |
-          brew install xcodegen
-          velo run apps/phone.velo ios
-          cd apps/out/phone/ios/App && xcodegen
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath ../build CODE_SIGNING_ALLOWED=NO build | tail -30
-          cd "$GITHUB_WORKSPACE" && velo run apps/phone.velo pack ios && velo run apps/try.velo ios
-          unzip -q apps/out/try-ios/game.ipa -d apps/out/try-ios && plutil -lint apps/out/try-ios/Payload/App.app/Info.plist && ls -la apps/out/try-ios/Payload/App.app
-      - uses: actions/upload-artifact@v4
-        with: { name: site-apple, path: apps/out/site, compression-level: 0 }
       - name: The Studio of the .dmg opens
         run: |
           hdiutil attach -nobrowse apps/out/release/Cordel-Studio-intel.dmg
           codesign --verify --deep --strict --verbose=2 "/Volumes/Cordel Studio/Cordel Studio.app"
           CORDEL_NO_WINDOW=1 "/Volumes/Cordel Studio/Cordel Studio.app/Contents/MacOS/player" > said.txt &
           sleep 6
-          curl -sf "$(cat said.txt)" | grep -q "Cordel Studio"
+          curl -sf -o page.html "$(cat said.txt)" && grep -q "Cordel Studio" page.html
           kill %1
       - uses: actions/upload-artifact@v4
         with: { name: release-apple, path: apps/out/release, compression-level: 0 }
+
+  iphone:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install -g $VELO
+      - run: velo run build.velo
+      - name: Tools
+        run: |
+          ls -d /Applications/Xcode_*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+          mkdir -p tools-box && curl -sfL -o tools-box/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.45.3/xcodegen.zip
+          unzip -q tools-box/xcodegen.zip -d tools-box
+          velo run apps/phone.velo ios
+          cd apps/out/phone/ios/App && "$GITHUB_WORKSPACE/tools-box/xcodegen/bin/xcodegen"
+      - name: Empty app
+        run: |
+          cd apps/out/phone/ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath ../build CODE_SIGNING_ALLOWED=NO build > build.txt 2>&1 || { grep -A6 "error:" build.txt | cut -c1-400; exit 1; }
+          cd "$GITHUB_WORKSPACE"
+          velo run apps/phone.velo pack ios
+          velo run apps/try.velo ios
+          unzip -q apps/out/try-ios/game.ipa -d apps/out/try-ios
+          plutil -lint apps/out/try-ios/Payload/App.app/Info.plist
+          file apps/out/try-ios/Payload/App.app/App | grep arm64
+      - uses: actions/upload-artifact@v4
+        with: { name: site-iphone, path: apps/out/site, compression-level: 0 }
+      # The simulator does not open programs made for a real phone. The game of the .ipa goes with a program made for the simulator.
+      - name: The game opens in the iPhone simulator
+        run: |
+          cd apps/out/phone/ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath ../sim CODE_SIGNING_ALLOWED=NO build > sim.txt 2>&1 || { grep -A6 "error:" sim.txt | cut -c1-400; exit 1; }
+          cd "$GITHUB_WORKSPACE"
+          SIM=apps/out/phone/ios/sim/Build/Products/Release-iphonesimulator/App.app
+          APP=apps/out/try-ios/Payload/App.app
+          cp "$SIM/App" "$APP/App"
+          if [ -d "$SIM/Frameworks" ]; then rm -rf "$APP/Frameworks"; cp -R "$SIM/Frameworks" "$APP/Frameworks"; fi
+          plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' "$APP/Info.plist"
+          plutil -replace DTPlatformName -string iphonesimulator "$APP/Info.plist"
+          codesign --force --sign - "$APP"
+          PHONE=$(xcrun simctl list devices available | grep -E "^ +iPhone" | sed -n '$p' | grep -oE "[0-9A-F-]{36}")
+          echo "$PHONE"
+          xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl install "$PHONE" "$APP"
+          xcrun simctl launch "$PHONE" br.cordel.olamundo
+          sleep 30
+          xcrun simctl io "$PHONE" screenshot phone.png
+          sips -s format bmp phone.png --out phone.bmp > /dev/null
+          # the game waits for a touch, with a dark glass over the stage: the red square looks like this
+          velo run apps/see.velo phone.bmp 580b12 22
 
   # GitHub has few of these machines, so the release does not wait for this one
   apple-chip:
@@ -163,10 +210,10 @@ jobs:
           cd "$GITHUB_WORKSPACE" && velo run apps/phone.velo pack android && velo run apps/try.velo android
       - name: Android accepts the signature and the manifest
         run: |
-          T=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          T=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | sed -n '$p')
           "$T/apksigner" verify --verbose --print-certs apps/out/try-android/game.apk
-          "$T/zipalign" -c -v 4 apps/out/try-android/game.apk | tail -1
-          "$T/aapt2" dump badging apps/out/try-android/game.apk | head -30
+          "$T/zipalign" -c -v 4 apps/out/try-android/game.apk > /dev/null
+          "$T/aapt2" dump badging apps/out/try-android/game.apk | sed -n '1,12p'
       - uses: actions/upload-artifact@v4
         with: { name: site-android, path: apps/out/site, compression-level: 0 }
       - uses: actions/upload-artifact@v4
@@ -202,14 +249,15 @@ jobs:
       - name: The red square of the game is on the screen
         run: |
           convert phone.png -format "%wx%h\n" info:
-          convert phone.png -depth 8 +dither -format "%c" histogram:info: | sort -rn | head -12 | tee colors.txt
+          convert phone.png -depth 8 +dither -format "%c" histogram:info: | sort -rn > colors.txt
+          sed -n '1,12p' colors.txt
           grep -qiE "#(FF0000|FE0000|FF0100)" colors.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: phone-picture, path: phone.png }
 
   release:
-    needs: [computers, windows, apple, android, phone]
+    needs: [computers, windows, apple, iphone, android, phone]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
