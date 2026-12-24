@@ -1,0 +1,43 @@
+# For pages that do not use Velo: this file becomes cordel.js, one script tag for any website.
+#
+#   <div data-cordel style="height: 600px"></div>
+#   <script type="module" src="https://.../cordel.js"></script>
+#
+# or, from the page's own script:
+#
+#   const editor = await Cordel.mount("#app", {lang: "pt"})
+use "./cordel/cordel" as cordel
+
+let api = {
+  version: cordel.version,
+  mount: (target, options) => cordel.mount(target, options ?? {}),
+  kit: () => cordel.kit(),
+  newKit: name => cordel.new_kit(name ?? "mine"),
+  theme: cordel.theme,
+  icon: cordel.icon,
+  toCode: (doc, options) => cordel.to_code(doc, options ?? {}),
+  fromCode: (code, options) => cordel.from_code(code, options ?? {}),
+  problems: (doc, options) => cordel.problems(doc, options ?? {}),
+  editors: [],
+}
+window.Cordel = api
+
+# <div data-cordel data-lang="pt" data-theme="night" data-code="#my-code"></div>
+let start = () => {
+  for el in document.querySelectorAll("[data-cordel]") {
+    if el.dataset.cordelOn == "1" { continue }
+    el.dataset.cordelOn = "1"
+    let o = {}
+    for k in ["lang", "theme", "skin", "base", "runner"] { if el.dataset[k] != nil { o[k] = el.dataset[k] } }
+    if el.dataset.readonly != nil { o.readonly = el.dataset.readonly != "false" }
+    if el.dataset.shelf == "false" { o.shelf = false }
+    if el.dataset.bar == "false" { o.bar = false }
+    if el.dataset.side != nil { o.side = el.dataset.side.split(",").map(x => x.trim()).filter(x => x != "") }
+    if el.dataset.groups != nil { o.groups = el.dataset.groups.split(",").map(x => x.trim()) }
+    let from = el.dataset.code != nil ? document.querySelector(el.dataset.code) : nil
+    if from != nil { o.code = from.textContent }
+    api.editors.push(cordel.mount(el, o))
+  }
+}
+start()
+document.dispatchEvent(new window.CustomEvent("cordel:ready", {detail: api}))

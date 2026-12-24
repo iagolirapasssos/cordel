@@ -1,0 +1,148 @@
+# Example programs, written in Velo and opened as blocks. @words@ change with the language.
+pub let EXAMPLES = [
+  {id: "hello", icon: "chat_bubble", title: ["First steps", "Primeiros passos", "Primeros pasos"], about: ["Say hello and count to five.", "Dizer olá e contar até cinco.", "Saludar y contar hasta cinco."],
+    words: {hi: ["Hello! Drag the blocks and change me.", "Olá! Arraste os blocos e me mude.", "¡Hola! Arrastra los bloques y cámbiame."], n: ["number", "número", "número"], go: ["Go!", "Já!", "¡Ya!"]},
+    code: r"""
+print("@hi@")
+for @n@ in 5..=1 step -1 {
+  print(@n@)
+  await sleep(0.3)
+}
+print("@go@")
+"""},
+  {id: "guess", icon: "sports_esports", title: ["Guess the number", "Adivinhe o número", "Adivina el número"], about: ["A game with questions, loops and decisions.", "Um jogo com perguntas, repetições e decisões.", "Un juego con preguntas, bucles y decisiones."],
+    words: {secret: ["secret", "segredo", "secreto"], tries: ["tries", "tentativas", "intentos"], guess: ["guess", "palpite", "intento"], intro: ["I am thinking of a number from 1 to 20.", "Estou pensando em um número de 1 a 20.", "Estoy pensando en un número del 1 al 20."], ask: ["Your guess?", "Seu palpite?", "¿Tu intento?"], low: ["Too low", "Muito baixo", "Muy bajo"], high: ["Too high", "Muito alto", "Muy alto"], won: ["You got it! Tries:", "Acertou! Tentativas:", "¡Acertaste! Intentos:"]},
+    code: r"""
+use random
+let @secret@ = random.int(1, 20)
+var @tries@ = 0
+var @guess@ = 0
+print("@intro@")
+while not (@guess@ == @secret@) {
+  @guess@ = float(input("@ask@ "))
+  @tries@ += 1
+  if @guess@ < @secret@ {
+    print("@low@")
+  } else if @guess@ > @secret@ {
+    print("@high@")
+  }
+}
+print("@won@ {@tries@}")
+"""},
+  {id: "spiral", icon: "brush", title: ["Color spiral", "Espiral de cores", "Espiral de colores"], about: ["Draw with a pen that walks and turns.", "Desenhar com uma caneta que anda e vira.", "Dibujar con un lápiz que avanza y gira."],
+    words: {i: ["i", "i", "i"]},
+    code: r"""
+use dom
+pen.width(4)
+for @i@ in 1..=90 {
+  pen.color("rgb({@i@ * 2}, 80, {220 - @i@})")
+  pen.forward(@i@ * 2.6)
+  pen.turn(61)
+}
+"""},
+  {id: "flower", icon: "eco", title: ["Garden", "Jardim", "Jardín"], about: ["Make your own block and use it many times.", "Criar o seu próprio bloco e usar várias vezes.", "Crear tu propio bloque y usarlo muchas veces."],
+    words: {flower: ["flower", "flor", "flor"], size: ["size", "tamanho", "tamano"], color: ["shade", "tom", "tono"]},
+    code: r"""
+use dom
+use random
+fn @flower@(@size@, @color@) {
+  pen.color(@color@)
+  for _ in 0..8 {
+    pen.forward(@size@)
+    pen.circle(@size@ / 4, true)
+    pen.forward(-@size@)
+    pen.turn(45)
+  }
+  pen.color("#ffba18")
+  pen.circle(@size@ / 3, true)
+}
+for _ in 0..14 {
+  pen.down = false
+  pen.go(random.int(-280, 280), random.int(-200, 200))
+  pen.down = true
+  @flower@(random.int(18, 46), random.choice(["#e0457b", "#6e56cf", "#0ea5e9", "#f76b15"]))
+}
+"""},
+  {id: "counter", icon: "web", title: ["Clicks on a page", "Cliques em uma página", "Clics en una página"], about: ["A page with a title and buttons.", "Uma página com título e botões.", "Una página con título y botones."],
+    words: {clicks: ["clicks", "cliques", "clics"], none: ["No clicks yet", "Nenhum clique ainda", "Ningún clic todavía"], more: ["Click me", "Clique aqui", "Pulsa aquí"], zero: ["Start again", "Recomeçar", "Empezar de nuevo"], label: ["Clicks:", "Cliques:", "Clics:"]},
+    code: r"""
+use dom
+var @clicks@ = 0
+dom.mount(dom.create("h1", {id: "title"}, "@none@"))
+dom.mount(dom.create("button", {on_click: fn() {
+  @clicks@ += 1
+  dom.text("#title", "@label@ {@clicks@}")
+  if @clicks@ % 10 == 0 {
+    dom.css("#title", {color: "#e0457b"})
+  }
+}}, "@more@"))
+dom.mount(dom.create("button", {on_click: fn() {
+  @clicks@ = 0
+  dom.text("#title", "@none@")
+}}, "@zero@"))
+"""},
+  {id: "primes", icon: "calculate", title: ["Prime numbers", "Números primos", "Números primos"], about: ["Lists, conditions and your own blocks.", "Listas, condições e seus próprios blocos.", "Listas, condiciones y tus propios bloques."],
+    words: {prime: ["is_prime", "é_primo", "es_primo"], n: ["n", "n", "n"], d: ["divisor", "divisor", "divisor"], found: ["found", "achados", "encontrados"], total: ["How many:", "Quantos:", "Cuántos:"], sum: ["Sum:", "Soma:", "Suma:"]},
+    code: r"""
+fn @prime@(@n@) {
+  if @n@ < 2 {
+    return false
+  }
+  for @d@ in 2..=@n@ - 1 {
+    if @n@ % @d@ == 0 {
+      return false
+    }
+  }
+  return true
+}
+let @found@ = [x for x in list(1..=60) if @prime@(x)]
+print(join(@found@, ", "))
+print("@total@ {len(@found@)}")
+print("@sum@ {sum(@found@)}")
+"""},
+  {id: "grades", icon: "school", title: ["Class grades", "Notas da turma", "Notas de la clase"], about: ["Records, lists and averages.", "Fichas, listas e médias.", "Fichas, listas y promedios."],
+    words: {klass: ["students", "turma", "clase"], s: ["student", "aluno", "alumno"], name: ["name", "nome", "nombre"], grade: ["grade", "nota", "nota"], ok: ["passed", "passou", "aprobó"], no: ["needs to study more", "precisa estudar mais", "necesita estudiar más"], avg: ["Average:", "Média:", "Promedio:"]},
+    code: r"""
+let @klass@ = [{@name@: "Ana", @grade@: 9.5}, {@name@: "Beto", @grade@: 5.2}, {@name@: "Caio", @grade@: 7.8}]
+for @s@ in @klass@ {
+  if @s@.@grade@ >= 6 {
+    print("{@s@.@name@}: @ok@")
+  } else {
+    print("{@s@.@name@}: @no@")
+  }
+}
+print("@avg@ {[x.@grade@ for x in @klass@].avg():.2f}")
+"""},
+  {id: "keys", icon: "keyboard", title: ["Draw with the arrow keys", "Desenhar com as setas", "Dibujar con las flechas"], about: ["Events: the program answers to keys.", "Eventos: o programa responde às teclas.", "Eventos: el programa responde a las teclas."],
+    words: {hint: ["Click the drawing and use the arrow keys", "Clique no desenho e use as setas", "Pulsa el dibujo y usa las flechas"]},
+    code: r"""
+use dom
+pen.width(6)
+pen.color("#0b7285")
+print("@hint@")
+dom.on("document", "keydown", fn(event) {
+  if event.key == "ArrowUp" {
+    pen.forward(20)
+  }
+})
+dom.on("document", "keydown", fn(event_2) {
+  if event_2.key == "ArrowRight" {
+    pen.turn(30)
+  }
+})
+dom.on("document", "keydown", fn(event_3) {
+  if event_3.key == "ArrowLeft" {
+    pen.turn(-30)
+  }
+})
+"""},
+]
+
+let ORDER = {en: 0, pt: 1, es: 2}
+pub fn example_code(id, lang) {
+  let e = EXAMPLES.find(x => x.id == id)
+  let i = ORDER[lang] ?? 0
+  return e.code.trim().replace(RegExp("@([a-z]+)@", "g"), (m, k) => e.words[k]?.[i] ?? m) + "\n"
+}
+pub fn example_title(e, lang) = e.title[ORDER[lang] ?? 0]
+pub fn example_about(e, lang) = e.about[ORDER[lang] ?? 0]

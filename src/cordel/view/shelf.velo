@@ -1,0 +1,182 @@
+# The shelf: drawers of blocks at the side. Drag a block out, or click it to add it.
+use "./el" { h, icon, icon_button }
+use "./draw" { draw_block, title_of }
+use "../core/util" { plain, pick, clone, safe_color }
+use "../core/doc" { fill }
+
+pub fn install(ed) {
+  let kit = ed.kit
+  let rail = h("div", {class: "cd-rail", role: "tablist", "aria-orientation": "vertical"})
+  let find_ = h("input", {class: "cd-find", type: "search", placeholder: ed.say("search_blocks"), "aria-label": ed.say("search_blocks")})
+  let list = h("div", {class: "cd-drawers"})
+  let bin = h("div", {class: "cd-bin"}, icon("delete", 34), h("span", {}, ed.say("drop_to_delete")))
+  let drawer = h("div", {class: "cd-drawer"}, h("div", {class: "cd-sfind"}, icon("search", 17), find_), list)
+  ed.shelf.append(rail, drawer, bin)
+  var open = nil
+  var stale = true
+
+  # On a phone the drawer opens over the canvas and closes after use.
+  let small = () => ed.root.classList.contains("narrow")
+  let shut = () => {
+    if small() { ed.shelf.classList.remove("open") }
+  }
+  ed.toggle_shelf = on => ed.shelf.classList.toggle("open", on)
+
+  let card_of = item => {
+    let b = item.pack != nil ? clone(item.pack.blocks[0]) : kit.make(item.type, clone(item.vals ?? {}))
+    if item.slots != nil { b.slots = clone(item.slots) }
+    let row = h("div", {class: "cd-srow", role: "button", tabindex: "0", "aria-label": item.name ?? title_of(kit, b.type, ed.lang, ed.doc, item.vals != nil ? b : nil)})
+    let blocks = () => item.pack != nil ? ed.unpack(item.pack, ed.doc) : [clone(b)]
+    if item.pack != nil {
+      row.append(h("div", {class: "cd-snip"}, icon("bookmark", 16), h("span", {}, item.name)))
+    }
+    row.append(draw_block(ed.dc(false), b))
+    # with a mouse any movement drags; with a finger, moving sideways drags and moving up or down scrolls
+    row.addEventListener("pointerdown", e => {
+      if e.button != 0 { return nil }
+      let from = {x: e.clientX, y: e.clientY}
+      let el = row.querySelector(".cd-card").getBoundingClientRect()
+      let move = m => {
+        let dx = m.clientX - from.x
+        let dy = m.clientY - from.y
+        let go = e.pointerType == "mouse" ? Math.hypot(dx, dy) > 4 : abs(dx) > 12 and abs(dx) > abs(dy)
+        if not go { return nil }
+        stop()
+        shut()
+        let v = kit.role(b) == "value"
+        ed.drag_new(blocks(), m, from.x - el.left + (v ? 0 : 14), from.y - el.top + 3)
+      }
+      let stop = () => {
+        window.removeEventListener("pointermove", move)
+        window.removeEventListener("pointerup", stop)
+        window.removeEventListener("pointercancel", stop)
+      }
+      window.addEventListener("pointermove", move)
+      window.addEventListener("pointerup", stop)
+      window.addEventListener("pointercancel", stop)
+    })
+    let put = () => {
+      if ed.dragging() { return nil }
+      ed.insert(blocks())
+      shut()
+    }
+    row.addEventListener("click", put)
+    row.addEventListener("keydown", e => {
+      if e.key == "Enter" or e.key == " " {
+        e.preventDefault()
+        put()
+        ed.stage.focus({preventScroll: true})
+      }
+      if e.key == "ArrowDown" or e.key == "ArrowUp" {
+        e.preventDefault()
+        let all = [...list.querySelectorAll(".cd-srow")]
+        let i = all.indexOf(row)
+        all[clamp(i + (e.key == "ArrowDown" ? 1 : -1), 0, all.length - 1)].focus()
+      }
+    })
+    let tip = pick(kit.spec(b.type)?.tip, ed.lang)
+    if tip != "" { row.title = tip }
+    if item.pack != nil {
+      let x = icon_button("close", ed.say("remove"), e => {
+        e.stopPropagation()
+        ed.save_snippets(ed.snippets().filter(s => s.id != item.id))
+      }, "tiny")
+      x.addEventListener("pointerdown", e => e.stopPropagation())
+      row.append(x)
+    }
+    return row
+  }
+
+  let groups = () => {
+    let out = kit.groups.filter(g => g.hidden != true and (ed.opts.groups == nil or ed.opts.groups.includes(g.id)))
+    let mine = ed.snippets()
+    if mine.length > 0 { out.push({id: "_mine", label: ed.say("snippets"), icon: "bookmark", color: "#8a6d1f", items: mine}) }
+    return out
+  }
+  let items_of = g => {
+    if g.items != nil { return g.items }
+    let still = (g.blocks ?? []).map(x => is_str(x) ? {type: x} : x).filter(x => kit.spec(x.type) != nil and (kit.spec(x.type).hidden != true or x.vals != nil))
+    return [...still, ...(g.dynamic != nil ? g.dynamic(ed.doc, kit) : [])]
+  }
+
+  let draw = () => {
+    stale = false
+    let q = plain(find_.value).split(" ").filter(x => x != "")
+    rail.replaceChildren()
+    let keep = list.scrollTop
+    list.replaceChildren()
+    let all = groups()
+    if open == nil and all.length > 0 { open = all[0].id }
+    let found = q.length > 0 ? ed.catalog().filter(c => q.every(w => (c.hay + " " + c.more).includes(w))).map(c => c.item).filter(x => x != nil) : nil
+    for g in all {
+      let color = safe_color(g.color) ?? "#6b7280"
+      let tab = h("button", {type: "button", class: "cd-tab" + (g.id == open ? " on" : ""), role: "tab", "aria-selected": g.id == open ? "true" : "false"}, icon(g.icon ?? "widgets", 21), h("span", {}, pick(g.label, ed.lang)))
+      tab.dataset.group = g.id
+      tab.style.setProperty("--c", color)
+      tab.addEventListener("click", () => {
+        if small() and ed.shelf.classList.contains("open") and open == g.id { return ed.shelf.classList.remove("open") }
+        ed.shelf.classList.add("open")
+        find_.value = ""
+        open = g.id
+        draw()
+        let head = list.querySelector("[data-drawer=\"{g.id}\"]")
+        if head != nil { list.scrollTop = head.offsetTop - 4 }
+        mark()
+      })
+      rail.append(tab)
+      let rows = items_of(g).filter(x => found == nil or found.some(f => f.type == x.type and JSON.stringify(f.vals ?? {}) == JSON.stringify(x.vals ?? {})))
+      if found != nil and rows.length == 0 { continue }
+      let part = h("section", {class: "cd-dgroup"}, h("h3", {}, icon(g.icon ?? "widgets", 16), pick(g.label, ed.lang)))
+      part.dataset.drawer = g.id
+      part.style.setProperty("--c", color)
+      if g.button == "variable" and ed.opts.readonly != true {
+        let add = h("button", {type: "button", class: "cd-btn small"}, icon("add", 16), ed.say("new_variable"))
+        add.addEventListener("click", () => ed.new_variable(nil))
+        part.append(add)
+      }
+      # a drawer can have its own buttons: {label, icon, run: fn(editor)}
+      for b in g.buttons ?? [] {
+        let x = h("button", {type: "button", class: "cd-btn small"}, icon(b.icon ?? "add", 16), pick(b.label, ed.lang))
+        x.addEventListener("click", () => b.run(ed))
+        part.append(x)
+      }
+      for it in rows { part.append(card_of(it)) }
+      list.append(part)
+    }
+    if found != nil and list.children.length == 0 { list.append(h("p", {class: "cd-none"}, ed.say("nothing_found"))) }
+    list.scrollTop = found == nil ? keep : 0
+    ed.flush()
+  }
+  # The tab of the drawer being seen lights up while scrolling.
+  let mark = () => {
+    let top = list.scrollTop + 30
+    for s in list.querySelectorAll(".cd-dgroup") { if s.offsetTop <= top { open = s.dataset.drawer } }
+    for t in rail.children {
+      let on = t.dataset.group == open
+      t.classList.toggle("on", on)
+      t.setAttribute("aria-selected", on ? "true" : "false")
+    }
+  }
+  list.addEventListener("scroll", mark, {passive: true})
+  find_.addEventListener("input", draw)
+
+  # The shelf changes only when variables, blocks people define, words or looks change.
+  var seen = ""
+  let check = () => {
+    let key = ed.stamp() + ed.snippets().length
+    if key != seen {
+      seen = key
+      draw()
+    }
+  }
+  ed.on("render", check)
+  ed.on("snippets", check)
+  ed.on("kit", () => draw())
+  ed.on("lang", () => {
+    find_.placeholder = ed.say("search_blocks")
+    bin.querySelector("span").textContent = ed.say("drop_to_delete")
+    draw()
+  })
+  ed.stage.addEventListener("pointerdown", shut)
+  ed.redraw_shelf = draw
+}

@@ -1,0 +1,8 @@
+use fs
+use "../src/cordel/kit" { standard_kit }
+use "../src/cordel/core/to_blocks" { code_to_doc }
+use "../src/cordel/core/generate" { generate }
+let kit = standard_kit()
+let d = code_to_doc(kit, fs.read(argv[0]))
+let r = generate(kit, d, "velo", {trace: argv.length > 1})
+print(r.code)

@@ -1,0 +1,99 @@
+# Builds the site and cordel.js into dist/. Run it with: velo run build.velo
+use fs
+use path
+use os
+use process
+
+let OUT = "dist"
+let TMP = ".build"
+
+fn must(cmd, args) {
+  let r = os.run(cmd, args)
+  if r.code != 0 {
+    print(r.out, r.err)
+    exit(1)
+  }
+  return r.out
+}
+
+fs.remove(OUT)
+fs.remove(TMP)
+fs.mkdir(OUT)
+
+# ---------- pages ----------
+let FONT = "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap\">"
+# Scripts only from the site itself, so text in a project can never run as code in the page.
+let CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+
+let PAGES = {
+  studio: {title: "Cordel Studio - build Velo programs with blocks", about: "Try Cordel: a block editor written in Velo that turns blocks into native Velo code, and code into blocks.", body: "<div id=\"app\"></div>", css: "studio.css"},
+}
+
+let files = set([])
+for name in ["embed", ...keys(PAGES)] {
+  must("velo", ["build", "src/{name}.velo", "--web", "--precompile", "--release", "-o", TMP])
+  for f in fs.walk(TMP) {
+    let rel = path.normalize(f).slice(TMP.length + 1).replaceAll("\\", "/")
+    if ["index.html", "velo-page.css"].includes(rel) { continue }
+    var text = fs.read(f)
+    # source maps are for debugging; without them the files are half the size
+    text = text.replace(RegExp("\\n//# sourceMappingURL=[^\\n]*", "g"), "")
+    let to = rel == "app.js" ? (name == "embed" ? "cordel.js" : name + ".js") : rel
+    fs.mkdir(path.dir(path.join(OUT, to)))
+    fs.write(path.join(OUT, to), text)
+    if to.endsWith(".mjs") { files.add(to) }
+  }
+  fs.remove(TMP)
+}
+
+fn html(p, name) = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{CSP}">
+<title>{p.title}</title>
+<meta name="description" content="{p.about}">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+{FONT}
+<link rel="stylesheet" href="{p.css}">
+{preload(name)}
+<script type="module" src="{name}.js"></script>
+</head>
+<body>
+{p.body}
+</body>
+</html>
+"""
+# The browser learns about every file at once instead of finding them one after the other.
+fn preload(name) = [f for f in files if used_by(name, f)].map(f => "<link rel=\"modulepreload\" href=\"{f}\">").join("\n")
+fn used_by(name, f) = not keys(PAGES).some(p => f == p + ".velo.mjs" and p != name) and f != "embed.velo.mjs"
+
+for name, p in PAGES { fs.write(path.join(OUT, name + ".html"), html(p, name)) }
+
+# ---------- the box where programs run ----------
+must("velo", ["build", "src/runner.velo", "--web", "-o", TMP])
+for f in ["velo.js", "velo-libs.json", "velo-pq.mjs"] { fs.copy(path.join(TMP, f), path.join(OUT, f)) }
+fs.remove(TMP)
+let runner = fs.read("src/runner.velo").replace(RegExp("</script", "gi"), "<\\/script")
+fs.write(path.join(OUT, "runner.html"), """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Program</title>
+<link rel="stylesheet" href="runner.css">
+<script src="velo.js"></script>
+</head>
+<body>
+<script type="text/velo" data-release>
+""" + runner + """
+</script>
+</body>
+</html>
+""")
+
+# ---------- styles and pictures ----------
+for f in fs.list("src/styles") { fs.copy("src/styles/" + f, path.join(OUT, f)) }
+
+print("Built {OUT}/ with {files.size} modules")

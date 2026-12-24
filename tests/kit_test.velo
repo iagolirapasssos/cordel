@@ -1,0 +1,21 @@
+use test
+use "../src/cordel/core/kit" { Kit, read_say }
+
+test.run("a block sentence becomes rows", fn() {
+  let r = read_say("repeat (times) times <do>")
+  test.equal(len(r), 2)
+  test.equal(r[0].map(x => x.t), ["word", "socket", "word"])
+  test.equal(r[1][0].n, "do")
+})
+test.run("brackets that are not parts stay as text", fn() {
+  test.equal(read_say("a (b c) \\(x\\)")[0][0].s, "a (b c) (x)")
+})
+test.run("repeated parts and clauses open", fn() {
+  let k = Kit()
+  k.define("if", {say: "if (cond) <then>", clauses: [{id: "elif", say: "else if (cond) <then>"}]})
+  k.define("list", {say: "list (item*)", gives: "list", repeat: {item: {start: 2}}})
+  let b = k.make("if")
+  b.clauses.push("elif")
+  test.equal(k.names(b).map(x => x.n), ["cond", "then", "cond@0", "then@0"])
+  test.equal(k.names(k.make("list")).map(x => x.n), ["item#0", "item#1"])
+})

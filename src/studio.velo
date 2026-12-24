@@ -1,0 +1,86 @@
+# Cordel Studio: the whole editor on one page, to try Cordel and to write Velo programs with blocks.
+use dom
+use "./cordel/cordel" as cordel
+use "./examples" { EXAMPLES, example_code, example_title, example_about }
+use "./site" { page_lang, remember, recall, share_link, read_shared }
+
+let W = {
+  examples: {en: "Examples", pt: "Exemplos", es: "Ejemplos"},
+  share: {en: "Share", pt: "Compartilhar", es: "Compartir"},
+  shared: {en: "Link copied. Anyone who opens it sees these blocks.", pt: "Link copiado. Quem abrir verá estes blocos.", es: "Enlace copiado. Quien lo abra verá estos bloques."},
+  too_long: {en: "This project is too big for a link. Save it as a file.", pt: "Este projeto é grande demais para um link. Salve como arquivo.", es: "Este proyecto es demasiado grande para un enlace. Guárdalo como archivo."},
+  site: {en: "About Cordel", pt: "Sobre o Cordel", es: "Acerca de Cordel"},
+  docs: {en: "Guide for developers", pt: "Guia para desenvolvedores", es: "Guía para desarrolladores"},
+}
+let lang = page_lang()
+
+let open_examples = ed => {
+  let grid = dom.create("div", {class: "ex-grid"})
+  let win = ed.dialog(W.examples[ed.lang] ?? W.examples.en, grid, [], {class: "wide"})
+  for e in EXAMPLES {
+    let b = dom.create("button", {type: "button", class: "ex-card"}, dom.create("b", {}, example_title(e, ed.lang)), dom.create("span", {}, example_about(e, ed.lang)))
+    b.addEventListener("click", () => {
+      win.close()
+      if ed.stop != nil { ed.stop() }
+      ed.load_code(example_code(e.id, ed.lang), example_title(e, ed.lang))
+    })
+    grid.append(b)
+  }
+}
+
+let editor = cordel.mount("#app", {
+  lang: lang, theme: recall("theme") ?? "auto", skin: recall("skin") ?? "paper", sound: recall("sound") == "true",
+  side: ["run", "code", "look", "problems", "history"],
+  bar_items: [
+    {label: W.examples, icon: "star", run: open_examples},
+    {label: W.share, icon: "link", run: ed => {
+      let url = share_link(ed.save())
+      if url == nil { return ed.toast(W.too_long[ed.lang]) }
+      window.navigator.clipboard?.writeText(url)
+      window.history.replaceState(nil, "", url)
+      ed.toast(W.shared[ed.lang])
+    }},
+  ],
+  menu: [
+    {label: W.docs, icon: "menu_book", run: ed => window.open("docs.html", "_blank")},
+    {label: W.site, icon: "home", run: ed => { window.location.href = "index.html" }},
+  ],
+})
+window.editor = editor
+
+# what to open: a shared link, an example (#example=spiral), the last work, or the first example
+let first = () => {
+  let hash = window.location.hash.slice(1)
+  let doc = read_shared(hash)
+  if doc != nil {
+    editor.load(doc)
+    return nil
+  }
+  let m = RegExp("^example=([a-z]+)$").exec(hash)
+  if m != nil and EXAMPLES.some(e => e.id == m[1]) {
+    editor.load_code(example_code(m[1], lang), example_title(EXAMPLES.find(e => e.id == m[1]), lang))
+    return nil
+  }
+  let old = recall("work")
+  if old != nil {
+    try {
+      editor.load(old)
+      return nil
+    } catch e { print(e.message) }
+  }
+  editor.load_code(example_code("spiral", lang), example_title(EXAMPLES[2], lang))
+}
+first()
+if not editor.root.classList.contains("narrow") { editor.open_side("run") }
+
+var timer = nil
+editor.on("change", fn(e) {
+  if timer != nil { clearTimeout(timer) }
+  timer = setTimeout(() => remember("work", JSON.stringify(editor.save())), 500)
+})
+editor.on("theme", t => remember("theme", t))
+editor.on("sound", s => remember("sound", str(s)))
+editor.on("lang", l => {
+  remember("lang", l)
+  document.documentElement.lang = l
+})

@@ -1,0 +1,22 @@
+use test
+use "../src/examples" { EXAMPLES, example_code }
+use "../src/cordel/kit" { standard_kit }
+use "../src/cordel/core/to_blocks" { code_to_doc }
+use "../src/cordel/core/generate" { generate }
+use "../src/cordel/core/check" { check }
+use "../src/cordel/core/doc" { walk_doc }
+
+let kit = standard_kit()
+for e in EXAMPLES {
+  for lang in ["en", "pt", "es"] {
+    test.run("example {e.id} ({lang}) opens as blocks with nothing left as raw code", fn() {
+      let d = code_to_doc(kit, example_code(e.id, lang))
+      var raw = []
+      walk_doc(kit, d, (b, p) => { if b.type.startsWith("code.") { raw.push(b.vals.code) } })
+      test.equal(raw, [])
+      test.equal(check(kit, d), {})
+      let a = generate(kit, d).code
+      test.equal(generate(kit, code_to_doc(kit, a)).code, a)
+    })
+  }
+}

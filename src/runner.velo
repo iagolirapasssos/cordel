@@ -1,0 +1,127 @@
+# The closed box where programs run (runner.html). It has the Velo compiler (velo.js), receives a
+# program from the editor, runs it, and reports back: what it says, which block is running, errors.
+let host = window.parent
+let send = m => host.postMessage({cordel: 1, ...m}, "*")
+
+var stops = set([])
+var speed = 10
+var paused = false
+var next = nil          # continues a paused program
+var last_rest = 0.0
+var last_told = 0.0
+var last_vars = nil
+var answer = nil
+var buffer = ""
+var timer = nil
+
+fn flush() {
+  timer = nil
+  if buffer != "" {
+    # a program that says too much would freeze the editor
+    send({kind: "out", text: buffer.length > 200000 ? buffer.slice(-200000) : buffer})
+    buffer = ""
+  }
+}
+fn say(text) {
+  buffer += text
+  if timer == nil { timer = setTimeout(flush, 40) }
+}
+fn show(vars) {
+  let out = {}
+  try { for k, v in vars() { out[k] = repr(v).slice(0, 120) } } catch e { return out }
+  return out
+}
+let rest = ms => new Promise(done => setTimeout(done, ms))
+
+window.cordel_run = {
+  # Called before each block.
+  at: async (id, vars) => {
+    last_vars = vars
+    if stops.has(id) { paused = true }
+    if paused {
+      flush()
+      send({kind: "paused", id: id, vars: show(vars)})
+      await new Promise(done => { next = done })
+      return nil
+    }
+    let t = performance.now()
+    if speed < 10 {
+      # slow: each block lights up
+      send({kind: "at", id: id, vars: show(vars), light: true, show: speed < 6})
+      await rest([0, 1400, 900, 600, 400, 260, 160, 90, 45, 16][speed])
+      last_rest = performance.now()
+      return nil
+    }
+    if t - last_rest > 30 {
+      # full speed: breathe now and then, so the page stays alive and Stop always works
+      if t - last_told > 180 {
+        last_told = t
+        send({kind: "at", id: id, vars: show(vars)})
+      }
+      await rest(0)
+      last_rest = performance.now()
+    }
+  },
+  ask: async text => {
+    flush()
+    send({kind: "ask", text: str(text).trim()})
+    let a = await new Promise(done => { answer = done })
+    return a
+  },
+}
+
+window.addEventListener("message", async e => {
+  if not Object.is(e.source, host) { return nil }
+  let m = e.data
+  if not is_map(m) or m.cordel == nil { return nil }
+  match m.kind {
+    "run" => { await start(m) }
+    "speed" => { speed = clamp(int(Number(m.speed)), 1, 10) }
+    "pause" => { paused = true }
+    "resume" => {
+      paused = false
+      if next != nil { next(nil) }
+    }
+    "step" => {
+      paused = true
+      if next != nil { next(nil) }
+    }
+    "answer" => { if answer != nil { answer(m.text) } }
+    _ => {}
+  }
+})
+
+async fn start(m) {
+  stops = set(m.stops ?? [])
+  speed = clamp(int(Number(m.speed ?? 10)), 1, 10)
+  paused = m.paused == true
+  last_rest = performance.now()
+  var code = m.code
+  # when the version that can be watched does not compile, run the program exactly as it is
+  try { window.Velo.compile(code, {target: "web"}) } catch e { code = m.clean }
+  let r = await window.Velo.run(code, {
+    file: "main.velo", lang: m.lang, appRoot: document.body, keep: true,
+    onOut: s => say(s),
+    onErr: s => {
+      flush()
+      send({kind: "error", text: s.replace(RegExp("\\n?\\s*--> main\\.velo:[0-9]+[^]*$"), "")})
+    },
+    input: p => window.prompt(p ?? "") ?? "",
+  })
+  flush()
+  if r.ok {
+    if speed == 10 { await rest(20) }
+    let stays = document.body.querySelector("canvas, button, input, .vu") != nil or RegExp("dom\\.on|dom\\.every|dom\\.frame").test(m.clean)
+    send({kind: "done", stays: stays, vars: last_vars == nil ? nil : show(last_vars)})
+  }
+}
+
+window.addEventListener("error", e => {
+  flush()
+  send({kind: "error", text: "Runtime error: " + str(e.message ?? e)})
+})
+window.addEventListener("unhandledrejection", e => {
+  flush()
+  send({kind: "error", text: "Runtime error: " + str(e.reason?.message ?? e.reason)})
+})
+send({kind: "ready"})
