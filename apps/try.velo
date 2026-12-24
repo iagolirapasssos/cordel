@@ -1,0 +1,76 @@
+# Makes a small game with the empty players, the same way the Studio does, and opens it on this computer.
+#   velo run apps/try.velo windows|linux|linux-arm|mac|mac-intel [run]
+#   velo run apps/try.velo android|ios
+use fs
+use os
+use path
+use js "node:fs" as node_fs
+use js "node:child_process" as child
+use js "node:process" as proc
+use "../src/studio/export/native" { windows_zip, linux_zip, mac_zip }
+use "../src/studio/export/phone" { android_apk, iphone_ipa }
+
+let s = argv.at(0)
+let meta = JSON.parse(fs.read("apps/out/site/{s}.json"))
+let bin = new globalThis.Uint8Array(node_fs.readFileSync("apps/out/site/" + meta.file))
+let png = n => new globalThis.Uint8Array(node_fs.readFileSync("apps/icon-{n > 256 ? 512 : (n > 128 ? 256 : 128)}.png"))
+let info = {name: "Olá Mundo & Cia", version: "1.2.3", id: "br.cordel.olamundo", file: "Ola-Mundo", wide: true, listens: false, icon: n => png(n), flat: n => png(n), front: n => png(n), points: () => new globalThis.Uint8Array(262144).fill(200),
+  files: {"player.js": fs.read("dist/player.js"), "velo-runtime.mjs": fs.read("dist/velo-runtime.mjs")}}
+let code = "const actor = window.game.role('A'); actor.on_flag(async me => \{ await me.say_for('ok', 1) \})"
+let game = JSON.stringify({id: info.id, project: {id: "pz", name: info.name, lang: "pt", size: [480, 360], vars: [], scenes: [{id: "s1", rev: 0, name: "1", fill: "#ffffff", art: {shapes: []}}], scene: 0, stage: {sounds: []}, actors: [{id: "a1", name: "A", x: 0, y: 0, costumes: [{id: "c1", rev: 0, name: "1", art: {shapes: [{k: "rect", x: 0, y: 0, w: 50, h: 50, fill: "#ff0000"}]}}], sounds: []}]}, codes: {a1: code}})
+let make = {windows: windows_zip, linux: linux_zip, "linux-arm": linux_zip, mac: mac_zip, "mac-intel": mac_zip, android: android_apk, ios: iphone_ipa}[s]
+let blob = await make(bin, meta, game, info)
+let box = "apps/out/try-{s}"
+if fs.exists(box) { node_fs.rmSync(box, {recursive: true}) }
+fs.mkdir(box)
+let file = path.join(box, s == "android" ? "game.apk" : (s == "ios" ? "game.ipa" : "game.zip"))
+node_fs.writeFileSync(file, globalThis.Buffer.from(await blob.arrayBuffer()))
+print("{file}: {round(node_fs.statSync(file).size / 1048576, 1)} MB")
+if argv.at(1) == "run" {
+  # Windows and the Mac have tar, which opens zip files too
+  let r = proc.platform == "linux" ? os.run("unzip", ["-q", file, "-d", box]) : os.run("tar", ["-xf", file, "-C", box])
+  if r.code != 0 { throw Error(r.out + r.err) }
+  let program = path.join(box, s == "windows" ? "Ola-Mundo.exe" : (s.startsWith("mac") ? "Ola-Mundo.app/Contents/MacOS/player" : "Ola-Mundo/Ola-Mundo"))
+  if s.startsWith("mac") {
+    let v = os.run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", path.join(box, "Ola-Mundo.app")])
+    print(v.out + v.err)
+    if v.code != 0 { exit(1) }
+  }
+  let window = argv.at(2) == "window"
+  let p = child.spawn(path.join(fs.cwd(), program), [], {stdio: ["ignore", "pipe", "inherit"], env: {...proc.env, ...(window ? {} : {CORDEL_NO_WINDOW: "1"})}})
+  var said = ""
+  p.stdout.on("data", d => { said += str(d) })
+  var left = nil
+  p.on("exit", c => { left = c })
+  let url = "http://127.0.0.1:"
+  var port = 0
+  # the program chooses its door from the id: look for it
+  for _ in 0..60 {
+    await sleep(0.5)
+    if left != nil { break }
+    var n = 7
+    for c in info.id { n = (n * 31 + ord(c)) % 20011 }
+    let who = await fetch(url + str(29000 + n) + "/-/who").then(r => r.text()).catch(() => "")
+    if who == info.id {
+      port = 29000 + n
+      break
+    }
+  }
+  if port == 0 { throw Error("The program did not open: {left} {said}") }
+  let page = await (await fetch(url + "{port}/")).text()
+  let back = JSON.parse(await (await fetch(url + "{port}/game.json")).text())
+  if not page.includes("player.js") or back.project.name != info.name { throw Error("The program does not have the game") }
+  print("the program opened the game \"{back.project.name}\"")
+  if window {
+    var pages = "0"
+    for _ in 0..60 {
+      await sleep(0.5)
+      pages = await (await fetch(url + "{port}/-/pages")).text()
+      if pages != "0" { break }
+    }
+    print("pages open: {pages}")
+    if pages == "0" { exit(1) }
+  }
+  p.kill()
+}
+exit(0)

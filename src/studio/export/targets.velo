@@ -1,8 +1,42 @@
 # The kinds of apps that the Studio makes. make(app, codes, info, player, progress) -> {name, data, kind}
-use "./web" { one_page, site_files }
+use "./web" { one_page, site_files, game_text, get }
+use "./native" { windows_zip, linux_zip, mac_zip }
+use "./phone" { android_apk, iphone_ipa }
+use "./bytes" { text_of, make }
 use "./zip" { make_zip }
 
 pub fn file_name(info) = info.name.normalize("NFC").replace(RegExp("[^\\p\{L\}\\p\{N\}_-]+", "gu"), "-").replace(RegExp("^-+|-+$", "g"), "")
+
+# The empty player comes from the site, with a bar that shows how much is here.
+async fn player(meta, progress) {
+  let r = await fetch("players/" + meta.file)
+  if not r.ok { throw Error("{meta.file}: {r.status}") }
+  let out = make(meta.size)
+  var at = 0
+  let from = r.body.getReader()
+  loop {
+    let part = await from.read()
+    if part.done { break }
+    if at + part.value.length > meta.size { throw Error(meta.file) }
+    out.set(part.value, at)
+    at += part.value.length
+    progress(at / meta.size)
+  }
+  if at != meta.size { throw Error(meta.file) }
+  progress(nil)
+  return out
+}
+let native = (id, group, icon, label, about, build, ending) => ({
+  id: id, group: group, icon: icon, label: label, about: about, player: true,
+  make: async (app, codes, info, meta, progress) => {
+    let file = await player(meta, progress)
+    # the newest player goes along, so a game never depends on when the empty app was made
+    let files = {}
+    for f in ["player.js", "velo-runtime.mjs"] { files[f] = text_of(await get(f)) }
+    let data = await build(file, meta, game_text(app, codes, info), {...info, file: file_name(info), files: files, wide: app.p.size[0] >= app.p.size[1], listens: app.p.ext.includes("voice")})
+    return {name: file_name(info) + ending, data: data, kind: ending == ".apk" ? "application/vnd.android.package-archive" : "application/zip"}
+  },
+})
 
 pub let TARGETS = [
   {
@@ -15,4 +49,18 @@ pub let TARGETS = [
     about: {en: "A .zip for GitHub Pages or any host. Phones and computers can install it as an app.", pt: "Um .zip para o GitHub Pages ou outra hospedagem. Celular e computador instalam como app.", es: "Un .zip para GitHub Pages u otro hosting. Teléfono y computadora lo instalan como app."},
     make: async (app, codes, info) => ({name: file_name(info) + "-site.zip", data: await make_zip(await site_files(app, codes, info)), kind: "application/zip"}),
   },
+  native("windows", "on_computer", "desktop_windows", {en: "Windows", pt: "Windows", es: "Windows"},
+    {en: "A .zip with the .exe. Windows 10 or 11.", pt: "Um .zip com o .exe. Windows 10 ou 11.", es: "Un .zip con el .exe. Windows 10 u 11."}, windows_zip, "-windows.zip"),
+  native("linux", "on_computer", "terminal", {en: "Linux", pt: "Linux", es: "Linux"},
+    {en: "Common computers, 64 bits.", pt: "Computadores comuns, 64 bits.", es: "Computadoras comunes, 64 bits."}, linux_zip, "-linux.zip"),
+  native("linux-arm", "on_computer", "developer_board", {en: "Raspberry Pi", pt: "Raspberry Pi", es: "Raspberry Pi"},
+    {en: "Raspberry Pi 3 or newer with the 64-bit system, and other ARM computers with Linux.", pt: "Raspberry Pi 3 ou mais novo com o sistema de 64 bits, e outros computadores ARM com Linux.", es: "Raspberry Pi 3 o más nuevo con el sistema de 64 bits, y otras computadoras ARM con Linux."}, linux_zip, "-raspberry.zip"),
+  native("mac", "on_computer", "laptop_mac", {en: "Mac", pt: "Mac", es: "Mac"},
+    {en: "Macs with an Apple chip (M1 or newer).", pt: "Macs com chip da Apple (M1 ou mais novo).", es: "Macs con chip de Apple (M1 o más nuevo)."}, mac_zip, "-mac.zip"),
+  native("mac-intel", "on_computer", "laptop_mac", {en: "Mac with Intel", pt: "Mac com Intel", es: "Mac con Intel"},
+    {en: "Macs from before 2021.", pt: "Macs de antes de 2021.", es: "Macs de antes de 2021."}, mac_zip, "-mac-intel.zip"),
+  native("android", "on_phone", "android", {en: "Android", pt: "Android", es: "Android"},
+    {en: "An .apk signed with your key. Send it to the phone and open it. Android 8 or newer.", pt: "Um .apk assinado com a sua chave. Mande para o celular e abra. Android 8 ou mais novo.", es: "Un .apk firmado con tu clave. Envíalo al teléfono y ábrelo. Android 8 o más nuevo."}, android_apk, ".apk"),
+  native("ios", "on_phone", "phone_iphone", {en: "iPhone and iPad", pt: "iPhone e iPad", es: "iPhone y iPad"},
+    {en: "An .ipa without a signature. Apple asks you to sign it with your Apple account (Xcode or Sideloadly) before installing.", pt: "Um .ipa sem assinatura. A Apple exige assinar com a sua conta Apple (Xcode ou Sideloadly) antes de instalar.", es: "Un .ipa sin firma. Apple exige firmarlo con tu cuenta de Apple (Xcode o Sideloadly) antes de instalar."}, iphone_ipa, ".ipa"),
 ]

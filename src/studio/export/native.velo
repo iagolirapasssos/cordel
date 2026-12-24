@@ -1,0 +1,139 @@
+# Pieces of programs for computers and phones: icons, version labels, property lists, signatures of the Mac.
+use "./bytes" { bytes_of, make, make_from, join_bytes, u16, u32, u32_big, base64, crc32, crc_join, squeeze }
+use "./zip" { make_zip }
+
+pub let ICON_SIZE = 270600      # the picture of 256 x 256 points inside a Windows program
+pub let LABEL_SIZE = 656        # the label with the name and the version
+
+# RGBA points, 256 x 256, the way Windows keeps them: upside down, blue first, and a mask at the end
+pub fn windows_icon(points) {
+  let out = make(ICON_SIZE)
+  out.set(join_bytes([u32(40), u32(256), u32(512), u16(1), u16(32), u32(0), u32(262144), u32(0), u32(0), u32(0), u32(0)]))
+  for y in 0..256 {
+    let from = (255 - y) * 1024
+    let to = 40 + y * 1024
+    for x in 0..256 {
+      let i = from + x * 4
+      let o = to + x * 4
+      out[o] = points[i + 2]
+      out[o + 1] = points[i + 1]
+      out[o + 2] = points[i]
+      out[o + 3] = points[i + 3]
+    }
+  }
+  return out
+}
+fn wide(s) = join_bytes([...str(s).split("").map(c => u16(c.charCodeAt(0))), u16(0)])
+fn padded(b) = b.length % 4 == 0 ? b : join_bytes([b, make(4 - b.length % 4)])
+fn node(key, value, how, inside = []) {
+  let head = padded(join_bytes([make(6), wide(key)]))
+  let body = padded(join_bytes([head, value, ...(inside.length == 0 ? [] : [make((4 - (head.length + value.length) % 4) % 4), ...inside.map(padded)])]))
+  let size = inside.length == 0 ? head.length + value.length : body.length
+  body.set(join_bytes([u16(size), u16(how == 1 ? value.length / 2 : value.length), u16(how)]))
+  return body
+}
+pub fn windows_label(name, version) {
+  let v = version.split(".").map(n => min(65535, Number(n)))
+  while v.length < 4 { v.push(0) }
+  let short = name.slice(0, 36)
+  let num = join_bytes([u16(v[1]), u16(v[0]), u16(v[3]), u16(v[2])])
+  let fixed = join_bytes([u32(0xFEEF04BD), u32(0x10000), num, num, u32(0x3f), u32(0), u32(0x40004), u32(1), u32(0), u32(0), u32(0)])
+  let rows = [["FileDescription", short], ["ProductName", short], ["ProductVersion", version]].map(r => node(r[0], wide(r[1]), 1))
+  let label = node("VS_VERSION_INFO", fixed, 0, [node("StringFileInfo", make(0), 1, [node("040904B0", make(0), 1, rows)]), node("VarFileInfo", make(0), 1, [node("Translation", join_bytes([u16(0x409), u16(1200)]), 0)])])
+  if label.length > LABEL_SIZE { return windows_label(short.slice(0, short.length - 8), "1.0") }
+  let out = make(LABEL_SIZE)
+  out.set(label)
+  return out
+}
+# icon(size) gives PNG bytes
+pub async fn mac_icon(icon) {
+  let parts = []
+  for k in [["ic07", 128], ["ic08", 256], ["ic09", 512]] {
+    let png = await icon(k[1])
+    parts.push(join_bytes([bytes_of(k[0]), u32_big(png.length + 8), png]))
+  }
+  let all = join_bytes(parts)
+  return join_bytes([bytes_of("icns"), u32_big(all.length + 8), all])
+}
+pub fn xml(s) = str(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+pub fn plist(o) {
+  let one = v => v == true or v == false ? (v ? "<true/>" : "<false/>") : (is_list(v) ? "<array>" + v.map(one).join("") + "</array>" : (is_map(v) ? "<dict>" + keys(v).map(k => "<key>{xml(k)}</key>{one(v[k])}").join("") + "</dict>" : (is_int(v) ? "<integer>{v}</integer>" : "<string>{xml(v)}</string>")))
+  return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n" + one(o) + "\n</plist>\n"
+}
+pub fn mac_plist(info) = plist({CFBundleDevelopmentRegion: "en", CFBundleDisplayName: info.name, CFBundleExecutable: "player", CFBundleIconFile: "icon", CFBundleIdentifier: info.id, CFBundleInfoDictionaryVersion: "6.0", CFBundleName: info.name, CFBundlePackageType: "APPL", CFBundleShortVersionString: info.version, CFBundleVersion: info.version, LSApplicationCategoryType: "public.app-category.games", LSMinimumSystemVersion: "13.0", LSUIElement: true, NSHighResolutionCapable: true})
+
+pub async fn sha(b, how = "SHA-256") = new globalThis.Uint8Array(await globalThis.crypto.subtle.digest(how, b))
+
+# ---------- a program that is already squeezed, with places left to fill ----------
+# parts: [{size, packed, crc}] for what is in the file, in order, and {hole, size} for what is filled now.
+# The file is never opened up: the new pieces go between the squeezed ones.
+fn plain_block(b) {
+  let out = []
+  var at = 0
+  while at < b.length {
+    let n = min(65535, b.length - at)
+    out.push(make_from([0]), u16(n), u16(65535 - n), b.subarray(at, at + n))
+    at += n
+  }
+  return out
+}
+pub async fn filled(file, parts, holes, tail = nil) {
+  let out = []
+  var size = 0
+  var packed = 0
+  var crc = 0
+  var at = 0
+  let add = (bytes, len, c) => {
+    for b in bytes {
+      out.push(b)
+      packed += b.length
+    }
+    crc = size == 0 ? c : crc_join(crc, c, len)
+    size += len
+  }
+  for p in parts {
+    if p.hole != nil {
+      let b = holes[p.hole]
+      if b == nil or b.length != p.size { throw Error(p.hole) }
+      add(plain_block(b), b.length, crc32(b))
+    } else {
+      add([file.subarray(at, at + p.packed)], p.size, p.crc)
+      at += p.packed
+    }
+  }
+  if tail != nil { add([await squeeze(tail)], tail.length, crc32(tail)) } else { add([make_from([1, 0, 0, 255, 255])], 0, 0) }
+  return {parts: out, size: size, packed: packed, crc: crc}
+}
+# the game and the files of the player, for programs of computers
+fn whole(game, info) = bytes_of(JSON.stringify({files: info.files, game: game}))
+# the game at the end of a program: the game, its size, a mark
+pub fn payload(game) = join_bytes([game, u32(game.length), bytes_of("CORDEL01")])
+
+# ---------- the files that the person downloads ----------
+# info: {name, version, id, file, icon(size), points() -> RGBA of 256 x 256}
+pub async fn windows_zip(file, meta, game, info) {
+  let exe = await filled(file, meta.parts, {icon: windows_icon(await info.points()), label: windows_label(info.name, info.version)}, payload(whole(game, info)))
+  return make_zip([{name: info.file + ".exe", ...exe}])
+}
+pub async fn linux_zip(file, meta, game, info) {
+  let exe = await filled(file, meta.parts, {}, payload(whole(game, info)))
+  let dir = info.file + "/"
+  let entry = "[Desktop Entry]\nType=Application\nName={info.name.replace(RegExp("[\\n\\r$`\\\\]", "g"), " ")}\nExec=\"$DIR/{info.file}\"\nIcon=$DIR/icon.png\nCategories=Game;\nTerminal=false\nStartupWMClass={info.id}\n"
+  let script = "#!/bin/sh\n# Puts the game in the menu of this computer, for this person only.\nDIR=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\nmkdir -p \"$HOME/.local/share/applications\"\ncat > \"$HOME/.local/share/applications/{info.id}.desktop\" <<END\n{entry}END\necho \"OK\"\n"
+  return make_zip([{name: dir + info.file, mode: 0o755, ...exe}, {name: dir + "icon.png", data: await info.icon(256)}, {name: dir + "add-to-menu.sh", data: script, mode: 0o755}])
+}
+pub async fn mac_zip(file, meta, text, info) {
+  let game = whole(text, info)
+  let icon = await mac_icon(info.icon)
+  let list = bytes_of(mac_plist(info))
+  var seal = meta.seal
+  for row in [["GAME", game], ["ICON", icon]] {
+    seal = seal.replaceAll("$" + row[0] + "256", base64(await sha(row[1]))).replaceAll("$" + row[0] + "1", base64(await sha(row[1], "SHA-1")))
+  }
+  let sealed = bytes_of(seal)
+  # the signature of the program knows the list and the seal by their hashes: write the new ones
+  let holes = {plist256: await sha(list), seal256: await sha(sealed), plist1: await sha(list, "SHA-1"), seal1: await sha(sealed, "SHA-1")}
+  let exe = await filled(file, meta.parts, holes)
+  let dir = info.file + ".app/Contents/"
+  return make_zip([{name: dir + "Info.plist", data: list}, {name: dir + "MacOS/player", mode: 0o755, ...exe}, {name: dir + "Resources/game.json", data: game}, {name: dir + "Resources/icon.icns", data: icon}, {name: dir + "_CodeSignature/CodeResources", data: sealed}])
+}

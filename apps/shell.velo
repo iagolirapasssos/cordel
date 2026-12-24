@@ -79,6 +79,10 @@ pub async fn open_app(o) {
       r.writeHead(200, {"content-type": "text/plain"})
       return r.end(o.id)
     }
+    if u == "/-/pages" {
+      r.writeHead(200, {"content-type": "text/plain"})
+      return r.end(str(live.n))
+    }
     if u == "/-/live" {
       r.writeHead(200, {"content-type": "text/event-stream", "cache-control": "no-store"})
       r.write(": \n\n")
@@ -133,7 +137,11 @@ pub async fn open_app(o) {
   let began = Date.now()
   setInterval(() => {
     let now = Date.now()
-    if live.seen and live.n == 0 and now - live.left > 4000 { proc.exit(0) }
+    if live.seen and live.n == 0 and now - live.left > 4000 {
+      # some browsers stay open after their last window: this one was opened only for this app
+      live.child?.kill()
+      proc.exit(0)
+    }
     if not live.seen and now - began > 90000 and ENV.CORDEL_NO_WINDOW == nil { proc.exit(1) }
   }, 1000)
   return url
@@ -162,6 +170,7 @@ fn show(url, o, live) {
     let began = Date.now()
     var over = false
     let p = child.spawn(b, args, {stdio: "ignore", windowsHide: false})
+    live.child = p
     let ended = () => {
       if over { return nil }
       over = true

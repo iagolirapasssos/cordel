@@ -1,0 +1,92 @@
+# Gets the empty players ready for the site: squeezed in pieces, with holes where the Studio writes
+# the icon, the name and the signature. Then the browser joins the pieces without opening them up.
+#   velo run apps/pack.velo windows|linux|linux-arm|mac|mac-intel ...     (after apps/build.velo players ...)
+# Mac: runs on a Mac, because it is the tool of the Mac that signs the program the first time.
+use fs
+use os
+use path
+use js "node:zlib" as zlib
+use js "node:fs" as node_fs
+use js "node:crypto" as node_crypto
+use "../src/studio/export/bytes" { crc32, bytes_of }
+use "../src/studio/export/native" { mac_plist }
+use "./programs" { windows_places }
+
+let OUT = "apps/out/site"
+fs.mkdir(OUT)
+
+# holes: [{name, at, size}]
+fn pack(name, b, holes, more = {}) {
+  let parts = []
+  let pieces = []
+  var at = 0
+  for h in [...holes.slice().sort((a, c) => a.at - c.at), {at: b.length, size: 0}] {
+    if h.at > at {
+      let raw = b.subarray(at, h.at)
+      let small = zlib.deflateRawSync(raw, {level: 9, finishFlush: zlib.constants.Z_FULL_FLUSH})
+      pieces.push(small)
+      parts.push({size: raw.length, packed: small.length, crc: crc32(raw)})
+    }
+    if h.size > 0 { parts.push({hole: h.name, size: h.size}) }
+    at = h.at + h.size
+  }
+  let all = globalThis.Buffer.concat(pieces)
+  node_fs.writeFileSync(path.join(OUT, name + ".bin"), all)
+  fs.write(path.join(OUT, name + ".json"), JSON.stringify({file: name + ".bin", size: all.length, parts: parts, ...more}))
+  print("{name}: {round(all.length / 1048576, 1)} MB, {holes.length} holes")
+}
+
+fn windows() {
+  let b = node_fs.readFileSync("apps/out/players-windows/game.exe")
+  let holes = windows_places(b)
+  pack("windows", b, holes)
+}
+
+# ---------- Mac ----------
+fn hash(how, b) = node_crypto.createHash(how).update(b).digest()
+fn mac(name) {
+  let app = "apps/out/Player-{name}.app"
+  if fs.exists(app) { fs.remove(app) }
+  let inside = path.join(app, "Contents")
+  for d in ["MacOS", "Resources"] { fs.mkdir(path.join(inside, d)) }
+  let game = "\{\"project\":\{\}\}"
+  let icon = "icon"
+  fs.write(path.join(inside, "Info.plist"), mac_plist({name: "Player", id: "br.cordel.player", version: "1.0"}))
+  fs.write(path.join(inside, "Resources", "game.json"), game)
+  fs.write(path.join(inside, "Resources", "icon.icns"), icon)
+  let bin = path.join(inside, "MacOS", "player")
+  fs.copy("apps/out/players-{name}/game", bin)
+  node_fs.chmodSync(bin, 0o755)
+  for step in [["codesign", ["--force", "--sign", "-", "--identifier", "br.cordel.player", app]], ["codesign", ["--verify", "--deep", "--strict", app]]] {
+    let r = os.run(step[0], step[1])
+    if r.code != 0 { throw Error(r.out + r.err) }
+  }
+  let b = node_fs.readFileSync(bin)
+  let list = node_fs.readFileSync(path.join(inside, "Info.plist"))
+  let seal_file = path.join(inside, "_CodeSignature", "CodeResources")
+  let seal = node_fs.readFileSync(seal_file)
+  let holes = []
+  for h in [["plist", list], ["seal", seal]] {
+    for k in [["256", "sha256"], ["1", "sha1"]] {
+      let v = hash(k[1], h[1])
+      let at = b.indexOf(v)
+      if at < 0 { continue }
+      if b.indexOf(v, at + 1) >= 0 { throw Error("two places for {h[0]}{k[0]}") }
+      holes.push({name: h[0] + k[0], at: at, size: v.length})
+    }
+  }
+  if not holes.some(h => h.name == "plist256") or not holes.some(h => h.name == "seal256") { throw Error("The signature of the Mac changed") }
+  var text = seal.toString("utf8")
+  for h in [["GAME", game], ["ICON", icon]] {
+    for k in [["256", "sha256"], ["1", "sha1"]] { text = text.replaceAll(hash(k[1], h[1]).toString("base64"), "$" + h[0] + k[0]) }
+  }
+  if not text.includes("$GAME256") { throw Error("The list of the seal changed: {text}") }
+  pack(name, b, holes, {seal: text})
+}
+
+for s in argv {
+  if s == "windows" { windows() }
+  else if s.startsWith("linux") { pack(s, node_fs.readFileSync("apps/out/players-{s}/game"), []) }
+  else if s.startsWith("mac") { mac(s) }
+  else { throw Error("unknown: {s}") }
+}

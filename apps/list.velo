@@ -1,0 +1,13 @@
+# The list of empty players that the Studio reads: joins the .json files of dist/players into list.json.
+use fs
+use path
+let dir = "dist/players"
+let list = {}
+for f in fs.list(dir) {
+  if f == "list.json" or not f.endsWith(".json") { continue }
+  let meta = JSON.parse(fs.read(path.join(dir, f)))
+  if fs.exists(path.join(dir, meta.file)) { list[f.slice(0, -5)] = meta }
+  fs.remove(path.join(dir, f))
+}
+fs.write(path.join(dir, "list.json"), JSON.stringify(list))
+print("players: {keys(list).join(", ")}")

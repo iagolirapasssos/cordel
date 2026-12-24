@@ -4,7 +4,7 @@ use "../project" { for_player }
 use "./bytes" { bytes_of, text_of, base64, crc32 }
 use "./zip" { make_zip }
 
-pub fn game_text(app, codes) = JSON.stringify({project: for_player(app.p), codes: codes})
+pub fn game_text(app, codes, info = nil) = JSON.stringify({id: info?.id, project: {...for_player(app.p), name: info?.name ?? app.p.name}, codes: codes})
 fn safe(json) = json.replaceAll("<", "\\u003c").replaceAll("\u{2028}", "\\u2028").replaceAll("\u{2029}", "\\u2029")
 pub fn html_text(s) = str(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\"", "&quot;")
 
@@ -32,7 +32,7 @@ pub async fn one_page(app, codes, info) {
   let [player, runtime] = await Promise.all([get("player.js"), get("velo-runtime.mjs")])
   let icon = base64(await info.icon(128))
   let code = text_of(player).replaceAll("./velo-runtime.mjs", "data:text/javascript;base64," + base64(runtime)).replaceAll("</script", "<\\/script")
-  return page(info, "<script type=\"application/json\" id=\"cordel-game\">" + safe(game_text(app, codes)) + "</script>\n<script type=\"module\">\n" + code + "\n</script>", "<link rel=\"icon\" href=\"data:image/png;base64," + icon + "\">\n")
+  return page(info, "<script type=\"application/json\" id=\"cordel-game\">" + safe(game_text(app, codes, info)) + "</script>\n<script type=\"module\">\n" + code + "\n</script>", "<link rel=\"icon\" href=\"data:image/png;base64," + icon + "\">\n")
 }
 
 let WORKER = r"""const NAME = "game-VERSION";
@@ -43,7 +43,7 @@ self.addEventListener("fetch", e => { if (e.request.method === "GET") e.respondW
 """
 # The files of a site that can be installed as an app (put them in any place that hosts pages).
 pub async fn site_files(app, codes, info) {
-  let game = bytes_of(game_text(app, codes))
+  let game = bytes_of(game_text(app, codes, info))
   let wide = app.p.size[0] >= app.p.size[1]
   let list = [
     {name: "index.html", data: page(info, "<script type=\"module\" src=\"player.js\"></script>\n<script type=\"module\">if (\"serviceWorker\" in navigator) navigator.serviceWorker.register(\"sw.js\").catch(() => 0)</script>", "<link rel=\"manifest\" href=\"manifest.webmanifest\">\n<link rel=\"icon\" href=\"icon-192.png\">\n<link rel=\"apple-touch-icon\" href=\"icon-192.png\">\n<meta name=\"mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n")},
@@ -57,7 +57,7 @@ pub async fn site_files(app, codes, info) {
 }
 
 # The icon of the app: a drawing of the project on a colored square.
-pub async fn icon_png(look, color, size, round_ = 0, part = 0.72) {
+pub async fn icon_canvas(look, color, size, round_ = 0, part = 0.72) {
   await load_pictures([look.art])
   let cv = new_canvas(size, size)
   let c = cv.getContext("2d")
@@ -69,6 +69,11 @@ pub async fn icon_png(look, color, size, round_ = 0, part = 0.72) {
   let k = size * part / max(1, box.w, box.h)
   c.setTransform(k, 0, 0, k, size / 2 - (box.x + box.w / 2) * k, size / 2 - (box.y + box.h / 2) * k)
   draw_art(c, look.art)
+  return cv
+}
+pub async fn icon_points(look, color, size, round_ = 0) = (await icon_canvas(look, color, size, round_)).getContext("2d").getImageData(0, 0, size, size).data
+pub async fn icon_png(look, color, size, round_ = 0, part = 0.72) {
+  let cv = await icon_canvas(look, color, size, round_, part)
   let blob = await new Promise(done => { if cv.convertToBlob != nil { cv.convertToBlob({type: "image/png"}).then(done) } else { cv.toBlob(done, "image/png") } })
   return new globalThis.Uint8Array(await blob.arrayBuffer())
 }

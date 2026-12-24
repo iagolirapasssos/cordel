@@ -1,0 +1,67 @@
+# What the scripts of this folder share about programs.
+use js "node:zlib" as zlib
+use "../src/studio/export/native" { ICON_SIZE, LABEL_SIZE }
+
+# ---------- Windows ----------
+# Where the icon and the label are inside the program, and the mark that says it has no black window.
+pub fn windows_places(b) {
+  let pe = b.readUInt32LE(0x3c)
+  let opt = pe + 24
+  b.writeUInt16LE(2, opt + 68)      # a program with windows
+  let first = opt + b.readUInt16LE(pe + 20)
+  var res = nil
+  for i in 0..b.readUInt16LE(pe + 6) {
+    let s = first + 40 * i
+    if b.toString("latin1", s, s + 5) == ".rsrc" { res = {rva: b.readUInt32LE(s + 12), at: b.readUInt32LE(s + 20)} }
+  }
+  let found = []
+  let walk = (off, kind) => {
+    let n = b.readUInt16LE(res.at + off + 12) + b.readUInt16LE(res.at + off + 14)
+    for i in 0..n {
+      let id = b.readUInt32LE(res.at + off + 16 + 8 * i)
+      let to = b.readUInt32LE(res.at + off + 20 + 8 * i)
+      if to >= 0x80000000 { walk(to - 0x80000000, kind ?? id) } else { found.push({kind: kind, at: b.readUInt32LE(res.at + to) - res.rva + res.at, size: b.readUInt32LE(res.at + to + 4)}) }
+    }
+  }
+  walk(0, nil)
+  let icon = found.find(f => f.kind == 3 and f.size == ICON_SIZE)
+  let label = found.find(f => f.kind == 16 and f.size == LABEL_SIZE)
+  if icon == nil or label == nil { throw Error("The resources of the program changed: {JSON.stringify(found)}") }
+  return [{name: "icon", at: icon.at, size: ICON_SIZE}, {name: "label", at: label.at, size: LABEL_SIZE}]
+}
+
+# The points of a PNG picture (8 bits, RGBA, the kind that browsers make).
+pub fn png_points(b) {
+  let w = b.readUInt32BE(16)
+  let hh = b.readUInt32BE(20)
+  if b[24] != 8 or b[25] != 6 or b[28] != 0 { throw Error("PNG") }
+  let data = []
+  var at = 8
+  while at < b.length {
+    let n = b.readUInt32BE(at)
+    if b.toString("latin1", at + 4, at + 8) == "IDAT" { data.push(b.subarray(at + 8, at + 8 + n)) }
+    at += n + 12
+  }
+  let raw = zlib.inflateSync(globalThis.Buffer.concat(data))
+  let row = w * 4
+  let out = new globalThis.Uint8Array(row * hh)
+  for y in 0..hh {
+    let how = raw[y * (row + 1)]
+    for x in 0..row {
+      let a = x >= 4 ? out[y * row + x - 4] : 0
+      let up = y > 0 ? out[(y - 1) * row + x] : 0
+      let c = x >= 4 and y > 0 ? out[(y - 1) * row + x - 4] : 0
+      var add = 0
+      if how == 1 { add = a }
+      else if how == 2 { add = up }
+      else if how == 3 { add = Math.floor((a + up) / 2) }
+      else if how == 4 {
+        let p = a + up - c
+        let [pa, pb, pc] = [abs(p - a), abs(p - up), abs(p - c)]
+        add = pa <= pb and pa <= pc ? a : (pb <= pc ? up : c)
+      }
+      out[y * row + x] = raw[y * (row + 1) + 1 + x] + add
+    }
+  }
+  return out
+}

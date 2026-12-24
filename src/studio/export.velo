@@ -4,9 +4,9 @@ use "../cordel/view/fields" { color_picker }
 use "../cordel/core/util" { safe_color, pick }
 use "./looks" { thumb }
 use "./project" { tidy_name }
-use "./export/web" { one_page, site_files, icon_png }
-use "./export/zip" { make_zip }
+use "./export/web" { icon_png, icon_points }
 use "./export/targets" { TARGETS }
+use "./export/phone" { android_key, use_android_key }
 
 let W = {
   title: ["Make an app", "Criar app", "Crear app"], name: ["Name", "Nome", "Nombre"], version: ["Version", "Versão", "Versión"], color: ["Color", "Cor", "Color"], icon: ["Icon", "Ícone", "Icono"], id: ["App id", "Identificador", "Identificador"], picture: ["Picture", "Imagem", "Imagen"],
@@ -15,6 +15,8 @@ let W = {
   make: ["Download", "Baixar", "Descargar"], working: ["Building...", "Montando...", "Armando..."], done: ["$n is ready", "$n ficou pronto", "$n está listo"], failed: ["It did not work: $n", "Não deu certo: $n", "No funcionó: $n"],
   page: ["Web page", "Página web", "Página web"], page_about: ["One HTML file that opens anywhere, even without internet.", "Um arquivo HTML que abre em qualquer lugar, até sem internet.", "Un archivo HTML que abre en cualquier lugar, incluso sin internet."],
   site: ["Website and phone app", "Site e app de celular", "Sitio y app de teléfono"], site_about: ["A .zip to put on GitHub Pages or any host. Phones and computers can install it.", "Um .zip para pôr no GitHub Pages ou em qualquer hospedagem. Celulares e computadores podem instalar.", "Un .zip para poner en GitHub Pages o en cualquier hosting. Teléfonos y computadoras pueden instalarlo."],
+  key: ["Android key", "Chave do Android", "Clave de Android"], key_save: ["Save my key to a file", "Salvar minha chave em um arquivo", "Guardar mi clave en un archivo"], key_open: ["Use a key from a file", "Usar uma chave de um arquivo", "Usar una clave de un archivo"], key_ok: ["Key in use", "Chave em uso", "Clave en uso"],
+  key_about: ["Android only accepts a new version of your app if it has the same key. The key stays in this browser: save it to a file.", "O Android só aceita uma versão nova do seu app se ela tiver a mesma chave. A chave fica neste navegador: salve em um arquivo.", "Android solo acepta una versión nueva de tu app si tiene la misma clave. La clave queda en este navegador: guárdala en un archivo."],
   on_web: ["On the web", "Na web", "En la web"], on_computer: ["For computers", "Para computador", "Para computadora"], on_phone: ["For phones", "Para celular", "Para teléfono"],
 }
 let CSS = r"""
@@ -24,6 +26,7 @@ let CSS = r"""
 .ex-cols{display:flex;flex-direction:column;gap:9px;flex:1;min-width:230px}.ex-sw{width:36px;height:30px;border-radius:9px;border:2px solid var(--cd-card);box-shadow:0 0 0 1.3px var(--cd-line)}
 .ex-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px}
 .ex-t{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;padding:12px 13px;border:1.5px solid var(--cd-line);border-radius:14px;background:var(--cd-card)}.ex-t>.cd-icon{grid-row:span 2;color:var(--cd-accent)}.ex-t b{font-size:14.5px}.ex-t p{margin:0;grid-column:2/4;font-size:12.5px;color:var(--cd-soft)}
+.ex-key{grid-column:1/4;display:flex;gap:10px;align-items:center;font-size:12px;color:var(--cd-soft);border-top:1px solid var(--cd-line);margin-top:8px;padding-top:8px}.ex-key .cd-btn{flex:none}
 .ex-t progress{grid-column:1/4;width:100%;height:6px;accent-color:var(--cd-accent);margin-top:6px}.ex-note{margin:0;font-size:13px;color:var(--cd-soft)}
 """
 
@@ -41,7 +44,7 @@ pub fn app_info(app) {
   let star = p.actors.length == 0 ? nil : p.actors.reduce((x, y) => size(y) > size(x) ? y : x)
   let look = a.icon != nil ? {art: a.icon} : (star?.costumes?.at(0) ?? p.scenes[0])
   let color = safe_color(str(a.color ?? "")) ?? "#ffd8a8"
-  return {name: name, version: RegExp("^[0-9]+(\\.[0-9]+){0,3}$").test(str(a.version ?? "")) ? a.version : "1.0", id: id, lang: app.lang, color: color, look: look, icon: (n, round_ = 0, part = 0.72) => icon_png(look, color, n, round_, part)}
+  return {name: name, version: RegExp("^[0-9]+(\\.[0-9]+){0,3}$").test(str(a.version ?? "")) ? a.version : "1.0", id: id, lang: app.lang, color: color, look: look, icon: (n, round_ = 0, part = 0.72) => icon_png(look, color, n, round_, part), points: () => icon_points(look, color, 256, 0.18), flat: n => icon_png({art: {shapes: []}}, color, n), front: n => icon_png(look, "#00000000", n, 0, 0.44)}
 }
 
 pub fn export_window(app) {
@@ -108,6 +111,14 @@ pub fn export_window(app) {
       bar.remove()
       go.disabled = false
     })
+    if t.id == "android" {
+      let k = h("button", {type: "button", class: "cd-btn small", title: w("key_about")}, icon("key", 15), w("key"))
+      k.addEventListener("click", () => app.ed.menu(k, [
+        {label: w("key_save"), icon: "download", run: async () => app.ed.download("cordel-android-key.json", JSON.stringify(await android_key()), "application/json")},
+        {label: w("key_open"), icon: "upload_file", run: () => app.pick_file(".json,application/json", f => f.text().then(use_android_key).then(() => app.ed.toast(w("key_ok"))).catch(() => app.ed.toast(app.say("bad_file"), "bad")))},
+      ]))
+      el.append(h("div", {class: "ex-key"}, h("span", {}, w("key_about")), k))
+    }
     return el
   }
   let show = players => {

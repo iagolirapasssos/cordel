@@ -1,0 +1,201 @@
+# Apps for phones. Android: the empty app is opened, the game, the name, the id and the icon go in, and a signature
+# made in this browser closes it. iPhone: the same, but only Apple can sign, so it goes without a signature.
+use "./bytes" { bytes_of, text_of, make, make_from, join_bytes, u16, u32, u64, read16, read32, write32, unsqueeze, base64 }
+use "./zip" { read_zip, make_zip }
+use "./native" { sha, xml }
+
+let ID = "br.cordel.gameidgoeshere"
+let NAME = "CordelGameName"
+
+# ---------- the manifest of Android, in its binary form ----------
+fn read_pool(b, at) {
+  let count = read32(b, at + 8)
+  let utf8 = (read32(b, at + 16) & 256) != 0
+  let start = at + read32(b, at + 20)
+  let out = []
+  for i in 0..count {
+    var p = start + read32(b, at + 28 + 4 * i)
+    if utf8 {
+      p += b[p] >= 128 ? 2 : 1
+      var n = b[p]
+      p += 1
+      if n >= 128 {
+        n = (n & 127) * 256 + b[p]
+        p += 1
+      }
+      out.push(text_of(b.subarray(p, p + n)))
+    } else {
+      let n = read16(b, p)
+      out.push(new globalThis.TextDecoder("utf-16le").decode(b.subarray(p + 2, p + 2 + n * 2)))
+    }
+  }
+  return out
+}
+fn write_pool(list) {
+  let places = []
+  let data = []
+  var at = 0
+  for s in list {
+    places.push(u32(at))
+    let b = join_bytes([u16(s.length), ...s.split("").map(c => u16(c.charCodeAt(0))), u16(0)])
+    data.push(b)
+    at += b.length
+  }
+  let pad = make((4 - at % 4) % 4)
+  let start = 28 + 4 * list.length
+  return join_bytes([u16(1), u16(28), u32(start + at + pad.length), u32(list.length), u32(0), u32(0), u32(start), u32(0), ...places, ...data, pad])
+}
+# change: {strings(s) -> s, numbers: {name of the attribute: number}, drop(tag, values) -> bool}
+pub fn new_manifest(b, change) {
+  let end = read32(b, 4)
+  var at = 8
+  let out = []
+  var words = []
+  let gone = []
+  while at < end {
+    let kind = read16(b, at)
+    let size = read32(b, at + 4)
+    let part = b.slice(at, at + size)
+    if kind == 1 {
+      words = read_pool(b, at)
+      out.push(write_pool(words.map(change.strings)))
+    } else if kind == 0x102 {
+      let tag = words[read32(part, 20)]
+      let first = 16 + read16(part, 24)
+      let step = read16(part, 26)
+      let values_ = []
+      for i in 0..read16(part, 28) {
+        let a = first + i * step
+        let name = words[read32(part, a + 4)]
+        let raw = read32(part, a + 8)
+        if raw < words.length { values_.push(words[raw]) }
+        if change.numbers[name] != nil { write32(part, a + 16, change.numbers[name]) }
+      }
+      let drop = change.drop(tag, values_)
+      gone.push(drop)
+      if not drop { out.push(part) }
+    } else if kind == 0x103 { if not gone.pop() { out.push(part) } }
+    else { out.push(part) }
+    at += size
+  }
+  let all = join_bytes(out)
+  return join_bytes([u16(3), u16(8), u32(all.length + 8), all])
+}
+
+# ---------- a certificate, made here ----------
+fn der(tag, ...inside) {
+  let b = join_bytes(inside)
+  let n = b.length
+  let len = n < 128 ? [n] : (n < 256 ? [0x81, n] : [0x82, Math.floor(n / 256), n % 256])
+  return join_bytes([make_from([tag, ...len]), b])
+}
+let RSA_SHA256 = der(0x30, make_from([6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 11]), make_from([5, 0]))
+fn der_name(s) = der(0x30, der(0x31, der(0x30, make_from([6, 3, 85, 4, 3]), der(12, bytes_of(s)))))
+fn der_time(year) = der(0x18, bytes_of("{year}0101000000Z"))
+let RSA = {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"}
+async fn sign(key, b) = new globalThis.Uint8Array(await globalThis.crypto.subtle.sign(RSA, key, b))
+
+# The key of the person: Android only accepts a new version of an app when it has the same key.
+let PLACE = "cordel.android-key"
+async fn new_key() {
+  let pair = await globalThis.crypto.subtle.generateKey({...RSA, modulusLength: 2048, publicExponent: make_from([1, 0, 1])}, true, ["sign", "verify"])
+  let spki = new globalThis.Uint8Array(await globalThis.crypto.subtle.exportKey("spki", pair.publicKey))
+  let year = Date().getFullYear()
+  let who = der_name("Cordel Studio")
+  let number = globalThis.crypto.getRandomValues(make(8))
+  number[0] = (number[0] & 63) | 64
+  let body = der(0x30, der(0xa0, make_from([2, 1, 2])), der(2, number), RSA_SHA256, who, der(0x30, der_time(year - 1), der_time(year + 40)), who, spki)
+  let cert = der(0x30, body, RSA_SHA256, der(3, make_from([0]), await sign(pair.privateKey, body)))
+  let pkcs8 = new globalThis.Uint8Array(await globalThis.crypto.subtle.exportKey("pkcs8", pair.privateKey))
+  return {format: "cordel-android-key", key: base64(pkcs8), public: base64(spki), cert: base64(cert)}
+}
+fn unbase64(s) = globalThis.Uint8Array.from(globalThis.atob(s), c => c.charCodeAt(0))
+pub async fn android_key() {
+  var kept = nil
+  try { kept = JSON.parse(globalThis.localStorage.getItem(PLACE)) } catch e { kept = nil }
+  if kept?.format != "cordel-android-key" {
+    kept = await new_key()
+    try { globalThis.localStorage.setItem(PLACE, JSON.stringify(kept)) } catch e { kept.lost = true }
+  }
+  return kept
+}
+pub async fn use_android_key(text) {
+  let k = JSON.parse(text)
+  if k?.format != "cordel-android-key" { throw Error("cordel-android-key") }
+  await open_key(k)
+  globalThis.localStorage.setItem(PLACE, JSON.stringify({format: k.format, key: k.key, public: k.public, cert: k.cert}))
+}
+async fn open_key(k) = globalThis.crypto.subtle.importKey("pkcs8", unbase64(k.key), RSA, false, ["sign"])
+
+# ---------- APK Signature Scheme v2 ----------
+fn sized(...b) {
+  let all = join_bytes(b)
+  return join_bytes([u32(all.length), all])
+}
+pub async fn sign_apk(zip, k) {
+  let before = join_bytes(zip.pieces.slice(0, -2))
+  let index = zip.index
+  let end = zip.end
+  # the sum of each piece of one megabyte, then the sum of the sums
+  let sums = []
+  for b in [before, index, end] {
+    var at = 0
+    while at < b.length {
+      let part = b.subarray(at, at + 1048576)
+      sums.push(await sha(join_bytes([make_from([0xa5]), u32(part.length), part])))
+      at += 1048576
+    }
+  }
+  let digest = await sha(join_bytes([make_from([0x5a]), u32(sums.length), ...sums]))
+  let how = u32(0x0103)      # RSA with SHA-256
+  let data = join_bytes([sized(sized(how, sized(digest))), sized(sized(unbase64(k.cert))), sized()])
+  let mark = await sign(await open_key(k), data)
+  let block = sized(sized(sized(data), sized(sized(how, sized(mark))), sized(unbase64(k.public))))
+  let pair = join_bytes([u64(block.length + 4), u32(0x7109871a), block])
+  let size = pair.length + 24
+  let seal = join_bytes([u64(size), pair, u64(size), bytes_of("APK Sig Block 42")])
+  let last = end.slice()
+  write32(last, 16, before.length + seal.length)
+  return new globalThis.Blob([before, seal, index, last], {type: "application/vnd.android.package-archive"})
+}
+
+fn code_of(version) {
+  let v = version.split(".").map(n => min(999, Number(n)))
+  return max(1, (v[0] ?? 0) * 1000000 + (v.at(1) ?? 0) * 1000 + (v.at(2) ?? 0))
+}
+# The files of the empty app, with the new ones in their places. Files that do not change stay as they are, squeezed.
+fn with_files(b, news, drop = nil, more = nil) = read_zip(b).filter(e => not e.name.endsWith("/") and (drop == nil or not drop(e.name))).map(e => {
+  if Object.hasOwn(news, e.name) { return {name: e.name, data: news[e.name], ...(more?.(e.name) ?? {})} }
+  if e.how == 0 { return {name: e.name, data: e.bytes.slice(), store: true, align: 4, ...(more?.(e.name) ?? {})} }
+  return {name: e.name, parts: [e.bytes], size: e.size, packed: e.packed, crc: e.crc, ...(more?.(e.name) ?? {})}
+})
+
+pub async fn android_apk(file, meta, game, info) {
+  let entry = name => read_zip(file).find(e => e.name == name)
+  let old = entry("AndroidManifest.xml")
+  let manifest = new_manifest(old.how == 0 ? old.bytes : await unsqueeze(old.bytes), {
+    strings: s => s == NAME ? info.name : (s == "0.0.1-cordel" ? info.version : s.replaceAll(ID, info.id)),
+    numbers: {versionCode: code_of(info.version), screenOrientation: info.wide ? 6 : 7},
+    drop: (tag, words) => tag == "uses-permission" and not info.listens and words.some(w => w.endsWith("RECORD_AUDIO") or w.endsWith("MODIFY_AUDIO_SETTINGS")),
+  })
+  let config = JSON.stringify({appId: info.id, appName: info.name, webDir: "www", server: {androidScheme: "https"}, backgroundColor: "#14181f"})
+  let files = {
+    "AndroidManifest.xml": manifest, "assets/capacitor.config.json": config, "assets/public/game.json": game, "assets/public/player.js": info.files["player.js"], "assets/public/velo-runtime.mjs": info.files["velo-runtime.mjs"],
+    "res/mipmap-xxxhdpi-v4/ic_back.png": await info.flat(432), "res/mipmap-xxxhdpi-v4/ic_front.png": await info.front(432),
+  }
+  let list = with_files(file, files, n => RegExp("^META-INF/.*\\.(SF|RSA|DSA|EC|MF)$").test(n))
+  for k in keys(files) { if not list.some(e => e.name == k) { throw Error("APK: " + k) } }
+  return sign_apk(await make_zip(list, {pieces: true}), await android_key())
+}
+
+pub async fn iphone_ipa(file, meta, game, info) {
+  let place = "Payload/App.app/"
+  let old = read_zip(file).find(e => e.name == place + "Info.plist")
+  let list = text_of(old.how == 0 ? old.bytes : await unsqueeze(old.bytes)).replaceAll(ID, xml(info.id)).replaceAll(NAME, xml(info.name)).replaceAll("<string>0.0.1</string>", "<string>" + info.version + "</string>")
+  let files = {}
+  for k, v in {"Info.plist": list, "capacitor.config.json": JSON.stringify({appId: info.id, appName: info.name, webDir: "www"}), "public/game.json": game, "public/player.js": info.files["player.js"], "public/velo-runtime.mjs": info.files["velo-runtime.mjs"]} { files[place + k] = v }
+  let entries = with_files(file, files, n => n.includes("/_CodeSignature/") or n.includes("/AppIcon"), n => ({mode: n == place + "App" or n.endsWith(".dylib") or RegExp("\\.framework/[^/.]+$").test(n) ? 0o755 : 0o644}))
+  for k in keys(files) { if not entries.some(e => e.name == k) { throw Error("IPA: " + k) } }
+  for i in [["AppIcon60x60@2x.png", 120], ["AppIcon60x60@3x.png", 180], ["AppIcon76x76@2x~ipad.png", 152]] { entries.push({name: place + i[0], data: await info.icon(i[1])}) }
+  return make_zip(entries)
+}

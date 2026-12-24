@@ -11,9 +11,12 @@ if game == nil {
   print("This is the empty player of Cordel Studio. The Studio puts a game inside it: https://iagolirapasssos.github.io/cordel/studio.html")
   exit(1)
 }
-let info = JSON.parse(game.toString("utf8"))
+# {game: the game as text, files: the newest files of the player}
+let made = JSON.parse(game.toString("utf8"))
+let info = JSON.parse(made.game)
 let files = unpack(FILES)
-files["game.json"] = game
+for name in ["player.js", "velo-runtime.mjs"] { if is_str((made.files ?? {})[name]) { files[name] = globalThis.Buffer.from(made.files[name]) } }
+files["game.json"] = globalThis.Buffer.from(made.game)
 let size = info.project.size ?? [480, 360]
 let zoom = min(1200 / size[0], 760 / size[1])
 await open_app({id: info.id ?? "cordel-" + info.project.id, title: info.project.name, files: files, page: "player.html", size: [round(size[0] * zoom), round(size[1] * zoom) + 34]})

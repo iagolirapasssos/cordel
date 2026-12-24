@@ -30,6 +30,14 @@ jobs:
       - name: Tests in the browser
         timeout-minutes: 4
         run: velo run tests/browser.velo
+      - name: Empty players, made by players.yml
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/players
+          gh release download players --repo ${{ github.repository }} --dir dist/players || echo "No players yet"
+          velo run apps/list.velo
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

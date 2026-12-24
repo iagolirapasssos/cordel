@@ -1,0 +1,80 @@
+# The Studio, ready to install: velo run apps/installers.velo windows|linux|linux-arm|mac|mac-intel ... (after apps/build.velo studio ...)
+#   windows: Cordel-Studio-Setup.exe     linux: a .deb and a .tar.gz     mac: a .dmg (made on a Mac)
+use fs
+use os
+use path
+use js "node:fs" as node_fs
+use "../src/studio/export/native" { windows_icon, windows_label, mac_icon, mac_plist }
+use "./programs" { windows_places, png_points }
+
+let OUT = "apps/out/release"
+let VERSION = fs.read("apps/VERSION").trim()
+let ARCH = {linux: "amd64", "linux-arm": "arm64"}
+fs.mkdir(OUT)
+fn must(cmd, args) {
+  let r = os.run(cmd, args)
+  if r.code != 0 { throw Error("{cmd}: {r.out}{r.err}") }
+  return r.out
+}
+fn fresh(dir) {
+  if fs.exists(dir) { node_fs.rmSync(dir, {recursive: true}) }
+  fs.mkdir(dir)
+}
+let picture = n => node_fs.readFileSync("apps/icon-{n}.png")
+
+fn windows() {
+  let b = node_fs.readFileSync("apps/out/studio-windows/studio.exe")
+  let [icon, label] = windows_places(b)
+  b.set(windows_icon(png_points(picture(256))), icon.at)
+  b.set(windows_label("Cordel Studio", VERSION), label.at)
+  node_fs.writeFileSync(path.join(OUT, "Cordel-Studio-Setup.exe"), b)
+}
+let ENTRY = "[Desktop Entry]\nType=Application\nName=Cordel Studio\nComment=Make games and stories with blocks\nComment[pt]=Faça jogos e histórias com blocos\nComment[es]=Haz juegos e historias con bloques\nExec=$RUN\nIcon=$ICON\nCategories=Education;Development;\nTerminal=false\nStartupWMClass=cordel-studio\n"
+fn linux(s) {
+  let program = "apps/out/studio-{s}/studio"
+  # .deb: Ubuntu, Mint, Debian, Raspberry Pi OS
+  let dir = "apps/out/deb-{s}"
+  fresh(dir)
+  for d in ["DEBIAN", "opt/cordel-studio", "usr/bin", "usr/share/applications", "usr/share/icons/hicolor/512x512/apps", "usr/share/doc/cordel-studio"] { fs.mkdir(path.join(dir, d)) }
+  fs.copy(program, path.join(dir, "opt/cordel-studio/cordel-studio"))
+  node_fs.chmodSync(path.join(dir, "opt/cordel-studio/cordel-studio"), 0o755)
+  node_fs.symlinkSync("/opt/cordel-studio/cordel-studio", path.join(dir, "usr/bin/cordel-studio"))
+  fs.copy("apps/icon-512.png", path.join(dir, "usr/share/icons/hicolor/512x512/apps/cordel-studio.png"))
+  fs.write(path.join(dir, "usr/share/applications/cordel-studio.desktop"), ENTRY.replace("$RUN", "cordel-studio").replace("$ICON", "cordel-studio"))
+  fs.copy("LICENSE", path.join(dir, "usr/share/doc/cordel-studio/copyright"))
+  let kb = ceil(node_fs.statSync(program).size / 1024)
+  fs.write(path.join(dir, "DEBIAN/control"), "Package: cordel-studio\nVersion: {VERSION}\nArchitecture: {ARCH[s]}\nMaintainer: Francisco Iago Lira Passos <iagolirapasssos@users.noreply.github.com>\nInstalled-Size: {kb}\nSection: education\nPriority: optional\nDepends: libc6\nRecommends: chromium | chromium-browser | google-chrome-stable | microsoft-edge-stable | brave-browser | firefox\nHomepage: https://iagolirapasssos.github.io/cordel/\nDescription: Make games and stories with blocks\n Actors, scenes, drawings, sounds, music and gravity. Written in Velo.\n Works without internet.\n")
+  must("dpkg-deb", ["--root-owner-group", "-Zxz", "--build", dir, path.join(OUT, "cordel-studio_{VERSION}_{ARCH[s]}.deb")])
+  # .tar.gz: any other Linux
+  let name = "cordel-studio-{VERSION}-{ARCH[s]}"
+  let box = "apps/out/tar-{s}"
+  fresh(box)
+  fs.mkdir(path.join(box, name))
+  fs.copy(program, path.join(box, name, "cordel-studio"))
+  node_fs.chmodSync(path.join(box, name, "cordel-studio"), 0o755)
+  fs.copy("apps/icon-512.png", path.join(box, name, "icon.png"))
+  fs.write(path.join(box, name, "install.sh"), "#!/bin/sh\n# Installs Cordel Studio for this person, without an administrator.\nset -e\nFROM=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\nTO=\"$HOME/.local/share/cordel-studio-app\"\nmkdir -p \"$TO\" \"$HOME/.local/share/applications\" \"$HOME/.local/bin\"\ncp \"$FROM/cordel-studio\" \"$FROM/icon.png\" \"$TO/\"\nln -sf \"$TO/cordel-studio\" \"$HOME/.local/bin/cordel-studio\"\ncat > \"$HOME/.local/share/applications/cordel-studio.desktop\" <<END\n" + ENTRY.replace("$RUN", "\"$TO/cordel-studio\"").replace("$ICON", "$TO/icon.png") + "END\necho \"Cordel Studio: OK\"\n")
+  node_fs.chmodSync(path.join(box, name, "install.sh"), 0o755)
+  must("tar", ["-czf", path.join(OUT, name + ".tar.gz"), "-C", box, "--owner=0", "--group=0", name])
+}
+async fn mac(s) {
+  let box = "apps/out/dmg-{s}"
+  fresh(box)
+  let app = path.join(box, "Cordel Studio.app")
+  for d in ["MacOS", "Resources"] { fs.mkdir(path.join(app, "Contents", d)) }
+  fs.write(path.join(app, "Contents/Info.plist"), mac_plist({name: "Cordel Studio", id: "br.cordel.studio", version: VERSION}).replace("public.app-category.games", "public.app-category.education"))
+  node_fs.writeFileSync(path.join(app, "Contents/Resources/icon.icns"), await mac_icon(n => node_fs.readFileSync(n == 512 ? "apps/icon-512.png" : (n == 256 ? "apps/icon-256.png" : "apps/icon-128.png"))))
+  fs.copy("apps/out/studio-{s}/studio", path.join(app, "Contents/MacOS/player"))
+  node_fs.chmodSync(path.join(app, "Contents/MacOS/player"), 0o755)
+  must("codesign", ["--force", "--sign", "-", app])
+  must("codesign", ["--verify", "--deep", "--strict", app])
+  node_fs.symlinkSync("/Applications", path.join(box, "Applications"))
+  must("hdiutil", ["create", "-volname", "Cordel Studio", "-srcfolder", box, "-ov", "-format", "UDZO", path.join(OUT, "Cordel-Studio-{s == "mac" ? "apple" : "intel"}.dmg")])
+}
+for s in argv {
+  if s == "windows" { windows() }
+  else if ARCH[s] != nil { linux(s) }
+  else if s == "mac" or s == "mac-intel" { await mac(s) }
+  else { throw Error("unknown: {s}") }
+}
+print(fs.list(OUT).map(f => "{f}  {round(node_fs.statSync(path.join(OUT, f)).size / 1048576, 1)} MB").join("\n"))
