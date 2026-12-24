@@ -148,7 +148,6 @@ import Capacitor
 
 final class GameController: CAPBridgeViewController {
   override var prefersStatusBarHidden: Bool { true }
-  override var prefersHomeIndicatorAutoHidden: Bool { true }
 }
 
 @main
