@@ -5,6 +5,8 @@
 use "./stage/screen" { Screen, SCREEN }
 use "./stage/menus" { MENU }
 use "./stage/senses" { Senses }
+use "./wire/ports" { Ports }
+use "./wire/cloud" { Cloud }
 
 let SHELL = r"""
 html,body{height:100%;margin:0;background:var(--bg,#14181f);overflow:hidden;overscroll-behavior:none}
@@ -49,7 +51,7 @@ fn inside_studio() {
   let send = m => host.postMessage({cordel: 1, ...m}, "*")
   let state = {kept: {}, chosen: nil, held: nil, grid: false}
   let s = Screen(root, {
-    kept: state.kept, keep: (k, v) => send({kind: "keep", name: k, value: v}), want: what => send({kind: "want", what: what}),
+    kept: state.kept, keep: (k, v) => send({kind: "keep", name: k, value: v}), want: what => send({kind: "want", what: what}), plug: m => send({kind: "plug", m: m}), cloud: m => send({kind: "cloud", m: m}), studio: true,
     error: (text, actor) => send({kind: "error", text: text, actor: actor}), ended: () => send({kind: "ended"}),
     pick: (what, x, y) => {
       let g = s.game
@@ -117,6 +119,8 @@ fn inside_studio() {
         if s.game != nil { s.game.dirty = true }
       }
       "sense" => { s.sense(m.what, m.x) }
+      "plugged" => { s.plugged(m.m) }
+      "clouded" => { s.clouded(m.m) }
       "volume" => { s.audio.wake(); s.audio.master.gain.value = m.value }
       "picture" => { send({kind: "picture", src: s.picture(), why: m.why}) }
       _ => {}
@@ -152,8 +156,10 @@ async fn finished_game() {
   var kept = {}
   try { kept = JSON.parse(localStorage.getItem(place) ?? "\{\}") } catch e { kept = {} }
   let senses = Senses((kind, x) => s.sense(kind, x))
+  let ports = Ports({lang: () => p.lang, tell: m => s.plugged(m)})
+  let cloud = Cloud({lang: () => p.lang, tell: m => s.clouded(m)})
   let s = Screen(root, {
-    kept: kept, pad_in: document.body, keep: () => { try { localStorage.setItem(place, JSON.stringify(kept)) } catch e { e } }, want: what => senses.want(what),
+    kept: kept, pad_in: document.body, keep: () => { try { localStorage.setItem(place, JSON.stringify(kept)) } catch e { e } }, want: what => senses.want(what), plug: m => ports.hear(m), cloud: m => cloud.hear(m),
     error: (text, actor) => {
       let e = document.createElement("div")
       e.className = "pl-err"
@@ -163,6 +169,8 @@ async fn finished_game() {
     },
     ended: () => {
       senses.stop()
+      ports.quiet()
+      cloud.quiet()
       go.hidden = false
     },
     close: () => leave(p, s, data),

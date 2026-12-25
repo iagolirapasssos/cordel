@@ -1,0 +1,209 @@
+# Example games with boards and devices. All of them also work without the board, with the keys or the mouse.
+let part = (x, y, w, hh, r, fill) => ({k: "rect", x: x, y: y, w: w, h: hh, r: r, fill: fill})
+let ball = (x, y, w, fill, hh = nil) => ({k: "oval", x: x, y: y, w: w, h: hh ?? w, fill: fill})
+let line = (d, color, wide) => ({k: "path", d: d, stroke: color, line: wide})
+let leaf = (x, y) => ({k: "path", d: "M{x} {y} C{x + 4} {y - 14} {x + 18} {y - 14} {x + 22} {y - 10} C{x + 16} {y} {x + 6} {y + 2} {x} {y} Z", fill: "#2f9e44"})
+let FRUITS = [
+  ["lemon", ["lemon", "limão", "limón"], [ball(0, 0, 62, "#fde047", 50), ball(-10, -6, 18, "#fef9c3", 12), leaf(8, -20)], "left", 60, -190],
+  ["orange", ["orange", "laranja", "naranja"], [ball(0, 0, 58, "#fb923c"), ball(-10, -10, 14, "#fed7aa"), leaf(0, -26)], "up", 62, -115],
+  ["apple", ["apple", "maçã", "manzana"], [ball(-9, 2, 42, "#e03131", 50), ball(9, 2, 42, "#e03131", 50), part(0, -26, 5, 14, 2, "#6b4423"), leaf(2, -28)], "down", 64, -40],
+  ["grape", ["grapes", "uvas", "uvas"], [...[[-14, -10], [2, -12], [17, -9], [-7, 3], [9, 4], [1, 17]].map(p => ball(p[0], p[1], 22, "#7c3aed")), leaf(0, -26)], "right", 67, 35],
+  ["kiwi", ["kiwi", "kiwi", "kiwi"], [ball(0, 0, 60, "#8a5a2b", 54), ball(0, 0, 50, "#a3e635", 44), ball(0, 0, 18, "#f7fee7"), ...[0, 60, 120, 180, 240, 300].map(a => ball(Math.cos(a / 57.3) * 15, Math.sin(a / 57.3) * 13, 4, "#1c1917"))], "space", 69, 110],
+  ["melon", ["watermelon", "melancia", "sandía"], [{k: "path", d: "M-32 -12 A32 32 0 0 0 32 -12 Z", fill: "#2f9e44"}, {k: "path", d: "M-26 -12 A26 26 0 0 0 26 -12 Z", fill: "#fa5252"}, ...[-14, -5, 5, 14].map(x => ball(x, -4 + (Math.abs(x) < 8 ? 6 : 0), 4, "#1c1917", 6))], "click", 72, 185],
+]
+let bulb = (glass, shine) => [...(shine ? [ball(0, -14, 150, "#fef08a55"), ball(0, -14, 112, "#fde04766")] : []), ball(0, -16, 70, glass), part(0, 26, 34, 24, 5, "#94a3b8"), part(0, 22, 36, 4, 1, "#64748b"), part(0, 30, 36, 4, 1, "#64748b"), part(0, 42, 16, 8, 3, "#475569"), line("M-12 12 L-8 -12 L0 -2 L8 -12 L12 12", shine ? "#f59e0b" : "#94a3b8", 3)]
+let heart = c => [{k: "path", d: "M0 34 C-62 -8 -34 -46 0 -18 C34 -46 62 -8 0 34 Z", fill: c}, ball(-18, -16, 12, "#ffffff88", 9)]
+let globe = [ball(0, 0, 210, "#1d6fb8"), {k: "path", d: "M-70 -50 C-40 -84 0 -78 -8 -50 C-14 -26 -50 -30 -54 -4 C-58 20 -88 6 -92 -16 Z", fill: "#37b24d"}, {k: "path", d: "M18 -62 C52 -78 88 -40 84 -10 C80 20 52 8 46 30 C40 58 18 48 22 22 C26 2 2 -16 18 -62 Z", fill: "#37b24d"}, {k: "path", d: "M-52 34 C-30 22 -8 38 -20 62 C-30 84 -56 60 -52 34 Z", fill: "#37b24d"}, ball(-36, -44, 60, "#ffffff22", 34)]
+
+pub let BOARDS = [
+  {id: "fruits", kind: "create", title: ["Fruit piano", "Piano de frutas", "Piano de frutas"], about: ["Six fruits, six notes. With a Makey Makey the fruits can be real ones. Without it, use the arrows, the space bar and the mouse. There is a secret order!", "Seis frutas, seis notas. Com um Makey Makey as frutas podem ser de verdade. Sem ele, use as setas, o espaço e o mouse. Há uma ordem secreta!", "Seis frutas, seis notas. Con un Makey Makey las frutas pueden ser de verdad. Sin él, usa las flechas, el espacio y el ratón. ¡Hay un orden secreto!"],
+    ext: ["makey", "music"], vars: {}, scenes: [{key: "table", name: ["Table", "Mesa", "Mesa"], fill: "#fff7ed", shapes: [part(0, 110, 480, 150, 0, "#d9a066"), part(0, 40, 480, 10, 0, "#b97f45"), ...[-200, -120, -40, 40, 120, 200].map(x => part(x, 118, 3, 134, 0, "#c48d52"))]}],
+    actors: [
+      ...FRUITS.map((f, i) => ({key: f[0], name: f[1], looks: [f[2]], x: f[5], y: -20, size: 110, sounds: i == 0 ? ["tada"] : [], code: r"""
+actor.on_flag(async fn(me) {
+  me.instrument("marimba")
+  loop {
+    if me.makey.touched("KEY") {
+      me.size = 135
+      me.glide_y = 0
+      await me.note(NOTE, 0.25)
+      while me.makey.touched("KEY") {
+        await me.frame()
+      }
+      me.size = 110
+    }
+    await me.frame()
+  }
+})
+""".replaceAll("KEY", f[3]).replace("NOTE", str(f[4])).replace("      me.glide_y = 0\n", "") + (i == 0 ? r"""
+actor.on("makey:left up down right space", async fn(me) {
+  me.play("~tada")
+  await me.say_for("[[You found the secret order!|Você achou a ordem secreta!|¡Encontraste el orden secreto!]]", 3)
+})
+""" : "")})),
+    ]},
+
+  {id: "lamp", kind: "create", music: "lullaby", title: ["The light of the Arduino", "A luz do Arduino", "La luz del Arduino"], about: ["Click the bulb and the light of the pin 13 turns on for real. A button in the pin 2 does the same. Without the board, only the bulb of the screen shines.", "Clique na lâmpada e o LED do pino 13 acende de verdade. Um botão no pino 2 faz o mesmo. Sem a placa, só a lâmpada da tela brilha.", "Haz clic en la bombilla y el LED del pin 13 se enciende de verdad. Un botón en el pin 2 hace lo mismo. Sin la placa, solo brilla la bombilla de la pantalla."],
+    ext: ["ard"], vars: {}, scenes: [{key: "night", name: ["Night", "Noite", "Noche"], fill: "#1e293b", shapes: [part(0, 150, 480, 70, 0, "#334155"), ...[[-190, -130], [-90, -150], [60, -120], [150, -150], [200, -90]].map(p => ball(p[0], p[1], 5, "#e2e8f0"))]}],
+    actors: [{key: "bulb", name: ["bulb", "lâmpada", "bombilla"], looks: [bulb("#cbd5e1", false), bulb("#fde047", true)], names: [["off", "apagada", "apagada"], ["on", "acesa", "encendida"]], x: 0, y: 10, size: 130, sounds: ["click"], code: r"""
+actor.on_flag(async fn(me) {
+  me.wear("[[off|apagada|apagada]]")
+  await me.ard.connect()
+  if me.ard.ready {
+    await me.say_for("[[The board is ready!|A placa está pronta!|¡La placa está lista!]]", 2)
+  } else {
+    await me.say_for("[[Click me anyway!|Clique em mim mesmo assim!|¡Haz clic en mí de todos modos!]]", 2)
+  }
+  loop {
+    if me.ard.button(2) {
+      me.send("[[change|trocar|cambiar]]")
+      while me.ard.button(2) {
+        await me.frame()
+      }
+    }
+    await me.frame()
+  }
+})
+actor.on_click(async fn(me) {
+  me.send("[[change|trocar|cambiar]]")
+})
+actor.on_message("[[change|trocar|cambiar]]", async fn(me) {
+  me.play("~click")
+  if me.costume == 1 {
+    me.wear("[[on|acesa|encendida]]")
+    me.ard.write(13, true)
+  } else {
+    me.wear("[[off|apagada|apagada]]")
+    me.ard.write(13, false)
+  }
+})
+"""}]},
+
+  {id: "hearts", kind: "create", music: "space", title: ["Hearts around the world", "Corações pelo mundo", "Corazones por el mundo"], about: ["Click the Earth to send a heart. It shows up in every device that has this game open, through the Internet of Things.", "Clique na Terra para mandar um coração. Ele aparece em todos os aparelhos que estiverem com este jogo aberto, pela Internet das Coisas.", "Haz clic en la Tierra para enviar un corazón. Aparece en todos los aparatos que tengan este juego abierto, por el Internet de las Cosas."],
+    ext: ["iot"], vars: {score: {}}, scenes: [{key: "space", name: ["Space", "Espaço", "Espacio"], fill: "#0b1026", shapes: [[-200, -120], [-150, 90], [-60, -150], [80, -140], [170, -60], [210, 110], [120, 150], [-220, 10]].map(p => ball(p[0], p[1], 4, "#ffffff"))}],
+    actors: [
+      {key: "earth", name: ["Earth", "Terra", "Tierra"], looks: [globe], x: 0, y: -10, sounds: ["pop"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@score@ = 0
+  me.say("[[Connecting...|Conectando...|Conectando...]]")
+  await me.iot.connect("wss://broker.hivemq.com:8884/mqtt")
+  if me.iot.ready {
+    await me.say_for("[[Click me to send a heart!|Clique em mim para mandar um coração!|¡Haz clic en mí para enviar un corazón!]]", 3)
+  } else {
+    me.say("[[No internet now.|Sem internet agora.|Sin internet ahora.]]")
+  }
+})
+actor.on_click(async fn(me) {
+  me.play("~pop")
+  me.iot.say(1, "cordel/hearts")
+  me.size = 92
+  await me.wait(0.1)
+  me.size = 100
+})
+"""},
+      {key: "heart", name: ["heart", "coração", "corazón"], looks: [heart("#e03131"), heart("#f06595"), heart("#f59f00")], x: 0, y: 0, visible: false, sounds: ["gem"], code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+})
+actor.on("iot:cordel/hearts", async fn(me) {
+  if not me.is_copy {
+    game.data.@score@ += 1
+    me.copy("me")
+  }
+})
+actor.on_copy(async fn(me) {
+  me.wear(random.int(1, 3))
+  me.go(random.int(-90, 90), random.int(-60, 60))
+  me.size = 40
+  me.show()
+  me.play("~gem")
+  for _ in 0..40 {
+    me.y += 4
+    me.size += 1
+    me.add_effect("ghost", 2.5)
+    await me.frame()
+  }
+  await me.vanish()
+})
+"""},
+    ]},
+
+  {id: "ranking", kind: "arcade", music: "champions", title: ["Fast finger ranking", "Ranking do dedo rápido", "Ranking del dedo rápido"], about: ["Press the button as many times as you can in ten seconds. The names and the points stay in a table of the database, even after closing the game.", "Aperte o botão o máximo que puder em dez segundos. Os nomes e os pontos ficam em uma tabela do banco de dados, mesmo depois de fechar o jogo.", "Pulsa el botón todo lo que puedas en diez segundos. Los nombres y los puntos quedan en una tabla de la base de datos, incluso después de cerrar el juego."],
+    ext: ["store", "json"], vars: {score: {}, time: {}, name: {show: false, value: ""}}, scenes: [{key: "gym", name: ["Gym", "Ginásio", "Gimnasio"], fill: "#fef3c7", shapes: [part(0, 150, 480, 80, 0, "#f59e0b"), part(0, 110, 480, 6, 0, "#b45309"), ball(0, 40, 260, "#fde68a")]}],
+    actors: [
+      {key: "button", name: ["button", "botão", "botón"], looks: [[ball(0, 12, 150, "#7f1d1d", 120), ball(0, -4, 140, "#ef4444", 108), ball(-22, -28, 46, "#fca5a5", 22)], [ball(0, 12, 150, "#7f1d1d", 120), ball(0, 8, 140, "#dc2626", 108)]], names: [["up", "solto", "suelto"], ["down", "apertado", "pulsado"]], x: 0, y: -30, sounds: ["pop", "tada"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@score@ = 0
+  game.data.@time@ = 0
+  me.go(0, -30)
+  me.show()
+  me.wear("[[up|solto|suelto]]")
+  await me.ask("[[What is your name?|Qual é o seu nome?|¿Cómo te llamas?]]")
+  game.data.@name@ = me.answer
+  for n in 1..4 {
+    await me.say_for(4 - n, 0.7)
+  }
+  game.data.@time@ = 10
+  while game.data.@time@ > 0 {
+    await me.wait(1)
+    game.data.@time@ -= 1
+  }
+  me.play("~tada")
+  me.store.insert("ranking", me.json.object("name", game.data.@name@, "points", game.data.@score@))
+  me.hide()
+  me.send("[[board|quadro|tablero]]")
+})
+actor.on_click(async fn(me) {
+  if game.data.@time@ > 0 {
+    game.data.@score@ += 1
+    me.play("~pop")
+    me.wear("[[down|apertado|pulsado]]")
+    await me.wait(0.05)
+    me.wear("[[up|solto|suelto]]")
+  }
+})
+"""},
+      {key: "board", name: ["board", "quadro", "tablero"], looks: [[{k: "rect", x: 0, y: 0, w: 300, h: 70, r: 14, fill: "#1e293b", stroke: "#f59e0b", line: 4}]], x: 0, y: 100, visible: false, code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+  me.say("")
+})
+actor.on_message("[[board|quadro|tablero]]", async fn(me) {
+  me.go(0, 120)
+  me.show()
+  for n in 1..6 {
+    if n <= me.store.count("ranking") {
+      me.data.@name@ = me.json.item(n, me.store.sorted("ranking", "points", "down"))
+      me.y = 160 - n * 50
+      await me.say_for(n + ". " + me.json.get("name", me.data.@name@) + ": " + me.json.get("points", me.data.@name@), 1.4)
+    }
+  }
+  me.hide()
+  await me.stop("all")
+})
+"""},
+    ]},
+
+  {id: "parrot", kind: "brain", music: "beach", title: ["The parrot that knows things", "O papagaio que sabe das coisas", "El loro que sabe cosas"], about: ["Ask what you want and the parrot answers with an AI of the internet. It needs your own key, which stays only in your browser.", "Pergunte o que quiser e o papagaio responde com uma IA da internet. Precisa da sua própria chave, que fica só no seu navegador.", "Pregunta lo que quieras y el loro responde con una IA de internet. Necesita tu propia clave, que se queda solo en tu navegador."],
+    ext: ["cloud", "voice"], vars: {}, scenes: [{key: "isle", name: ["Island", "Ilha", "Isla"], fill: "#bae6fd", shapes: [ball(180, -120, 60, "#fde047"), part(0, 130, 480, 100, 0, "#0ea5e9"), ball(0, 170, 420, "#fcd34d", 150), part(-120, 20, 14, 150, 6, "#92400e"), ...[-40, 0, 40, 80, 140].map(a => ({k: "oval", x: -120 + Math.cos(a / 57.3) * 38, y: -58 + Math.sin(a / 57.3) * 14, w: 84, h: 22, fill: "#16a34a", turn: a}))]}],
+    actors: [{key: "parrot", name: ["parrot", "papagaio", "loro"], looks: [[{k: "path", d: "M-10 40 C-30 80 -20 100 -6 104 C2 90 8 70 10 44 Z", fill: "#0ea5e9"}, ball(0, 10, 74, "#16a34a", 96), ball(4, 22, 44, "#fde047", 58), {k: "path", d: "M-30 -4 C-52 20 -46 50 -26 58 C-16 40 -14 16 -30 -4 Z", fill: "#15803d"}, ball(6, -46, 62, "#22c55e", 58), ball(16, -50, 20, "#ffffff"), ball(19, -50, 10, "#1c1917"), {k: "path", d: "M30 -54 C54 -56 58 -34 44 -22 C42 -32 36 -36 28 -36 Z", fill: "#f97316"}, {k: "path", d: "M-8 -74 C-18 -96 -4 -98 2 -78 Z", fill: "#ef4444"}, part(-10, 60, 6, 14, 2, "#f97316"), part(10, 60, 6, 14, 2, "#f97316")]], x: 40, y: -10, sounds: ["pop"], code: r"""
+actor.on_flag(async fn(me) {
+  me.cloud.role("[[a funny pirate parrot who talks to children and answers in at most two short sentences|um papagaio pirata engraçado que fala com crianças e responde em no máximo duas frases curtas|un loro pirata gracioso que habla con niños y responde en un máximo de dos frases cortas]]")
+  me.cloud.forget()
+  me.voice.tone("high")
+  loop {
+    await me.ask("[[Ask me anything, sailor!|Pergunte qualquer coisa, marujo!|¡Pregúntame lo que quieras, marinero!]]")
+    me.data.@answer@ = me.answer
+    me.say("[[Let me think...|Deixe eu pensar...|Déjame pensar...]]")
+    await me.cloud.ask(me.data.@answer@)
+    if me.cloud.why == "" {
+      me.say(me.cloud.answer)
+      await me.speak(me.cloud.answer)
+      await me.wait(2)
+    } else {
+      await me.say_for("[[Without a key I only know how to say: polly wants a cracker!|Sem uma chave, eu só sei dizer: louro quer biscoito!|Sin una clave, solo sé decir: ¡el loro quiere galleta!]]", 4)
+    }
+  }
+})
+"""}]},
+]

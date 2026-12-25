@@ -1,0 +1,75 @@
+# Arduino with the example StandardFirmata: messages of a few bytes, live.
+# let a = Firmata(send)    send(list of bytes)    a.got(bytes) for what arrives    a.ready: it answered
+let MODES = {in: 0, out: 1, analog: 2, pwm: 3, servo: 4, pull: 11}
+
+pub class Firmata {
+  fn init(send) {
+    self.send = send
+    self.ready = false
+    self.version = ""
+    self.analog = {}            # channel -> 0 to 1023
+    self.ports = {}             # port -> bits that arrived
+    self.outs = {}              # port -> bits that we send
+    self.modes = {}
+    self.now = []
+    self.long = false
+    self.sent = {}
+  }
+  # the board starts again when the port opens, and then says its version
+  fn hello() { self.send([0xF9]) }
+  fn got(bytes) {
+    for b in bytes {
+      if b == 0xF0 { self.long = true; continue }
+      if b == 0xF7 { self.long = false; self.now = []; continue }
+      if self.long { continue }
+      if b >= 0x80 { self.now = [b]; continue }
+      if self.now.length == 0 { continue }
+      self.now.push(b)
+      if self.now.length < 3 { continue }
+      let [c, lo, hi] = self.now
+      self.now = []
+      let v = lo + hi * 128
+      let kind = c - c % 16
+      if c == 0xF9 { self.version = "{lo}.{hi}"; if not self.ready { self.ready = true; self.begin() } } else if kind == 0xE0 { self.analog[c % 16] = v } else if kind == 0x90 { self.ports[c % 16] = v }
+    }
+  }
+  # asks for news of the pins, and says again what the pins were doing
+  fn begin() {
+    for i in 0..6 { self.send([0xC0 + i, 1]) }
+    for p in 0..3 { self.send([0xD0 + p, 1]) }
+    let old = self.modes
+    self.modes = {}
+    self.sent = {}
+    for pin, mode in old { self.mode(Number(pin), mode) }
+  }
+  fn mode(pin, m) {
+    if self.modes[pin] == m { return nil }
+    self.modes[pin] = m
+    if self.ready { self.send([0xF4, pin, MODES[m]]); if m == "in" or m == "pull" { self.send([0xD0 + floor(pin / 8), 1]) } }
+  }
+  fn write(pin, on) {
+    self.mode(pin, "out")
+    let p = floor(pin / 8)
+    let bit = 2 ** (pin % 8)
+    let had = self.outs[p] ?? 0
+    let is_on = floor(had / bit) % 2 == 1
+    self.outs[p] = on == is_on ? had : (on ? had + bit : had - bit)
+    self.once("d{pin}", on, [0x90 + p, self.outs[p] % 128, floor(self.outs[p] / 128)])
+  }
+  # what did not change is not sent again
+  fn once(key, v, bytes) { if self.sent[key] != v and self.ready { self.sent[key] = v; self.send(bytes) } }
+  fn level(pin, v) {
+    let n = floor(v)
+    self.once("p{pin}", n, pin < 16 ? [0xE0 + pin, n % 128, floor(n / 128)] : [0xF0, 0x6F, pin, n % 128, floor(n / 128), 0xF7])
+  }
+  fn pwm(pin, v) { self.mode(pin, "pwm"); self.level(pin, clamp(round(v), 0, 255)) }
+  fn servo(pin, v) { self.mode(pin, "servo"); self.level(pin, clamp(round(v), 0, 180)) }
+  fn read(pin, pull = false) {
+    self.mode(pin, pull ? "pull" : "in")
+    let on = floor((self.ports[floor(pin / 8)] ?? (pull ? 255 : 0)) / 2 ** (pin % 8)) % 2 == 1
+    return pull ? not on : on
+  }
+  fn value(channel) = self.analog[channel] ?? 0
+  # the game ended: motors and lights stop
+  fn rest() { for pin, m in self.modes { if m == "pwm" { self.pwm(Number(pin), 0) } else if m == "out" { self.write(Number(pin), false) } } }
+}

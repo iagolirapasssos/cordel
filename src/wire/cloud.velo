@@ -1,0 +1,164 @@
+# Artificial intelligence of the internet, with the key of the person who plays.
+# The key is asked by the page, stays only in this browser, and never enters the project or the game:
+# the game says what it wants, and this part does the asking.
+#
+# let c = Cloud({lang, tell})    c.hear({id, do: "chat" | "image" | "voice", ...})    tell({id, ok, text | src | why})
+let PLACE = "cordel.cloud"
+# how to talk to each service. The names of the models come from the service itself.
+let SERVICES = {
+  openai: {name: "OpenAI", at: "https://api.openai.com/v1", chat: "mini|gpt", image: "image", voice: "tts"},
+  gemini: {name: "Google Gemini", at: "https://generativelanguage.googleapis.com/v1beta", chat: "flash", image: "image", voice: "tts"},
+  groq: {name: "Groq", at: "https://api.groq.com/openai/v1", chat: "instant|llama", image: "", voice: "tts"},
+  anthropic: {name: "Anthropic", at: "https://api.anthropic.com/v1", chat: "haiku", image: "", voice: ""},
+  other: {name: "", at: "", chat: "", image: "image", voice: "tts"},
+}
+let WORDS = {
+  title: ["This game talks to an artificial intelligence on the internet", "Este jogo conversa com uma inteligência artificial da internet", "Este juego habla con una inteligencia artificial de internet"],
+  about: ["Paste a key of your own account in the service. It stays only in this browser: it does not go into the project or into the game. The service may charge for what is used.", "Cole uma chave da sua própria conta no serviço. Ela fica só neste navegador: não vai para o projeto nem para o jogo. O serviço pode cobrar pelo uso.", "Pega una clave de tu propia cuenta en el servicio. Se queda solo en este navegador: no va al proyecto ni al juego. El servicio puede cobrar por el uso."],
+  service: ["Service", "Serviço", "Servicio"], other: ["Another one, with the same language as OpenAI", "Outro, que fala como o da OpenAI", "Otro, que habla como el de OpenAI"], at: ["Address", "Endereço", "Dirección"], key: ["Key", "Chave", "Clave"], go: ["Use it", "Usar", "Usar"], skip: ["Play without it", "Jogar sem ela", "Jugar sin ella"], wait: ["Checking...", "Conferindo...", "Comprobando..."],
+  bad: ["The service did not accept this key.", "O serviço não aceitou esta chave.", "El servicio no aceptó esta clave."], net: ["The service did not answer.", "O serviço não respondeu.", "El servicio no respondió."], none: ["This service does not do this. Choose another one.", "Este serviço não faz isso. Escolha outro.", "Este servicio no hace eso. Elige otro."],
+}
+let STYLE = r""".cl-back{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#0d1017a8;padding:16px;font-family:"Atkinson Hyperlegible",system-ui,sans-serif;overflow:auto}
+.cl{width:min(440px,100%);box-sizing:border-box;background:#fff;color:#1c2230;border-radius:18px;padding:22px;box-shadow:0 20px 60px #0006;display:grid;gap:12px}.cl h2{margin:0;font-size:20px;line-height:1.25}.cl p{margin:0;font-size:15px;line-height:1.5}.cl p.bad{color:#b42318;font-weight:600}.cl p.bad:empty{display:none}
+.cl label{display:grid;gap:5px;font-weight:700;font-size:14px}.cl label[hidden]{display:none}.cl input,.cl select{font:400 16px/1.3 inherit;font-family:inherit;color:inherit;background:#fff;padding:10px 12px;border:2px solid #1c223030;border-radius:10px;min-width:0;width:100%;box-sizing:border-box}
+.cl div{display:flex;gap:10px;flex-wrap:wrap}.cl button{flex:1 1 140px;min-height:46px;border-radius:12px;border:2px solid #1c223030;background:#fff;color:inherit;font:700 15px/1.2 inherit;font-family:inherit;cursor:pointer}.cl button.main{background:#6d28d9;border-color:#6d28d9;color:#fff}.cl :focus-visible{outline:3px solid #f59e0b;outline-offset:2px}"""
+
+pub class Cloud {
+  fn init(opts) {
+    self.opts = opts
+    self.box = nil
+    self.waiting = []
+    self.no = false
+    self.mine = nil
+    try { self.mine = JSON.parse(window.localStorage.getItem(PLACE) ?? "null") } catch e { self.mine = nil }
+    self.fetch = opts.fetch ?? ((u, o) => window.fetch(u, o))
+  }
+  fn say(k) = WORDS[k][{pt: 1, es: 2}[self.opts.lang?.() ?? "en"] ?? 0]
+  fn save(m) {
+    self.mine = m
+    try { if m == nil { window.localStorage.removeItem(PLACE) } else { window.localStorage.setItem(PLACE, JSON.stringify(m)) } } catch e { nil }
+  }
+  async fn hear(m) {
+    if m.do == "key" { self.no = false; self.ask(nil); return nil }
+    if m.do == "forget" { self.save(nil); return nil }
+    if self.mine == nil {
+      if self.no { return self.opts.tell({id: m.id, ok: false, why: "no key"}) }
+      self.waiting.push(m)
+      if self.box == nil { self.ask(m.do) }
+      return nil
+    }
+    try { self.opts.tell({id: m.id, ok: true, ...(await self.work(m))}) } catch e {
+      # a key that stopped working is asked again the next time
+      if e.status == 401 or e.status == 403 { self.save(nil) }
+      self.opts.tell({id: m.id, ok: false, why: str(e.message ?? e).slice(0, 300)})
+    }
+  }
+  # ---------- the question ----------
+  fn ask(what) {
+    if self.style == nil { self.style = document.createElement("style"); self.style.textContent = STYLE; document.head.append(self.style) }
+    self.box?.remove()
+    let make = (n, props = {}, kids = []) => { let e = document.createElement(n); for k, v in props { if k == "text" { e.textContent = v } else if k == "cls" { e.className = v } else { e.setAttribute(k, v) } }; e.append(...kids); return e }
+    let list = make("select", {}, keys(SERVICES).filter(k => what == nil or SERVICES[k][what] != "" or k == "other").map(k => make("option", {value: k, text: k == "other" ? self.say("other") : SERVICES[k].name})))
+    let at = make("input", {type: "url", placeholder: "https://.../v1"})
+    let at_row = make("label", {text: self.say("at")}, [at])
+    at_row.hidden = true
+    # a password box, so that the key does not show on the screen of a class
+    let key = make("input", {type: "password", autocomplete: "off", spellcheck: "false"})
+    let bad = make("p", {cls: "bad", role: "alert"})
+    let go = make("button", {type: "submit", cls: "main", text: self.say("go")})
+    let skip = make("button", {type: "button", text: self.say("skip")})
+    let card = make("form", {cls: "cl", role: "dialog", "aria-modal": "true"}, [make("h2", {text: self.say("title")}), make("p", {text: self.say("about")}), make("label", {text: self.say("service")}, [list]), at_row, make("label", {text: self.say("key")}, [key]), bad, make("div", {}, [go, skip])])
+    let back = make("div", {cls: "cl-back"}, [card])
+    list.onchange = () => { at_row.hidden = list.value != "other" }
+    let end = () => { back.remove(); self.box = nil; let w = self.waiting; self.waiting = []; for m in w { self.hear(m) } }
+    skip.onclick = () => { self.no = true; end() }
+    card.onsubmit = async e => {
+      e.preventDefault()
+      if key.value.trim() == "" { return key.focus() }
+      go.disabled = true
+      bad.textContent = self.say("wait")
+      let m = {service: list.value, at: list.value == "other" ? at.value.trim().replace(RegExp("/+$"), "") : SERVICES[list.value].at, key: key.value.trim()}
+      try {
+        m.models = await self.models(m)
+        self.save(m)
+        self.no = false
+        end()
+      } catch e { bad.textContent = e.status != nil ? self.say("bad") : self.say("net") }
+      go.disabled = false
+    }
+    document.body.append(back)
+    self.box = back
+    key.focus()
+  }
+  # ---------- asking the service ----------
+  async fn call(m, path_, body = nil, raw = false) {
+    let headers = {"Content-Type": "application/json"}
+    if m.service == "gemini" { headers["x-goog-api-key"] = m.key } else if m.service == "anthropic" { headers["x-api-key"] = m.key; headers["anthropic-version"] = "2023-06-01"; headers["anthropic-dangerous-direct-browser-access"] = "true" } else { headers.Authorization = "Bearer " + m.key }
+    let r = await self.fetch(m.at + path_, body == nil ? {headers: headers} : {method: "POST", headers: headers, body: JSON.stringify(body)})
+    if not r.ok {
+      var why = ""
+      try { why = str((await r.json()).error?.message ?? "") } catch e { nil }
+      let e = Error(why == "" ? "{r.status}" : why)
+      e.status = r.status
+      throw e
+    }
+    return raw ? await r.arrayBuffer() : await r.json()
+  }
+  async fn models(m) {
+    let d = await self.call(m, "/models" + (m.service == "gemini" ? "?pageSize=200" : ""))
+    return (d.data ?? d.models ?? []).map(x => str(x.id ?? x.name).replace("models/", ""))
+  }
+  # the model for this work: the one that was asked, or one that the service has for it
+  fn model(m, what) {
+    let all = m.models ?? []
+    let odd = RegExp("embed|whisper|guard|moderation|realtime|audio|transcribe|search|aqa|learn|instruct")
+    for part in SERVICES[m.service][what].split("|").filter(p => p != "") {
+      let good = all.filter(n => n.includes(part) and not odd.test(n) and (what != "chat" or not n.includes("image") and not n.includes("tts")))
+      if good.length > 0 { return good.sort((a, b) => what == "chat" ? (b < a ? -1 : 1) : (a < b ? 1 : -1))[0] }
+    }
+    if what == "chat" { return all.find(n => not odd.test(n)) }
+    return nil
+  }
+  async fn work(o) {
+    let m = self.mine
+    let what = o.do
+    let model = o.model != nil and o.model != "" ? o.model : self.model(m, what)
+    if model == nil { throw Error(self.say("none")) }
+    if what == "chat" {
+      let list = o.talk.map(t => ({role: t[0], text: str(t[1])}))
+      if m.service == "gemini" {
+        let d = await self.call(m, "/models/{model}:generateContent", {contents: list.map(t => ({role: t.role == "assistant" ? "model" : "user", parts: [{text: t.text}]})), ...(o.role == "" ? {} : {systemInstruction: {parts: [{text: o.role}]}})})
+        return {text: (d.candidates?.at(0)?.content?.parts ?? []).map(p => p.text ?? "").join("").trim(), model: model}
+      }
+      if m.service == "anthropic" {
+        let d = await self.call(m, "/messages", {model: model, max_tokens: 1024, messages: list.map(t => ({role: t.role, content: t.text})), ...(o.role == "" ? {} : {system: o.role})})
+        return {text: (d.content ?? []).map(p => p.text ?? "").join("").trim(), model: model}
+      }
+      let d = await self.call(m, "/chat/completions", {model: model, messages: [...(o.role == "" ? [] : [{role: "system", content: o.role}]), ...list.map(t => ({role: t.role, content: t.text}))]})
+      return {text: str(d.choices?.at(0)?.message?.content ?? "").trim(), model: model}
+    }
+    if what == "image" {
+      if m.service == "gemini" {
+        let d = await self.call(m, "/models/{model}:generateContent", {contents: [{role: "user", parts: [{text: o.text}]}], generationConfig: {responseModalities: ["TEXT", "IMAGE"]}})
+        let p = (d.candidates?.at(0)?.content?.parts ?? []).find(p => p.inlineData != nil)
+        if p == nil { throw Error("no image") }
+        return {src: "data:{p.inlineData.mimeType};base64,{p.inlineData.data}"}
+      }
+      let d = await self.call(m, "/images/generations", {model: model, prompt: o.text, size: o.wide == true ? "1536x1024" : "1024x1024", ...(o.clear == true and model.startsWith("gpt") ? {background: "transparent"} : {})})
+      let b = d.data?.at(0)?.b64_json
+      if b == nil { throw Error("no image") }
+      return {src: "data:image/png;base64," + b}
+    }
+    # a voice
+    if m.service == "gemini" {
+      let d = await self.call(m, "/models/{model}:generateContent", {contents: [{role: "user", parts: [{text: o.text}]}], generationConfig: {responseModalities: ["AUDIO"], speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: o.high == true ? "Kore" : "Charon"}}}}})
+      let p = d.candidates?.at(0)?.content?.parts?.at(0)?.inlineData
+      if p == nil { throw Error("no sound") }
+      return {sound: p.data, raw: Number(str(p.mimeType).match(RegExp("rate=([0-9]+)"))?.at(1) ?? 24000)}
+    }
+    let b = await self.call(m, "/audio/speech", {model: model, input: o.text, voice: o.high == true ? "nova" : "onyx", response_format: "wav"}, true)
+    return {sound: base64(new globalThis.Uint8Array(b)), raw: 0}
+  }
+  fn quiet() { self.box?.remove(); self.box = nil; self.waiting = []; self.no = false }
+}
+fn base64(b) { var s = ""; for i in range(0, b.length, 8000) { s += String.fromCharCode(...b.slice(i, i + 8000)) }; return globalThis.btoa(s) }

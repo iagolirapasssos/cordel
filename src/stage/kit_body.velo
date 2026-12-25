@@ -3,7 +3,7 @@ use "./kit_tools" { T, extension, tools }
 
 pub let BODY_EXTENSIONS = [
   extension("line", "gesture_select", "#0f766e", "Outlines|Contornos|Contornos", "Finds the shape of what the camera sees: by its edges, light, color or movement. Draws it, counts and touches.|Acha a forma do que a câmera vê: pelas bordas, luz, cor ou movimento. Desenha, conta e encosta.|Encuentra la forma de lo que ve la cámara: por bordes, luz, color o movimiento. Dibuja, cuenta y toca.", {ai: true}),
-  extension("palm", "pan_tool", "#c2410c", "Hands|Mãos|Manos", "Play with your hands: fingers, 21 points and eight gestures.|Jogue com as mãos: dedos, 21 pontos e oito gestos.|Juega con las manos: dedos, 21 puntos y ocho gestos.", {ai: true}),
+  extension("palm", "pan_tool", "#c2410c", "Hands|Mãos|Manos", "Play with your hands: fingers, 21 points and ten gestures.|Jogue com as mãos: dedos, 21 pontos e dez gestos.|Juega con las manos: dedos, 21 puntos y diez gestos.", {ai: true}),
   extension("head", "face", "#a21caf", "Face|Rosto|Rostro", "Follow the eyes, the nose and the mouth. Smile, blink and open your mouth to play.|Siga os olhos, o nariz e a boca. Sorria, pisque e abra a boca para jogar.|Sigue los ojos, la nariz y la boca. Sonríe, parpadea y abre la boca para jugar.", {ai: true}),
   extension("who", "badge", "#4338ca", "Who is it?|Quem é?|¿Quién es?", "Learns faces, eyes and voices and says whose they are. For games: it can be wrong, so never use it to protect something.|Aprende rostos, olhos e vozes e diz de quem são. Para jogos: pode errar, então nunca use para proteger algo.|Aprende rostros, ojos y voces y dice de quién son. Para juegos: puede fallar, no lo uses para proteger algo.", {ai: true}),
 ]

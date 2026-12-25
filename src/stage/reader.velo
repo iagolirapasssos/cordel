@@ -5,7 +5,9 @@ use "../cordel/core/doc" { new_doc, add_var, put_thread }
 use "../cordel/core/util" { uid }
 use "./kit_flat" { FLAT_EVENTS }
 use "./kit_body" { BODY_EVENTS }
-let EVENTS = [...BODY_EVENTS, ...FLAT_EVENTS]
+use "./kit_boards" { BOARD_EVENTS }
+use "./kit_data" { DATA_EVENTS }
+let EVENTS = [...BODY_EVENTS, ...BOARD_EVENTS, ...DATA_EVENTS, ...FLAT_EVENTS]
 
 fn less(n) = n.t == "num" ? {...n, v: 0 - n.v} : (n.t == "neg" ? n.a : {t: "neg", a: n, from: n.from, to: n.to})
 fn is_me(n) = n?.t == "name" and n.name == "me"
@@ -71,7 +73,7 @@ pub fn install_reader(kit, ctx, lists) {
     let v = str(a[0].v)
     let e = EVENTS.find(q => q[0].endsWith(":") ? v.startsWith(q[0]) : v == q[0])
     # "face:smile:50": the first word, and the rest
-    if e != nil and is_list(e[2]) { let l = v.slice(e[0].length); let i = l.indexOf(":"); let two = l.slice(i + 1); return b.make(e[1], {[e[2][0]]: l.slice(0, i), [e[2][1]]: e[1] == "head.when" ? Number(two) : two}) }
+    if e != nil and is_list(e[2]) { let l = v.slice(e[0].length); let i = e.at(3) == "last" ? l.lastIndexOf(":") : l.indexOf(":"); let two = l.slice(i + 1); return b.make(e[1], {[e[2][0]]: l.slice(0, i), [e[2][1]]: e[1] == "head.when" ? Number(two) : two}) }
     if e != nil { return b.make(e[1], e[2] == nil ? {} : {[e[2]]: e[0].endsWith(":") ? v.slice(e[0].length) : v}) }
     let i = v.indexOf(":")
     return b.make("rover.on_level", {w: v.slice(0, i), n: Number(v.slice(i + 1))})

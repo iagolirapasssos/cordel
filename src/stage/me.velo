@@ -1,5 +1,7 @@
 # What a script can do. Every running script gets its own `me`: the actor it belongs to, seen from
 # that script. Anything that takes time gives a promise that never ends once the script is stopped.
+use "./data" { CloudTalk, WebTalk, JsonTalk, StoreTalk, SecretTalk, PhoneTalk, SiteTalk, AdsTalk }
+use "./boards" { ArdTalk, MbitTalk, EspTalk, SpikeTalk, Ev3Talk, PiTalk, BleTalk, CableTalk, MakeyTalk, IotTalk }
 use "./body" { body_of, LineTalk, PalmTalk, FaceTalk, PeopleTalk, VoiceTalk }
 use "../ai/language" as language
 use "../ai/agents" as agents
@@ -604,7 +606,9 @@ fn door(name, kind) {
   return Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Door()), "enter").value
 }
 # Each one is made the first time that a script uses it.
-let TALKS = {world: WorldTalk, hero: HeroTalk, aim: AimTalk, bag: BagTalk, form: FormTalk, things: ThingTalk, robot: RobotTalk, city: CityTalk, sides: SidesTalk, chart: ChartTalk, ride: RideTalk, smart: SmartTalk, eight: EightTalk, rover: RoverTalk, tiles: TileTalk, line: LineTalk, palm: PalmTalk, head: FaceTalk, people: PeopleTalk, voice: VoiceTalk}
+let TALKS = {world: WorldTalk, hero: HeroTalk, aim: AimTalk, bag: BagTalk, form: FormTalk, things: ThingTalk, robot: RobotTalk, city: CityTalk, sides: SidesTalk, chart: ChartTalk, ride: RideTalk, smart: SmartTalk, eight: EightTalk, rover: RoverTalk, tiles: TileTalk, line: LineTalk, palm: PalmTalk, head: FaceTalk, people: PeopleTalk, voice: VoiceTalk,
+  ard: ArdTalk, mbit: MbitTalk, esp: EspTalk, spike: SpikeTalk, ev3: Ev3Talk, pi: PiTalk, ble: BleTalk, cable: CableTalk, makey: MakeyTalk, iot: IotTalk,
+  cloud: CloudTalk, web: WebTalk, json: JsonTalk, store: StoreTalk, secret: SecretTalk, phone: PhoneTalk, site: SiteTalk, ads: AdsTalk}
 let mine = Object.getPrototypeOf(Me(nil, nil, nil))
 for name, kind in TALKS {
   var proto = Object.getPrototypeOf(kind(nil))

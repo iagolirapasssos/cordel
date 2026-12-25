@@ -113,6 +113,9 @@ pub class Screen {
   }
   # What the camera and the microphone bring: see senses.velo
   fn sense(kind, x) { self.game?.mind_?.got(kind, x) }
+  # What the boards say: see boards.velo
+  fn clouded(m) { self.game?.extras?.data?.clouded(m) }
+  fn plugged(m) { self.game?.extras?.boards?.plugged(m) }
   async fn load(project, state = nil) {
     self.project = project
     self.game?.stop()
@@ -126,7 +129,7 @@ pub class Screen {
     if self.deep_canvas != nil { self.deep_canvas.hidden = true }
     self.over.replaceChildren()
     self.game = Game(self.project, {
-      canvas: self.canvas, audio: self.audio, looks: self.looks, kept: o.kept ?? {}, keep: o.keep, error: o.error, drawn: o.drawn, want: o.want,
+      canvas: self.canvas, audio: self.audio, looks: self.looks, kept: o.kept ?? {}, keep: o.keep, error: o.error, drawn: o.drawn, want: o.want, plug: o.plug, cloud: o.cloud, studio: o.studio == true,
       ended: () => {
         self.stop()
         o.ended?.()
@@ -296,12 +299,18 @@ pub class Screen {
     })
     window.addEventListener("keyup", e => self.game?.key_release(e.key))
     window.addEventListener("blur", () => self.game?.keys?.clear())
-    self.box.addEventListener("submit", e => {
+    # the frame of the Studio does not send forms: the key and the button answer by themselves
+    self.box.addEventListener("submit", e => e.preventDefault())
+    self.box.addEventListener("keydown", e => {
+      if e.key != "Enter" or e.isComposing { return nil }
       e.preventDefault()
-      let f = self.answering
-      self.answering = nil
-      f?.(self.box.querySelector("input").value)
+      self.answer()
     })
+  }
+  fn answer() {
+    let f = self.answering
+    self.answering = nil
+    f?.(self.box.querySelector("input").value)
   }
   fn ask(text, done) {
     if text == nil {
@@ -315,6 +324,8 @@ pub class Screen {
     i.setAttribute("aria-label", text == "" ? "?" : text)
     i.autocomplete = "off"
     let b = tag("button", "", ["OK"])
+    b.type = "button"
+    b.addEventListener("click", () => self.answer())
     self.box.replaceChildren(p, i, b)
     self.box.hidden = false
     i.focus()

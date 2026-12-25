@@ -1,0 +1,171 @@
+# What each board with MicroPython learns when it connects. The helpers have short names and never stop the page:
+# q(f) gives None when a sensor is not there.
+let Q = """
+def q(f):
+  try:
+    return f()
+  except Exception:
+    return None
+"""
+pub let MICROBIT = {
+  start: "from microbit import *\nimport music\n" + Q + "\n",
+  base: "[button_a.is_pressed(),button_b.is_pressed(),accelerometer.get_x(),accelerometer.get_y(),accelerometer.get_z(),(accelerometer.get_gestures() or ('',))[-1],temperature(),display.read_light_level(),q(lambda:pin_logo.is_touched()),q(lambda:microphone.sound_level()),accelerometer.current_gesture()]",
+  rest: "display.clear()\nq(lambda:music.stop())", slice: 32, pause: 12, makers: [0x0d28],
+}
+pub let ESP = {
+  start: "from machine import Pin,PWM,ADC,time_pulse_us\nimport time,sys\nO=\{\}\nW=\{\}\nA=\{\}\nT=\{\}\nH=\{\}\nN=[None]\n" + Q + "\n" + """
+def out(n,v):
+  w=W.pop(n,None)
+  if w: w.deinit()
+  O[n]=Pin(n,Pin.OUT)
+  O[n].value(v)
+def pwm(n,u,f=1000):
+  w=W.get(n)
+  if w is None:
+    w=PWM(Pin(n))
+    W[n]=w
+  w.freq(f)
+  w.duty_u16(u)
+def servo(n,a):
+  pwm(n,int((0.5+a/90)/20*65535),50)
+def tone(n,f,ms):
+  if f>0:
+    pwm(n,32768,int(f))
+    time.sleep_ms(ms)
+  w=W.pop(n,None)
+  if w: w.deinit()
+def inp(n,up):
+  return Pin(n,Pin.IN,Pin.PULL_UP if up else None).value()
+def adc(n):
+  a=A.get(n)
+  if a is None:
+    a=ADC(Pin(n))
+    q(lambda:a.atten(ADC.ATTN_11DB))
+    A[n]=a
+  return a.read_u16()>>4
+def touch(n):
+  from machine import TouchPad
+  t=T.get(n)
+  if t is None:
+    t=TouchPad(Pin(n))
+    T[n]=t
+  return t.read()
+def dht(n,k):
+  import dht as D
+  h=H.get(n)
+  if h is None:
+    h=[(D.DHT22 if k==22 else D.DHT11)(Pin(n)),time.ticks_add(time.ticks_ms(),-9999),None,None]
+    H[n]=h
+  if time.ticks_diff(time.ticks_ms(),h[1])>2100:
+    h[1]=time.ticks_ms()
+    try:
+      h[0].measure()
+      h[2]=h[0].temperature()
+      h[3]=h[0].humidity()
+    except Exception:
+      pass
+  return [h[2],h[3]]
+def far(t,e):
+  p=Pin(t,Pin.OUT)
+  i=Pin(e,Pin.IN)
+  p.value(0)
+  time.sleep_us(3)
+  p.value(1)
+  time.sleep_us(10)
+  p.value(0)
+  u=time_pulse_us(i,1,25000)
+  return round(u/58,1) if u>0 else 0
+def strip(n,k):
+  from neopixel import NeoPixel
+  N[0]=NeoPixel(Pin(n),k)
+  paint(-1,0,0,0)
+def paint(i,r,g,b):
+  s=N[0]
+  if s is None: return
+  if i<0: s.fill((r,g,b))
+  elif i<s.n: s[i]=(r,g,b)
+  s.write()
+def heat():
+  try:
+    import esp32
+    try: return esp32.mcu_temperature()
+    except Exception: return round((esp32.raw_temperature()-32)/1.8,1)
+  except Exception:
+    return round(27-(ADC(4).read_u16()*3.3/65535-0.706)/0.001721,1)
+def wlan():
+  import network
+  return network.WLAN(network.STA_IF)
+def wifi(s,p):
+  w=wlan()
+  w.active(True)
+  w.connect(s,p)
+def ip():
+  w=wlan()
+  return w.ifconfig()[0] if w.isconnected() else ''
+def rest():
+  for n in list(W): tone(n,0,0)
+  for n in list(O): O[n].value(0)
+  paint(-1,0,0,0)
+"""
+  , base: "[q(lambda:inp(0,1)),q(ip),q(heat)]", rest: "rest()", slice: 128, pause: 4, boot: 1300, makers: [0x10c4, 0x1a86, 0x0403, 0x067b, 0x303a, 0x2e8a],
+}
+# SPIKE Prime, SPIKE Essential and Robot Inventor. The new system (SPIKE 3) and the old one have different names for the same things.
+pub let SPIKE = {
+  start: "NEW=True\ntry:\n  import motor,color_sensor,distance_sensor,force_sensor\n  from hub import port,light_matrix,sound,motion_sensor,button\nexcept ImportError:\n  NEW=False\n  import hub\n" + Q + "\n" + """
+def P(p):
+  return getattr(port if NEW else hub.port,p)
+def run(p,v):
+  if NEW: motor.run(P(p),int(v*10))
+  else: P(p).motor.pwm(int(v))
+def deg(p,d,v):
+  if NEW: motor.run_for_degrees(P(p),int(d),int(v*10))
+  else: P(p).motor.run_for_degrees(int(abs(d)),int(v if d>=0 else -v))
+def stop(p):
+  if NEW: motor.stop(P(p))
+  else: P(p).motor.brake()
+def pos(p):
+  return motor.relative_position(P(p)) if NEW else P(p).motor.get()[1]
+def dev(p,i):
+  return P(p).device.get()[i]
+def color(p):
+  return color_sensor.color(P(p)) if NEW else dev(p,1)
+def shine(p):
+  return color_sensor.reflection(P(p)) if NEW else dev(p,0)
+def far(p):
+  v=distance_sensor.distance(P(p))/10 if NEW else dev(p,0)
+  return -1 if v is None else v
+def force(p):
+  return force_sensor.force(P(p))/10 if NEW else dev(p,0)
+def push(p):
+  return bool(force_sensor.pressed(P(p)) if NEW else dev(p,1))
+def text(t):
+  if NEW: light_matrix.write(t)
+  else: hub.display.show(t,fade=0,delay=500,wait=False)
+def draw(m):
+  for i in range(25):
+    v=int(m[i])
+    if NEW: light_matrix.set_pixel(i%5,i//5,v*11)
+    else: hub.display.pixel(i%5,i//5,v)
+def beep(f,ms):
+  if NEW: sound.beep(int(f),int(ms),100)
+  else: hub.sound.beep(int(f),int(ms))
+def tilt():
+  if NEW: return [round(x/10) for x in motion_sensor.tilt_angles()]
+  return list(hub.motion.yaw_pitch_roll())
+def key(k):
+  if NEW: return button.pressed(button.LEFT if k==0 else button.RIGHT)>0
+  return (hub.button.left if k==0 else hub.button.right).is_pressed()
+def rest():
+  draw('0'*25)
+  for p in 'ABCDEF': q(lambda:stop(p))
+"""
+  , base: "[q(lambda:key(0)),q(lambda:key(1)),q(tilt)]", rest: "rest()", slice: 64, pause: 4, makers: [0x0694],
+}
+# small pictures for screens of 5 by 5 lights, 0 to 9
+pub let ICONS = {
+  heart: ["09090 99999 99999 09990 00900", "heart|coração|corazón"], small_heart: ["00000 09090 09990 00900 00000", "small heart|coração pequeno|corazón pequeño"], happy: ["00000 09090 00000 90009 09990", "happy|feliz|feliz"], sad: ["00000 09090 00000 09990 90009", "sad|triste|triste"],
+  surprised: ["09090 00000 00900 09090 00900", "surprised|surpreso|sorprendido"], yes: ["00000 00009 00090 90900 09000", "right|certo|correcto"], no: ["90009 09090 00900 09090 90009", "wrong|errado|incorrecto"], up: ["00900 09990 90909 00900 00900", "arrow up|seta para cima|flecha arriba"],
+  down: ["00900 00900 90909 09990 00900", "arrow down|seta para baixo|flecha abajo"], left: ["00900 09000 99999 09000 00900", "arrow left|seta para a esquerda|flecha izquierda"], right: ["00900 00090 99999 00090 00900", "arrow right|seta para a direita|flecha derecha"], square: ["99999 90009 90009 90009 99999", "square|quadrado|cuadrado"],
+  diamond: ["00900 09090 90009 09090 00900", "diamond|losango|rombo"], house: ["00900 09990 99999 09990 09090", "house|casa|casa"], ghost: ["99999 90909 99999 99999 90909", "ghost|fantasma|fantasma"], duck: ["09900 99900 09999 09990 00000", "duck|pato|pato"],
+  star: ["00900 00900 99999 09990 09090", "star|estrela|estrella"], sun: ["90909 09990 99999 09990 90909", "sun|sol|sol"], note: ["00990 00909 00900 99900 99900", "music note|nota musical|nota musical"], full: ["99999 99999 99999 99999 99999", "everything on|tudo aceso|todo encendido"],
+}

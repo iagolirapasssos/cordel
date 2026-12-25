@@ -381,7 +381,7 @@ pub fn extensions(app) {
     }
     let fits = EXTENSIONS.filter(x => every(words, texts[x.id]) and (kind != "on" or app.p.ext.includes(x.id)))
     grid.replaceChildren()
-    for part in [["ai", "ext_ai", x => x.ai == true], ["3d", "ext_3d", x => x.deep == true], ["more", "ext_more", x => x.ai != true and x.deep != true]] {
+    for part in [["ai", "ext_ai", x => x.ai == true], ["3d", "ext_3d", x => x.deep == true], ["board", "ext_board", x => x.board == true], ["net", "ext_net", x => x.net == true], ["more", "ext_more", x => x.ai != true and x.deep != true and x.board != true and x.net != true]] {
       let list = fits.filter(part[2])
       if list.length > 0 and ["", "on", part[0]].includes(kind) { grid.append(h("h3", {class: "sd-dh"}, app.say(part[1])), ...list.map(card)) }
     }
@@ -416,7 +416,7 @@ pub fn extensions(app) {
   # what just happened, with a way back
   let line = h("p", {class: "sd-took", role: "status"})
   line.hidden = true
-  let find = finder(app, app.say("find_ext"), [["on", app.say("ext_on")], ["ai", app.say("ext_short_ai")], ...(EXTENSIONS.some(x => x.deep == true) ? [["3d", "3D"]] : []), ["more", app.say("ext_more")]], draw)
+  let find = finder(app, app.say("find_ext"), [["on", app.say("ext_on")], ["ai", app.say("ext_short_ai")], ...(EXTENSIONS.some(x => x.deep == true) ? [["3d", "3D"]] : []), ["board", app.say("ext_short_board")], ["net", app.say("ext_short_net")], ["more", app.say("ext_more")]], draw)
   find.go()
   app.ed.dialog(app.say("extensions"), h("div", {}, find.el, h("p", {class: "sd-dh"}, app.say("ext_about")), line, grid), [{label: app.say("ok"), main: true}], {class: "sd-max"})
 }

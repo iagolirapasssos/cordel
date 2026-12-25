@@ -1,0 +1,152 @@
+# Objects, database, secrets, App Inventor, requests and the AI of the internet, without the internet.
+use test
+use crypto
+use "../src/stage/data" { JsonTalk, StoreTalk, SecretTalk, WebTalk, PhoneTalk, CloudTalk, sha_bytes }
+use "../src/wire/cloud" { Cloud }
+
+# a game with only what these parts need
+fn game(kept = {}) {
+  let g = {told: [], running: true, app_time: 0, project: {lang: "en", scenes: []}, w: 480, h: 360, host: {}, extras: nil}
+  g.kept = k => kept[k] ?? 0
+  g.keep = (k, v) => { kept[k] = JSON.parse(JSON.stringify(v)) }
+  g.tell = (a, w) => { g.told.push(w) }
+  g.extra = (n, make) => { if g.extras == nil { g.extras = {} }; if g.extras[n] == nil { g.extras[n] = make() }; return g.extras[n] }
+  g.hold_for = (th, p) => p
+  g.hold = async (th, f) => { while not f() { g.app_time += 1; await new Promise(d => setTimeout(d, 1)) } }
+  return g
+}
+# every test uses its own part of the same pretend page
+globalThis.window = {crypto: globalThis.crypto}
+let page = m => { Object.assign(globalThis.window, m) }
+let me_of = g => ({game: g, a: {def: {id: "a", costumes: []}}, th: {}})
+
+test.run("objects: read, change, without touching the first one", () => {
+  let j = JsonTalk(me_of(game()))
+  let ana = r'{"name": "Ana", "bag": ["key", {"n": 2}]}'
+  test.equal([j.get("name", ana), j.get("bag.0", ana), j.get("bag.1.n", ana), j.get("bag.7.x", ana)], ["Ana", "key", 2, ""])
+  let first = j.object("a", "1", "b", "x")
+  test.equal(first, {a: 1, b: "x"})
+  let next = j.with_(first, "c.d", "true")
+  test.equal([first, next], [{a: 1, b: "x"}, {a: 1, b: "x", c: {d: true}}])
+  test.equal(j.without(next, "c.d"), {a: 1, b: "x", c: {}})
+  test.equal([j.has(next, "c.d"), j.has(next, "c.e"), j.keys_(next), j.size("[1,2,3]"), j.item(2, "[1,2,3]"), j.plus("[1]", "2")], [true, false, ["a", "b", "c"], 3, 2, [1, 2]])
+  test.equal([j.text(next), j.valid("\{a"), j.valid("[1]"), j.split("1;a", ";")], [r'{"a":1,"b":"x","c":{"d":true}}', false, true, [1, "a"]])
+  # nobody changes how every object works
+  j.with_(first, "__proto__.bad", "1")
+  j.with_(first, "constructor.prototype.bad", "1")
+  test.equal(({}).bad, nil)
+})
+test.run("database: keys, tables, search, order, sums, another day", () => {
+  let kept = {}
+  let g = game(kept)
+  let s = StoreTalk(me_of(g))
+  s.save("points", 10)
+  s.add(5, "points")
+  test.equal([s.read("points"), s.read("life", 3), s.has("life"), g.told.includes("store:points"), g.told.includes("store_any")], [15, 3, false, true, true])
+  s.set_field("hero", "bag.0", "key")
+  test.equal(s.field("bag.0", "hero"), "key")
+  for p in [["Ana", 10], ["Bia", 30], ["Caio", 20]] { s.insert("players", {name: p[0], points: p[1]}) }
+  test.equal([s.get_last_id(), s.count("players")], [3, 3])
+  test.equal(s.find("players", "points", "more", "15").map(r => r.name), ["Bia", "Caio"])
+  test.equal(s.find("players", "name", "has", "a").length, 3)
+  test.equal(s.sorted("players", "points", "down").map(r => r.name), ["Bia", "Caio", "Ana"])
+  test.equal(["sum", "average", "most", "least"].map(w => s.math(w, "points", "players")), [60, 20, 30, 10])
+  s.put("players", 1, "points", "99")
+  s.drop("players", 2)
+  test.equal([s.row("players", 1).points, s.count("players")], [99, 2])
+  g.extras.data.step(0.1)
+  let again = StoreTalk(me_of(game(kept)))
+  test.equal([again.read("points"), again.count("players"), again.insert("players", {name: "Davi"})], [15, 2, nil])
+  test.equal(again.d.last_id, 4)
+  let text = s.get_all()
+  s.clear()
+  test.equal(s.get_keys(), [])
+  s.load(text, "replace")
+  test.equal([s.read("points"), s.count("players")], [15, 2])
+  s.use_("other")
+  test.equal(s.has("points"), false)
+})
+test.run("secrets: hash, HMAC, lock, signatures", async () => {
+  let s = SecretTalk(me_of(game()))
+  for t in ["", "abc", "ação " * 40] { test.equal(sha_bytes([...new globalThis.TextEncoder().encode(t)]).map(c => c.toString(16).padStart(2, "0")).join(""), crypto.sha256(t)) }
+  # RFC 4231, test 2
+  test.equal(s.stamp("what do ya want for nothing?", "Jefe"), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+  let box = s.lock("segredo", "abc")
+  test.equal([s.open(box, "abc"), s.open(box, "abd"), s.open("nonsense", "a"), s.lock("segredo", "abc") == box], ["segredo", "", "", false])
+  await s.pair()
+  await s.sign("oi", s.key("private"))
+  let mark = s.get_signature()
+  await s.check(mark, "oi", s.key("public"))
+  test.equal(s.get_right(), true)
+  await s.check(mark, "oi!", s.key("public"))
+  test.equal(s.get_right(), false)
+  test.equal([s.code("olá", "64"), s.decode("b2zDoQ==", "64"), s.code("olá", "hex"), s.decode("6f6cc3a1", "hex")], ["b2zDoQ==", "olá", "6f6cc3a1", "olá"])
+  test.equal([s.password(20).length, s.token(4).length, s.same("ab", "ab"), s.same("ab", "abc")], [20, 8, true, false])
+})
+test.run("App Inventor: events, questions and answers", async () => {
+  let sent = []
+  let string = ""
+  page({AppInventor: {setWebViewString: t => { sent.push(t) }, getWebViewString: () => globalThis.now_string ?? ""}, location: {search: "?level=2"}})
+  let g = game()
+  let p = PhoneTalk(me_of(g))
+  p.event("points", "10")
+  test.equal(JSON.parse(sent[0]), {kind: "event", name: "points", data: 10})
+  window.cordelApp("back", 7)
+  test.equal([g.told.at(-1), p.get_name(), p.get_data(), p.param("level")], ["phone:back", "back", 7, "2"])
+  let wait = p.ask("location", "")
+  window.cordelApp.answer(JSON.parse(sent.at(-1)).id, "Fortaleza")
+  await wait
+  test.equal([p.get_got(), p.get_answer()], [true, "Fortaleza"])
+  globalThis.now_string = "hello"
+  g.extras.data.step(0.1)
+  test.equal([g.told.at(-1), p.get_text()], ["phone_text", "hello"])
+  await p.ask("nobody", "")
+  test.equal(p.get_got(), false)
+})
+test.run("requests: body, headers, errors", async () => {
+  let asked = []
+  page({fetch: async (u, o) => { asked.push([u, o.method, o.body, o.headers]); if u == "https://down" { throw Error("net") }; return {status: u.endsWith("404") ? 404 : 200, ok: not u.endsWith("404"), statusText: "x", text: async () => r'{"temp": 31}'} }})
+  let g = game()
+  let w = WebTalk(me_of(g))
+  w.header("X-A", "b")
+  await w.ask("POST", "https://a", {q: 1}, "clima")
+  test.equal(asked[0], ["https://a", "POST", r'{"q":1}', {"X-A": "b", "Content-Type": "application/json"}])
+  test.equal([w.data("clima"), w.status("clima"), w.good("clima"), g.told], [{temp: 31}, 200, true, ["web:clima"]])
+  await w.ask("GET", "https://a/404", "", "b")
+  await w.ask("GET", "https://down", "", "c")
+  test.equal([w.good("b"), w.why("b"), w.good("c"), w.why("c"), g.told.slice(1)], [false, "404 x", false, "net", ["web_bad:b", "web_bad:c"]])
+  test.equal(w.with_("https://a", {q: "bom dia", n: 2}), "https://a?q=bom%20dia&n=2")
+})
+test.run("AI of the internet: each service, and the key never goes to the game", async () => {
+  let calls = []
+  let kept = {}
+  page({localStorage: {getItem: k => kept[k] ?? nil, setItem: (k, v) => { kept[k] = v }, removeItem: k => { Reflect.deleteProperty(kept, k) }}})
+  let reply = u => {
+    if u.includes("generateContent") { return {candidates: [{content: {parts: [{text: "gemini diz oi"}]}}]} }
+    if u.includes("/messages") { return {content: [{type: "text", text: "outro oi"}]} }
+    if u.includes("/images") { return {data: [{b64_json: "AAAA"}]} }
+    return {choices: [{message: {content: " oi "}}]}
+  }
+  var status = 200
+  let told = []
+  let c = Cloud({lang: () => "en", tell: m => { told.push(m) }, fetch: async (u, o) => { calls.push([u, o]); return {ok: status == 200, status: status, json: async () => status == 200 ? reply(u) : {error: {message: "bad key"}}} }})
+  let talk = [["user", "olá"]]
+  let models = ["text-embedding-3", "gpt-x", "gpt-x-mini", "gpt-image-1", "tts-1", "gpt-x-mini-tts"]
+  c.save({service: "openai", at: "https://o/v1", key: "SECRET", models: models})
+  await c.hear({id: "1", do: "chat", talk: talk, role: "pirate"})
+  test.equal([told[0].text, told[0].model, calls[0][0], calls[0][1].headers.Authorization], ["oi", "gpt-x-mini", "https://o/v1/chat/completions", "Bearer SECRET"])
+  test.equal(JSON.parse(calls[0][1].body).messages.map(m => m.role), ["system", "user"])
+  await c.hear({id: "2", do: "image", text: "a cat"})
+  test.equal([told[1].src, JSON.parse(calls[1][1].body).model], ["data:image/png;base64,AAAA", "gpt-image-1"])
+  c.save({service: "gemini", at: "https://g/v1beta", key: "K2", models: ["gemini-pro", "gemini-9-flash", "gemini-9-flash-image", "gemini-9-flash-tts"]})
+  await c.hear({id: "3", do: "chat", talk: talk, role: ""})
+  test.equal([told[2].text, calls[2][0]], ["gemini diz oi", "https://g/v1beta/models/gemini-9-flash:generateContent"])
+  c.save({service: "groq", at: "https://q/v1", key: "K3", models: ["whisper-1", "llama-8b-instant"]})
+  await c.hear({id: "4", do: "image", text: "a cat"})
+  test.equal([told[3].ok, told[3].why.includes("does not do this")], [false, true])
+  # a key that is refused is thrown away
+  status = 401
+  await c.hear({id: "5", do: "chat", talk: talk, role: ""})
+  test.equal([told[4].ok, told[4].why, c.mine, keys(kept)], [false, "bad key", nil, []])
+  test.ok(not JSON.stringify(told).includes("SECRET"))
+})

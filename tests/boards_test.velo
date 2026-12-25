@@ -1,0 +1,146 @@
+# Boards without the boards: small programs here answer like them.
+use test
+use os
+use "../src/wire/firmata" { Firmata }
+use "../src/wire/python" { Python, to_value, quoted }
+use "../src/wire/boards_py" { MICROBIT, ESP, SPIKE }
+use "../src/wire/ev3" { Ev3 }
+use "../src/wire/mqtt" { Mqtt, packet, fits }
+use "../src/stage/boards" { alone_program }
+
+test.run("Arduino: pins, strength, servo and sensors", () => {
+  let out = []
+  let a = Firmata(b => { out.push(...b) })
+  a.write(13, true)
+  test.equal(out, [])
+  a.got([0xF0, 0x79, 2, 5, 0xF7, 0xF9, 2, 5])
+  test.equal([a.ready, a.version], [true, "2.5"])
+  # it says again what the pin was doing
+  test.equal(out.slice(-3), [0xF4, 13, 1])
+  out.length = 0
+  a.write(13, true)
+  a.write(13, true)
+  test.equal(out, [0x91, 32, 0])
+  out.length = 0
+  a.write(8, true)
+  test.equal(out, [0xF4, 8, 1, 0x91, 33, 0])
+  out.length = 0
+  a.pwm(9, 200)
+  test.equal(out, [0xF4, 9, 3, 0xE9, 72, 1])
+  out.length = 0
+  a.servo(10, 170)
+  test.equal(out, [0xF4, 10, 4, 0xEA, 42, 1])
+  # A2 = 700, pins 2 and 4 on. The bytes arrive in pieces
+  a.got([0xE2, 60])
+  a.got([5, 0x90, 20, 0])
+  test.equal(a.value(2), 700)
+  test.equal([a.read(2), a.read(3), a.read(4)], [true, false, true])
+  test.equal([a.read(5, true), a.read(4, true)], [true, false])
+})
+
+# a pretend board with the raw prompt of MicroPython
+fn board(opts, answers) {
+  let b = {seen: [], text: "", raw: false}
+  let say = t => b.p.got([...new globalThis.TextEncoder().encode(t)])
+  b.p = Python(bytes => {
+    b.text += new globalThis.TextDecoder().decode(globalThis.Uint8Array.from(bytes))
+    if not b.raw and b.text.endsWith(String.fromCharCode(1)) { b.raw = true; b.text = ""; say("\r\nMicroPython v1.22\r\n>>> \r\nraw REPL; CTRL-B to exit\r\n>") }
+    while b.raw and b.text.includes(String.fromCharCode(4)) {
+      let i = b.text.indexOf(String.fromCharCode(4))
+      let code = b.text.slice(0, i)
+      b.text = b.text.slice(i + 1)
+      b.seen.push(code)
+      let r = answers(code)
+      say("OK" + (r?.out ?? "") + String.fromCharCode(4) + (r?.bad ?? "") + String.fromCharCode(4) + ">")
+    }
+  }, {...opts, wait: (f, ms) => f()})
+  return b
+}
+test.run("boards with Python: orders in line, questions in one go, errors", () => {
+  let b = board({start: "import x", base: "[1]", slice: 8}, code => code.startsWith("print") ? {out: "[[True, 'shake', -12], 3.5, None]\r\n"} : (code == "bad" ? {bad: "Traceback\r\n  File\r\nNameError: name 'bad'\r\n"} : nil))
+  let p = b.p
+  p.hello()
+  test.ok(p.ready)
+  test.equal(b.seen, ["import x"])
+  p.run("led(1)")
+  p.run("bad")
+  test.equal(p.error, "NameError: name 'bad'")
+  test.equal(p.watch("a", "adc(4)"), nil)
+  p.watch("b", "far(1,2)")
+  p.ask()
+  test.equal(b.seen.at(-1), "print([([1]), q(lambda: adc(4)), q(lambda: far(1,2))])")
+  test.equal([p.base, p.seen.a, p.seen.b], [[true, "shake", -12], 3.5, nil])
+  test.equal(to_value(r"(1, [2.5, 'it\'s'], False)"), [1, [2.5, "it's"], false])
+  test.equal(quoted(r"it's \ x"), r"'it\'s \\ x'")
+})
+test.run("only the newest order of a motor waits", () => {
+  let sent = []
+  let p = Python(b => nil, {wait: (f, ms) => f()})
+  p.phase = "idle"
+  p.ready = true
+  p.run("first")
+  for v in 0..50 { p.run("motor({v})", "motor") }
+  test.equal(p.list.map(x => x.code), ["motor(49)"])
+})
+test.run("the Python of each board is right", () => {
+  for k, d in {mbit: MICROBIT, esp: ESP, spike: SPIKE} { for part in ["start", "base", "rest"] {
+    let r = os.run("python3", ["-c", "import sys; compile(sys.argv[1], 'board', 'exec')", d[part]])
+    test.equal("{k} {part} {r.err}", "{k} {part} ")
+  } }
+  let parts = alone_program("my 'home'", r"a\b", "x/y")
+  let r = os.run("python3", ["-c", r"""import sys,ast
+src=''.join(ast.parse(p).body[0].value.args[0].value for p in sys.argv[2:-1])
+compile(src,'main.py','exec')
+call=[n for n in ast.walk(ast.parse(src)) if isinstance(n,ast.Call) and getattr(n.func,'attr','')=='connect' and len(n.args)==2][0]
+print([a.value for a in call.args], "BASE='x/y'" in src)""", ...parts])
+  test.equal(r.out.trim() + r.err, r"""["my 'home'", 'a\\b'] True""")
+})
+test.run("EV3: motors and sensors", () => {
+  let out = []
+  let e = Ev3(b => { out.push(b) })
+  e.motor("BC", -50)
+  # size, number, no answer, no room, then: speed of B and C, start
+  test.equal(out[0], [13, 0, 1, 0, 0x80, 0, 0, 0xA5, 0, 6, 0x81, 206, 0xA6, 0, 6])
+  e.motor("BC", -50)
+  test.equal(out.length, 1)
+  e.watch("distance", "4")
+  e.watch("touch", "1")
+  e.watch("position", "B")
+  e.ask()
+  let q = out[1]
+  test.equal([q[4], q[5]], [0, 12])
+  test.equal(q.slice(7, 15), [0x99, 0x1D, 0, 3, 0, 0, 1, 0x60])
+  let v = new globalThis.DataView(new globalThis.ArrayBuffer(12))
+  v.setFloat32(0, 25.5, true)
+  v.setFloat32(4, 1, true)
+  v.setInt32(8, -720, true)
+  let reply = [15, 0, q[2], q[3], 2, ...new globalThis.Uint8Array(v.buffer)]
+  e.got(reply.slice(0, 5))
+  e.got(reply.slice(5))
+  test.equal([e.seen.distance4, e.seen.touch1, e.seen.positionB, e.ready], [25.5, true, -720, true])
+})
+test.run("MQTT: enters, listens, publishes and hears", () => {
+  let sent = []
+  let news = []
+  let s = {readyState: 1, send: b => { sent.push([...b]) }, close: () => nil}
+  let m = Mqtt({url: "ws://x", make: url => s, got: (t, x) => { news.push([t, x]) }})
+  m.subscribe("casa/#")
+  m.connect()
+  s.onopen()
+  test.equal(sent[0].slice(0, 9), [0x10, sent[0].length - 2, 0, 4, 77, 81, 84, 84, 4])
+  let hear = b => s.onmessage({data: globalThis.Uint8Array.from(b).buffer})
+  hear([0x20, 2, 0, 0])
+  test.ok(m.ready)
+  test.equal(sent[1], [0x82, 11, 0, 1, 0, 6, ...[..."casa/#"].map(c => c.charCodeAt(0)), 0])
+  let word = t => { let b = [...new globalThis.TextEncoder().encode(t)]; return [0, b.length, ...b] }
+  let p = packet(0x30, [...word("casa/luz"), ...new globalThis.TextEncoder().encode("ligação")])
+  hear(p.slice(0, 4))
+  hear([...p.slice(4), ...packet(0x32, [...word("casa/x"), 0, 9, 49])])
+  test.equal(news, [["casa/luz", "ligação"], ["casa/x", "1"]])
+  test.equal(sent.at(-1), [0x40, 2, 0, 9])
+  m.publish("a/+b", "1", true)
+  test.equal(sent.at(-1), [0x31, 6, 0, 3, 97, 47, 98, 49])
+  test.equal(packet(0x30, [...range(200)].map(_ => 0)).slice(0, 3), [0x30, 200, 1])
+  test.equal([fits("a/b/c", "a/+/c"), fits("a/b", "a/#"), fits("a/b", "a"), fits("a", "a/b")], [true, true, false, false])
+  m.close()
+})

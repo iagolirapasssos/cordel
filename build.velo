@@ -108,6 +108,8 @@ put("player.html", """<!doctype html>
 """)
 put("LICENSE.txt", fs.read("LICENSE"))
 fs.copy("docs/studio-games.png", path.join(OUT, "studio-games.png"))
+fs.mkdir(path.join(OUT, "pi"))
+fs.copy("pi/cordel-pi.velo", path.join(OUT, "pi/cordel-pi.velo"))
 
 # ---------- the box where programs run ----------
 must("velo", ["build", "src/runner.velo", "--web", "-o", TMP])

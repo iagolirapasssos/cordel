@@ -27,7 +27,7 @@ for lang in ["en", "pt", "es"] {
   test.run("{GAMES.length} games open as blocks in {lang}", () => {
     var wrong = 0
     let all = []
-    let noisy = ["accordion", "beats", "simon"]
+    let noisy = ["accordion", "beats", "simon", "fruits"]
     for g in GAMES {
       let p = build_game(g.id, lang, {kit: kit, set: (p, at) => {
         now.p = p

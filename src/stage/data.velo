@@ -1,0 +1,545 @@
+# The internet, data and the device in a game: me.cloud, me.web, me.json, me.store, me.secret, me.phone, me.site and me.ads
+use crypto
+use bits
+use "./art" { load_pictures }
+
+let is_num = v => is_int(v) or is_float(v)
+let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
+# names that would change how objects work
+let BAD = ["__proto__", "constructor", "prototype"]
+let ok_key = k => not BAD.includes(str(k))
+let is_box = x => is_map(x) and not is_list(x)
+let copy_of = x => x == nil or not (is_map(x) or is_list(x)) ? x : JSON.parse(JSON.stringify(x))
+# a value written as text becomes the value: 12, true, {"a": 1}
+let read_text = x => { if not is_str(x) { return x }; let t = x.trim(); if t == "" { return "" }; try { return JSON.parse(t) } catch e { return x } }
+let write_text = x => is_str(x) ? x : (x == nil ? "" : JSON.stringify(x))
+
+pub class Data {
+  fn init(game) {
+    self.game = game
+    self.n = 0
+    self.asked = {}
+    self.calls = {}
+    self.talk = []
+    self.role = ""
+    self.answer = ""
+    self.why = ""
+    self.box = nil
+    self.phone = {text: "", event: "", data: "", answers: {}, answer: "", got: false}
+    self.ads = {from: "none", won: false, last: -999, least: 0}
+  }
+  # asks the page, which has the key: see src/wire/cloud.velo
+  fn cloud(m) = new Promise(done => {
+    self.n += 1
+    let id = "c{self.n}"
+    if self.game.host.cloud == nil { return done({ok: false, why: "not here"}) }
+    self.asked[id] = done
+    self.game.host.cloud({...m, id: id})
+  })
+  fn clouded(m) { let f = self.asked[str(m.id)]; if f != nil { Reflect.deleteProperty(self.asked, str(m.id)); f(m) } }
+  fn store() { if self.saved == nil { let s = self.game.kept("cordel.store"); self.saved = is_box(s) ? copy_of(s) : {} }; return self.saved }
+  fn bank() {
+    let s = self.store()
+    let n = self.bank_name ?? "main"
+    if s[n] == nil { s[n] = {keys: {}, tables: {}} }
+    return s[n]
+  }
+  fn changed(key, value) {
+    self.last_key = key
+    self.last_value = value
+    self.dirty = true
+    self.game.tell(nil, "store_any")
+    self.game.tell(nil, "store:" + key)
+  }
+  fn step(dt) {
+    # many changes in one moment are saved once
+    if self.dirty == true { self.dirty = false; self.game.keep("cordel.store", self.store()) }
+    self.listen()
+    if self.site != nil { self.site.place() }
+  }
+  # ---------- App Inventor and Kodular ----------
+  # window.cordelApp("name", data) from WebViewer.RunJavaScript, or the property WebViewString
+  fn listen() {
+    if self.open_phone != true { return nil }
+    let app = window.AppInventor
+    if app?.getWebViewString == nil { return nil }
+    let t = str(app.getWebViewString() ?? "")
+    if t != self.seen_text { self.seen_text = t; if t != "" and t != self.sent_text { self.from_app(t) } }
+  }
+  fn hear_app() {
+    if self.open_phone == true { return nil }
+    self.open_phone = true
+    self.seen_text = str(window.AppInventor?.getWebViewString?.() ?? "")
+    let door = (name, data = "") => self.event(str(name), data)
+    door.answer = (id, value) => self.replied(str(id), value)
+    window.cordelApp = door
+  }
+  fn from_app(text) {
+    let m = read_text(text)
+    if is_box(m) and m.answer != nil { return self.replied(str(m.answer), m.value) }
+    if is_box(m) and m.name != nil { return self.event(str(m.name), m.data) }
+    self.phone.text = text
+    self.game.tell(nil, "phone_text")
+  }
+  fn event(name, data) { self.phone.event = name; self.phone.data = data ?? ""; self.game.tell(nil, "phone:" + name) }
+  fn replied(id, value) { self.phone.answers[id] = value ?? ""; self.phone.got_id = id }
+  fn to_app(m) {
+    let t = is_str(m) ? m : JSON.stringify(m)
+    self.sent_text = t
+    if window.AppInventor?.setWebViewString != nil { window.AppInventor.setWebViewString(t) } else { window.parent?.postMessage?.({cordel_app: t}, "*") }
+  }
+  fn gone() {
+    if self.dirty == true { self.dirty = false; self.game.keep("cordel.store", self.store()) }
+    self.site?.close()
+    self.card?.remove()
+    self.asked = {}
+  }
+}
+pub let data_of = g => g.extra("data", () => Data(g))
+class Talk { fn init(me) { self.me = me; if me != nil { self.g = me.game; self.a = me.a; self.d = data_of(me.game) } } }
+
+# ---------- AI of the internet ----------
+pub class CloudTalk extends Talk {
+  fn key() { self.g.host.cloud?.({do: "key", id: "key"}) }
+  fn forget_key() { self.g.host.cloud?.({do: "forget", id: "forget"}) }
+  fn role(t) { self.d.role = str(t ?? "") }
+  fn forget() { self.d.talk = [] }
+  fn wait(m, f) {
+    let p = self.d.cloud(m).then(async r => { self.d.why = r.ok == true ? "" : str(r.why ?? "error"); await f(r) })
+    return self.g.hold_for(self.me.th, p)
+  }
+  fn ask(text) {
+    let d = self.d
+    d.talk = [...d.talk, ["user", str(text ?? "").slice(0, 8000)]].slice(-21)
+    return self.wait({do: "chat", talk: d.talk, role: d.role}, r => {
+      d.answer = r.ok == true ? str(r.text) : ""
+      if r.ok == true { d.talk.push(["assistant", d.answer]) } else { d.talk.pop() }
+    })
+  }
+  fn get_answer() = self.d.answer
+  fn get_why() = self.d.why
+  # a new costume for this actor, until the game ends
+  fn costume(text, style) = self.wait({do: "image", clear: true, text: "{str(text)}. {STYLES[style] ?? ""} One subject in the middle, whole, with nothing around it, on a plain background."}, async r => {
+    if r.ok != true { return nil }
+    let size = 150
+    let c = {id: "ai" + str(self.d.n) + self.a.def.id, rev: 0, name: str(text).slice(0, 40), art: {shapes: [{k: "image", x: 0, y: 0, w: size, h: size, src: r.src}]}}
+    await load_pictures([c.art])
+    self.a.def.costumes = [...(self.a.def.costumes ?? []), c]
+    self.a.set_costume(self.a.def.costumes.length - 1)
+  })
+  fn scene(text, style) = self.wait({do: "image", wide: self.g.w > self.g.h, text: "{str(text)}. {STYLES[style] ?? ""} A background for a game, without people in front and without words."}, async r => {
+    if r.ok != true { return nil }
+    let img = await size_of(r.src)
+    let k = Math.max(self.g.w / img[0], self.g.h / img[1])
+    let c = {id: "ai" + str(self.d.n), rev: 0, name: str(text).slice(0, 40), fill: "#ffffff", art: {shapes: [{k: "image", x: 0, y: 0, w: img[0] * k, h: img[1] * k, src: r.src}]}}
+    await load_pictures([c.art])
+    self.g.project.scenes = [...self.g.project.scenes, c]
+    self.me.scene(c.name)
+  })
+  fn say(text, high) {
+    let g = self.g
+    let p = self.d.cloud({do: "voice", text: str(text ?? "").slice(0, 2000), high: high == true}).then(async r => {
+      self.d.why = r.ok == true ? "" : str(r.why ?? "error")
+      if r.ok != true { return nil }
+      let buffer = r.raw > 0 ? g.audio.from_points(points_of(r.sound), r.raw) : await g.audio.decode("data:audio/wav;base64," + r.sound)
+      await g.audio.play(buffer, self.a.sound_opts()).done
+    })
+    return g.hold_for(self.me.th, p)
+  }
+}
+let STYLES = {cartoon: "Style: colorful cartoon with thick lines.", pixel: "Style: pixel art of an old video game.", paint: "Style: watercolor painting.", clay: "Style: modeling clay, soft light.", real: "Style: realistic photograph.", sketch: "Style: pencil drawing."}
+fn size_of(src) = new Promise(done => { let i = new window.Image(); i.onload = () => done([i.naturalWidth, i.naturalHeight]); i.onerror = () => done([1, 1]); i.src = src })
+# 16 bits for each moment, without a header
+fn points_of(b64) { let t = globalThis.atob(b64); let out = new globalThis.Float32Array(floor(t.length / 2)); for i in 0..out.length { let v = t.charCodeAt(i * 2) + t.charCodeAt(i * 2 + 1) * 256; out[i] = (v > 32767 ? v - 65536 : v) / 32768 }; return out }
+
+# ---------- pages and services: requests ----------
+pub class WebTalk extends Talk {
+  fn call(name) { let c = self.d.calls; let k = "n:" + str(name); if c[k] == nil { c[k] = {text: "", status: 0, why: "", busy: false} }; return c[k] }
+  fn header(name, value) { if self.d.headers == nil { self.d.headers = {} }; self.d.headers[str(name)] = str(value) }
+  fn clear() { self.d.headers = {} }
+  fn ask(method, url, body, name) {
+    let c = self.call(name)
+    let headers = {...(self.d.headers ?? {})}
+    let has = method != "GET" and body != nil and body != ""
+    if has and is_box(read_text(body)) and headers["Content-Type"] == nil { headers["Content-Type"] = "application/json" }
+    c.busy = true
+    c.why = ""
+    let stop = new globalThis.AbortController()
+    let clock = setTimeout(() => stop.abort(), 30000)
+    let go = async () => {
+      try {
+        let r = await window.fetch(str(url).trim(), {method: method, headers: headers, signal: stop.signal, ...(has ? {body: write_text(body)} : {})})
+        c.status = r.status
+        c.text = (await r.text()).slice(0, 2000000)
+        if not r.ok { c.why = "{r.status} {r.statusText}".trim() }
+      } catch e { c.status = 0; c.text = ""; c.why = e.name == "AbortError" ? "no answer" : str(e.message ?? e) }
+      clearTimeout(clock)
+      c.busy = false
+      if self.g.running { self.g.tell(nil, (c.why == "" ? "web:" : "web_bad:") + str(name)) }
+    }
+    return self.g.hold_for(self.me.th, go())
+  }
+  # the script goes on, and the answer comes in "when the answer arrives"
+  fn send(method, url, body, name) { self.ask(method, url, body, name) }
+  fn answer(name) = self.call(name).text
+  fn data(name) = read_text(self.call(name).text)
+  fn status(name) = self.call(name).status
+  fn good(name) { let c = self.call(name); return c.status > 0 and c.why == "" }
+  fn why(name) = self.call(name).why
+  fn busy(name) = self.call(name).busy
+  fn code(text) = encodeURIComponent(str(text ?? ""))
+  # {"q": "bom dia"} becomes ?q=bom%20dia
+  fn with_(url, params) { let p = read_text(params); if not is_box(p) { return str(url) }; let t = keys(p).map(k => encodeURIComponent(k) + "=" + encodeURIComponent(write_text(p[k]))).join("&"); return str(url) + (str(url).includes("?") ? "&" : "?") + t }
+  # the words of a sentence in the order of Libras, the sign language of Brazil, by the public service VLibras
+  fn signs(text) = self.ask("GET", "https://traducao2.vlibras.gov.br/translate?text=" + encodeURIComponent(str(text ?? "")), "", "Libras")
+}
+
+# ---------- objects ----------
+# "player.items.0.name": one step for each point
+fn path_of(p) = str(p ?? "").split(".").map(x => x.trim()).filter(x => x != "")
+fn dig(x, p) { var v = x; for k in path_of(p) { if v == nil or not (is_map(v) or is_list(v)) or not ok_key(k) { return nil }; v = is_list(v) ? (Number.isInteger(Number(k)) ? v.at(Number(k)) : nil) : (Object.hasOwn(v, k) ? v[k] : nil) }; return v }
+fn plant(x, p, value) {
+  let ks = path_of(p)
+  if ks.length == 0 or ks.some(k => not ok_key(k)) { return x }
+  let root = x == nil or not (is_map(x) or is_list(x)) ? {} : copy_of(x)
+  var v = root
+  ks.forEach((k, i) => {
+    let at = is_list(v) ? max(0, floor(num(k))) : k
+    # a list grows one by one
+    if is_list(v) and at >= v.length { v.push(nil); if at > v.length - 1 { return nil } }
+    if i == ks.length - 1 { v[at] = copy_of(value); return nil }
+    let next = is_list(v) ? v[at] : (Object.hasOwn(v, at) ? v[at] : nil)
+    if next == nil or not (is_map(next) or is_list(next)) { v[at] = {} }
+    v = v[at]
+  })
+  return root
+}
+pub class JsonTalk extends Talk {
+  fn object(a, x, b, y) { let o = {}; for p in [[a, x], [b, y]] { if str(p[0] ?? "") != "" and ok_key(p[0]) { o[str(p[0])] = read_text(p[1]) } }; return o }
+  fn empty(what) = what == "list" ? [] : {}
+  fn read(text) = read_text(text)
+  fn get(p, x) = dig(read_text(x), p) ?? ""
+  fn with_(x, p, v) = plant(read_text(x), p, read_text(v))
+  fn without(x, p) { let o = copy_of(read_text(x)); let ks = path_of(p); let last = ks.pop(); let home = dig(o, ks.join(".")); if home == nil or last == nil { return o }; if is_list(home) { home.splice(Number(last), 1) } else if is_map(home) { Reflect.deleteProperty(home, last) }; return o }
+  fn has(x, p) = dig(read_text(x), p) != nil
+  fn keys_(x) { let o = read_text(x); return is_box(o) ? keys(o) : (is_list(o) ? o.map((_, i) => i) : []) }
+  fn values_(x) { let o = read_text(x); return is_box(o) ? keys(o).map(k => o[k]) : (is_list(o) ? o : []) }
+  fn size(x) { let o = read_text(x); return is_list(o) ? o.length : (is_box(o) ? keys(o).length : 0) }
+  fn item(n, x) { let o = read_text(x); return is_list(o) ? o.at(floor(num(n)) - 1) ?? "" : "" }
+  fn plus(x, v) { let o = read_text(x); return [...(is_list(o) ? o : []), read_text(v)] }
+  fn split(t, by) = str(t ?? "").split(str(by ?? ",")).map(x => read_text(x))
+  fn text(x) = write_text(read_text(x))
+  fn pretty(x) = JSON.stringify(read_text(x), nil, 2)
+  fn valid(t) { if not is_str(t) { return true }; try { JSON.parse(t); return true } catch e { return false } }
+}
+
+# ---------- a database in this device ----------
+fn same(a, how, b) {
+  let [x, y] = [read_text(a), read_text(b)]
+  if how == "has" { return str(write_text(x)).toLowerCase().includes(str(write_text(y)).toLowerCase()) }
+  let [p, q] = is_num(x) and is_num(y) ? [x, y] : [write_text(x).toLowerCase(), write_text(y).toLowerCase()]
+  return how == "is" ? p == q : (how == "not" ? p != q : (how == "less" ? p < q : (how == "more" ? p > q : false)))
+}
+pub class StoreTalk extends Talk {
+  fn use_(name) { self.d.bank_name = ok_key(name) and str(name) != "" ? str(name) : "main" }
+  fn get_name() = self.d.bank_name ?? "main"
+  fn save(key, v) { if ok_key(key) { self.d.bank().keys[str(key)] = copy_of(v ?? ""); self.d.changed(str(key), v ?? "") } }
+  fn read(key, other = "") { let k = self.d.bank().keys; return Object.hasOwn(k, str(key)) ? copy_of(k[str(key)]) : other }
+  fn has(key) = Object.hasOwn(self.d.bank().keys, str(key))
+  fn add(n, key) { self.save(key, num(self.read(key, 0)) + num(n)) }
+  fn field(p, key) = dig(read_text(self.read(key)), p) ?? ""
+  fn set_field(key, p, v) { self.save(key, plant(read_text(self.read(key, {})), p, read_text(v))) }
+  fn remove(key) { Reflect.deleteProperty(self.d.bank().keys, str(key)); self.d.changed(str(key), "") }
+  fn get_keys() = keys(self.d.bank().keys)
+  fn get_values() = keys(self.d.bank().keys).map(k => copy_of(self.d.bank().keys[k]))
+  fn clear() { self.d.store()[self.get_name()] = {keys: {}, tables: {}}; self.d.changed("", "") }
+  # tables: every line has an id
+  fn table(t) { let b = self.d.bank(); let n = ok_key(t) ? str(t) : "table"; if b.tables[n] == nil { b.tables[n] = {next: 1, rows: []} }; return b.tables[n] }
+  fn insert(t, x) { let q = self.table(t); let o = read_text(x); let row = {id: q.next, ...(is_box(o) ? copy_of(o) : {value: copy_of(o)})}; row.id = q.next; q.next += 1; q.rows.push(row); self.d.last_id = row.id; self.d.changed(str(t), row) }
+  fn put(t, id, field, v) { let r = self.table(t).rows.find(r => r.id == num(id)); if r != nil and ok_key(field) and str(field) != "id" { r[str(field)] = copy_of(read_text(v)); self.d.changed(str(t), r) } }
+  fn row(t, id) = copy_of(self.table(t).rows.find(r => r.id == num(id)) ?? {})
+  fn drop(t, id) { let q = self.table(t); q.rows = q.rows.filter(r => r.id != num(id)); self.d.changed(str(t), "") }
+  fn empty(t) { self.d.bank().tables[str(t)] = {next: 1, rows: []}; self.d.changed(str(t), "") }
+  fn rows(t) = copy_of(self.table(t).rows)
+  fn find(t, field, how, v) = copy_of(self.table(t).rows.filter(r => same(r[str(field)] ?? "", how, v)))
+  fn sorted(t, field, way) { let f = str(field); let l = self.rows(t).sort((a, b) => { let [x, y] = [a[f] ?? "", b[f] ?? ""]; return is_num(x) and is_num(y) ? x - y : str(x).localeCompare(str(y)) }); return way == "down" ? l.reverse() : l }
+  fn count(t) = self.table(t).rows.length
+  fn math(what, field, t) {
+    let l = self.table(t).rows.map(r => Number(r[str(field)])).filter(v => Number.isFinite(v))
+    if l.length == 0 { return 0 }
+    let all = l.reduce((a, b) => a + b, 0)
+    return what == "sum" ? all : (what == "average" ? all / l.length : (what == "most" ? Math.max(...l) : Math.min(...l)))
+  }
+  fn get_last_id() = self.d.last_id ?? 0
+  fn get_last_key() = self.d.last_key ?? ""
+  fn get_last_value() = self.d.last_value ?? ""
+  fn get_all() = JSON.stringify(self.d.bank())
+  fn load(text, how) {
+    let x = read_text(text)
+    if not is_box(x) { return nil }
+    let b = how == "replace" ? {keys: {}, tables: {}} : self.d.bank()
+    for k in keys(is_box(x.keys) ? x.keys : (x.tables == nil ? x : {})) { if ok_key(k) { b.keys[k] = copy_of((is_box(x.keys) ? x.keys : x)[k]) } }
+    if is_box(x.tables) { for k in keys(x.tables) { let q = x.tables[k]; if ok_key(k) and is_list(q.rows) { b.tables[k] = {next: num(q.next) > 0 ? num(q.next) : q.rows.length + 1, rows: copy_of(q.rows)} } } }
+    self.d.store()[self.get_name()] = b
+    self.d.changed("", "")
+  }
+}
+
+# ---------- secrets ----------
+let utf = t => new globalThis.TextEncoder().encode(str(t ?? ""))
+let to64 = b => globalThis.btoa([...b].map(c => String.fromCharCode(c)).join(""))
+let from64 = t => globalThis.Uint8Array.from([...globalThis.atob(str(t).trim())].map(c => c.charCodeAt(0)))
+let hex = b => [...b].map(c => c.toString(16).padStart(2, "0")).join("")
+let unhex = t => globalThis.Uint8Array.from((str(t).match(RegExp(r"[0-9a-fA-F]{2}", "g")) ?? []).map(x => Number.parseInt(x, 16)))
+let SIGN = {name: "ECDSA", namedCurve: "P-256", hash: "SHA-256"}
+pub class SecretTalk extends Talk {
+  fn hash(x) = crypto.sha256(write_text(x))
+  fn stamp(x, key) = hmac(write_text(x), str(key ?? ""))
+  fn lock(x, pass) = crypto.encrypt(write_text(x), str(pass ?? ""))
+  # empty when the password is wrong, or somebody changed the text
+  fn open(box, pass) { try { return read_text(crypto.decrypt(str(box).trim(), str(pass ?? ""))) } catch e { return "" } }
+  fn wait(f) = self.g.hold_for(self.me.th, f())
+  fn pair() = self.wait(async () => { let s = window.crypto.subtle; let p = await s.generateKey(SIGN, true, ["sign", "verify"]); self.d.pair = {public: to64(new globalThis.Uint8Array(await s.exportKey("spki", p.publicKey))), private: to64(new globalThis.Uint8Array(await s.exportKey("pkcs8", p.privateKey)))} })
+  fn key(which) = (self.d.pair ?? {})[which] ?? ""
+  fn sign(x, key) = self.wait(async () => {
+    self.d.signature = ""
+    try { let s = window.crypto.subtle; let k = await s.importKey("pkcs8", from64(key), SIGN, false, ["sign"]); self.d.signature = to64(new globalThis.Uint8Array(await s.sign(SIGN, k, utf(write_text(x))))) } catch e { nil }
+  })
+  fn get_signature() = self.d.signature ?? ""
+  fn check(signature, x, key) = self.wait(async () => {
+    self.d.right = false
+    try { let s = window.crypto.subtle; let k = await s.importKey("spki", from64(key), SIGN, false, ["verify"]); self.d.right = await s.verify(SIGN, k, from64(signature), utf(write_text(x))) } catch e { nil }
+  })
+  fn get_right() = self.d.right == true
+  fn uuid() = window.crypto.randomUUID?.() ?? hex(window.crypto.getRandomValues(new globalThis.Uint8Array(16)))
+  fn token(n) = hex(window.crypto.getRandomValues(new globalThis.Uint8Array(clamp(floor(num(n)), 1, 256))))
+  fn password(n) { let L = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*+-="; let b = window.crypto.getRandomValues(new globalThis.Uint32Array(clamp(floor(num(n)), 4, 128))); return [...b].map(v => L[v % L.length]).join("") }
+  # takes the same time when they are different, so that nobody learns from the clock
+  fn same(a, b) { let [x, y] = [utf(a), utf(b)]; var bad = x.length == y.length ? 0 : 1; for i in 0..Math.max(x.length, y.length) { bad += Math.abs((x.at(i) ?? 0) - (y.at(i) ?? 0)) }; return bad == 0 }
+  fn code(x, how) = how == "hex" ? hex(utf(write_text(x))) : to64(utf(write_text(x)))
+  fn decode(x, how) { try { return new globalThis.TextDecoder().decode(how == "hex" ? unhex(x) : from64(x)) } catch e { return "" } }
+}
+fn hmac(text, key) {
+  # over the hash that Velo has: it works with text, so the bytes go as Latin letters
+  let raw = b => sha_bytes(b)
+  var k = [...utf(key)]
+  if k.length > 64 { k = raw(k) }
+  while k.length < 64 { k.push(0) }
+  let mix = (n, more) => raw([...k.map(v => xor(v, n)), ...more])
+  return hex(mix(0x5c, mix(0x36, [...utf(text)])))
+}
+fn xor(a, b) { var out = 0; var bit = 1; var x = a; var y = b; for _ in 0..8 { if x % 2 != y % 2 { out += bit }; x = floor(x / 2); y = floor(y / 2); bit *= 2 }; return out }
+# SHA-256 of bytes (FIPS 180-4)
+let PRIMES = (() => { let out = []; var n = 2; while out.length < 64 { if out.every(p => n % p != 0) { out.push(n) }; n += 1 }; return out })()
+let root = (v, k) => floor((Math.pow(v, 1 / k) % 1) * 4294967296)
+let K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5].concat(PRIMES.slice(8).map(p => root(p, 3)))
+pub fn sha_bytes(bytes) {
+  let turn = (x, n) => { let k = 2 ** n; return floor(x / k) + x % k * 2 ** (32 - n) }
+  let x3 = (a, b, c) => { let v = new globalThis.Uint32Array([a, b, c]); return bitx(bitx(v[0], v[1]), v[2]) }
+  let w = new globalThis.Uint32Array(64)
+  let h = new globalThis.Uint32Array(PRIMES.slice(0, 8).map(p => root(p, 2)))
+  let size = bytes.length
+  let all = [...bytes, 0x80]
+  while all.length % 64 != 56 { all.push(0) }
+  for i in 0..8 { all.push(floor(size * 8 / 2 ** (8 * (7 - i))) % 256) }
+  for at in range(0, all.length, 64) {
+    for i in 0..16 { w[i] = all[at + i * 4] * 16777216 + all[at + i * 4 + 1] * 65536 + all[at + i * 4 + 2] * 256 + all[at + i * 4 + 3] }
+    for i in 16..64 { let [p, q] = [w[i - 15], w[i - 2]]; w[i] = w[i - 16] + x3(turn(p, 7), turn(p, 18), floor(p / 8)) + w[i - 7] + x3(turn(q, 17), turn(q, 19), floor(q / 1024)) }
+    var [a, b, c, d, e, f, g, z] = [...h]
+    for i in 0..64 {
+      let t = (z + x3(turn(e, 6), turn(e, 11), turn(e, 25)) + bitx(bita(e, f), bita(4294967295 - e, g)) + K[i] + w[i]) % 4294967296
+      let u = (x3(turn(a, 2), turn(a, 13), turn(a, 22)) + bitx(bitx(bita(a, b), bita(a, c)), bita(b, c))) % 4294967296
+      z = g; g = f; f = e; e = (d + t) % 4294967296; d = c; c = b; b = a; a = (t + u) % 4294967296
+    }
+    [a, b, c, d, e, f, g, z].forEach((v, i) => { h[i] = h[i] + v })
+  }
+  return [...h].flatMap(v => [floor(v / 16777216), floor(v / 65536) % 256, floor(v / 256) % 256, v % 256])
+}
+let bitx = (a, b) => { let v = bits.xor(a, b); return v < 0 ? v + 4294967296 : v }
+let bita = (a, b) => { let v = bits.and(a, b); return v < 0 ? v + 4294967296 : v }
+
+# ---------- apps of App Inventor and Kodular ----------
+pub class PhoneTalk extends Talk {
+  fn init(me) { super(me); if me != nil { self.d.hear_app() } }
+  fn get_inside() = window.AppInventor != nil
+  fn say(text) { self.d.to_app(str(text ?? "")) }
+  fn event(name, data) { self.d.to_app({kind: "event", name: str(name), data: read_text(data)}) }
+  fn act(what, v) { self.d.to_app({kind: "act", act: what, value: str(v ?? "")}) }
+  fn ask(name, data) {
+    let d = self.d
+    d.n += 1
+    let id = str(d.n)
+    let limit = self.g.app_time + 10
+    d.phone.answer = ""
+    d.phone.got = false
+    d.to_app({kind: "ask", id: d.n, name: str(name), data: read_text(data)})
+    return self.g.hold(self.me.th, () => { let v = d.phone.answers[id]; if v == nil and self.g.app_time < limit { return false }; d.phone.got = v != nil; d.phone.answer = v ?? ""; return true })
+  }
+  fn save(tag, v) { self.d.to_app({kind: "ask", id: 0, name: "tinydb_save", data: {tag: str(tag), value: read_text(v)}}) }
+  fn read(tag) = self.ask("tinydb_read", {tag: str(tag)})
+  fn get_answer() = self.d.phone.answer
+  fn get_got() = self.d.phone.got
+  fn get_text() = self.d.phone.text
+  fn get_name() = self.d.phone.event
+  fn get_data() = self.d.phone.data
+  fn get_string() = str(window.AppInventor?.getWebViewString?.() ?? "")
+  fn param(name) = new globalThis.URLSearchParams(window.location.search).get(str(name)) ?? ""
+  fn pretend(name, data) { self.d.event(str(name), read_text(data)) }
+}
+
+# ---------- a page inside the stage ----------
+class Site {
+  fn init(d) {
+    self.d = d
+    self.at = {x: 0, y: 0, w: 360, h: 260}
+    self.shown = true
+    self.url = ""
+    self.loading = false
+    self.text = ""
+    self.look = {line: "#1c2230", wide: 2, round: 12}
+    self.zoom = 100
+  }
+  fn open(make) {
+    self.box?.remove()
+    let f = document.createElement("iframe")
+    # the page cannot reach the game, nor what this browser keeps
+    f.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-pointer-lock")
+    f.setAttribute("referrerpolicy", "no-referrer")
+    f.setAttribute("allow", "autoplay; fullscreen; encrypted-media")
+    f.title = "site"
+    f.style.cssText = "position:absolute;pointer-events:auto;background:#fff;box-sizing:border-box;z-index:2;transform-origin:0 0"
+    self.box = f
+    self.loading = true
+    f.onload = () => { self.loading = false; self.d.game.tell(nil, "site_ready") }
+    if self.ears == nil {
+      self.ears = e => { if self.box != nil and Object.is(e.source, self.box.contentWindow) { self.text = is_str(e.data) ? e.data : JSON.stringify(e.data ?? ""); self.d.game.tell(nil, "site_text") } }
+      window.addEventListener("message", self.ears)
+    }
+    make(f)
+    self.d.game.host.over?.(f)
+    self.place()
+  }
+  fn place() {
+    let g = self.d.game
+    if self.box == nil { return nil }
+    let key = [self.at.x, self.at.y, self.at.w, self.at.h, self.shown, self.zoom, self.look.line, self.look.wide, self.look.round].join()
+    if key == self.key { return nil }
+    self.key = key
+    let s = self.box.style
+    let pc = v => "{round(v * 100, 3)}%"
+    let z = self.zoom / 100
+    s.left = pc((self.at.x - self.at.w / 2 + g.w / 2) / g.w)
+    s.top = pc((g.h / 2 - self.at.y - self.at.h / 2) / g.h)
+    s.width = pc(self.at.w / g.w / z)
+    s.height = pc(self.at.h / g.h / z)
+    s.transform = "scale({z})"
+    s.border = "{self.look.wide}px solid {self.look.line}"
+    s.borderRadius = "{self.look.round}px"
+    s.display = self.shown ? "block" : "none"
+  }
+  fn close() { self.box?.remove(); self.box = nil; if self.ears != nil { window.removeEventListener("message", self.ears); self.ears = nil } }
+}
+pub class SiteTalk extends Talk {
+  fn site() { if self.d.site == nil { self.d.site = Site(self.d) }; return self.d.site }
+  fn open(url) { let u = str(url).trim(); let full = RegExp("^https?://", "i").test(u) ? u : "https://" + u; let s = self.site(); s.key = nil; s.url = full; s.open(f => { f.src = full }) }
+  fn html(code) { let s = self.site(); s.key = nil; s.url = ""; s.open(f => { f.srcdoc = str(code ?? "") }) }
+  fn place(x, y, w, h) { self.site().at = {x: num(x), y: num(y), w: clamp(num(w), 20, 4000), h: clamp(num(h), 20, 4000)} }
+  fn fill() { self.site().at = {x: 0, y: 0, w: self.g.w, h: self.g.h} }
+  fn follow() { let e = self.a.edges(); self.place((e.l + e.r) / 2, (e.t + e.b) / 2, e.r - e.l, e.t - e.b) }
+  fn style(color, wide, round_) { self.site().look = {line: str(color).replace(RegExp("[^#a-zA-Z0-9]", "g"), ""), wide: clamp(num(wide), 0, 40), round: clamp(num(round_), 0, 200)} }
+  fn zoom(n) { self.site().zoom = clamp(num(n), 25, 300) }
+  fn show(on) { self.site().shown = on == true }
+  fn close() { self.d.site?.close() }
+  fn say(x) { self.d.site?.box?.contentWindow?.postMessage(is_str(x) ? x : copy_of(x), "*") }
+  fn get_text() = self.d.site?.text ?? ""
+  fn get_ready() = self.d.site?.box != nil and self.d.site.loading == false
+  fn get_url() = self.d.site?.url ?? ""
+  fn get_shown() = self.d.site?.box != nil and self.d.site.shown
+  # the device
+  fn out(url) { let u = str(url).trim(); if RegExp("^(https?:|mailto:|tel:)", "i").test(u) { window.open(u, "_blank", "noopener") } }
+  fn copy(t) { window.navigator.clipboard?.writeText?.(str(t ?? "")).catch(() => nil) }
+  fn share(title, text, url) { let m = {title: str(title), text: str(text)}; if str(url) != "" { m.url = str(url) }; if window.navigator.share != nil { window.navigator.share(m).catch(() => nil) } else { self.copy("{m.text} {m.url ?? ""}".trim()) } }
+  fn buzz(pattern) { window.navigator.vibrate?.(str(pattern).split(RegExp("[ ,]+")).map(x => clamp(num(x), 0, 5000))) }
+  fn info(w) = {system: () => { let u = window.navigator.userAgent; return u.includes("Android") ? "Android" : (RegExp("iPhone|iPad").test(u) ? "iOS" : (u.includes("Windows") ? "Windows" : (u.includes("Mac") ? "Mac" : "Linux"))) }, language: () => window.navigator.language, online: () => window.navigator.onLine, width: () => window.innerWidth, height: () => window.innerHeight, touch: () => window.navigator.maxTouchPoints > 0, dark: () => window.matchMedia("(prefers-color-scheme: dark)").matches}[w]?.() ?? ""
+}
+
+# ---------- ads ----------
+# In the Studio they are always pretend ads. In the finished game they come from the place that shows the game.
+let SCRIPTS = {crazygames: "https://sdk.crazygames.com/crazygames-sdk-v3.js", poki: "https://game-cdn.poki.com/scripts/v2/poki-sdk.js"}
+let AD = [["Pretend ad", "Anúncio de mentira", "Anuncio de mentira"], ["In the finished game a real one shows here, if you chose a place for it.", "No jogo pronto aparece um de verdade aqui, se você escolheu um lugar para ele.", "En el juego terminado aparece uno de verdad aquí, si elegiste un lugar para él."], ["Close", "Fechar", "Cerrar"]]
+pub class AdsTalk extends Talk {
+  # crazygames, poki, app (App Inventor shows it) or none
+  fn from(place) {
+    let s = self.d.ads
+    s.from = str(place)
+    if self.g.host.studio == true or SCRIPTS[s.from] == nil { return nil }
+    if s.sdk == nil { s.sdk = load_script(SCRIPTS[s.from]).then(async () => { if s.from == "crazygames" { await window.CrazyGames.SDK.init() } else { await window.PokiSDK.init() } }).catch(() => { s.from = "none" }) }
+    return self.g.hold_for(self.me.th, s.sdk)
+  }
+  fn show(kind) {
+    let s = self.d.ads
+    let g = self.g
+    s.won = false
+    if s.busy == true or kind == "break" and g.app_time - s.last < s.least { return self.me.frame() }
+    s.busy = true
+    g.tell(nil, "ad:open")
+    # the game and its sounds wait for the ad
+    g.pause_game(true)
+    let run = async () => {
+      var won = false
+      try { won = await self.play_ad(kind) } catch e { g.tell(nil, "ad:bad") }
+      s.busy = false
+      s.last = g.app_time
+      s.won = kind == "reward" and won
+      g.resume_game()
+      g.tell(nil, "ad:close")
+      if s.won { g.tell(nil, "ad:reward") }
+    }
+    return g.hold_for(self.me.th, run())
+  }
+  async fn play_ad(kind) {
+    let s = self.d.ads
+    if self.g.host.studio == true { return await self.pretend() }
+    if s.from == "crazygames" { return await new Promise((done, bad) => window.CrazyGames.SDK.ad.requestAd(kind == "reward" ? "rewarded" : "midgame", {adStarted: () => nil, adFinished: () => done(true), adError: e => bad(e)})) }
+    if s.from == "poki" { return kind == "reward" ? await window.PokiSDK.rewardedBreak() : await window.PokiSDK.commercialBreak() }
+    if s.from == "app" {
+      self.d.hear_app()
+      self.d.n += 1
+      let id = str(self.d.n)
+      self.d.to_app({kind: "ask", id: self.d.n, name: "ad_" + kind, data: ""})
+      for _ in 0..600 { if self.d.phone.answers[id] != nil { return self.d.phone.answers[id] == true or self.d.phone.answers[id] == "true" }; self.d.listen(); await new Promise(done => setTimeout(done, 200)) }
+      return false
+    }
+    # without a place, nobody waits and nobody wins
+    return false
+  }
+  fn pretend() = new Promise(done => {
+    let l = {pt: 1, es: 2}[self.g.project.lang] ?? 0
+    let c = document.createElement("div")
+    c.style.cssText = "position:absolute;inset:0;z-index:5;pointer-events:auto;display:grid;place-content:center;justify-items:center;gap:10px;padding:16px;text-align:center;background:#312e81;color:#fff;font:600 15px/1.4 'Atkinson Hyperlegible',system-ui,sans-serif"
+    let line = (n, t) => { let e = document.createElement(n); e.textContent = t; e.style.margin = "0"; c.append(e); return e }
+    line("b", AD[0][l]).style.fontSize = "22px"
+    line("p", AD[1][l])
+    let b = line("button", AD[2][l] + " (3)")
+    b.disabled = true
+    b.style.cssText = "min-height:44px;padding:0 22px;border:0;border-radius:12px;background:#fff;color:#312e81;font:inherit;font-weight:700;cursor:pointer"
+    var n = 3
+    let end = () => { clearInterval(clock); c.remove(); done(true) }
+    let clock = setInterval(() => { n -= 1; b.textContent = n > 0 ? "{AD[2][l]} ({n})" : AD[2][l]; if n <= 0 { b.disabled = false; b.onclick = end; clearInterval(clock) } }, 700)
+    self.d.card = c
+    if self.g.host.over == nil { end() } else { self.g.host.over(c) }
+  })
+  fn get_won() = self.d.ads.won
+  fn get_ready() = self.g.host.studio == true or not ["none"].includes(self.d.ads.from)
+  fn get_showing() = self.d.ads.busy == true
+  fn get_place() = self.g.host.studio == true ? "studio" : self.d.ads.from
+  fn least(s) { self.d.ads.least = clamp(num(s), 0, 3600) }
+  # some places want to know when the person is really playing
+  fn tell(what) {
+    let s = self.d.ads
+    if self.g.host.studio == true { return nil }
+    if s.from == "crazygames" { let q = window.CrazyGames?.SDK?.game; if what == "start" { q?.gameplayStart() } else if what == "stop" { q?.gameplayStop() } else { q?.happytime() } }
+    if s.from == "poki" { let q = window.PokiSDK; if what == "start" { q?.gameplayStart() } else if what == "stop" { q?.gameplayStop() } else { q?.happyTime?.(1) } }
+  }
+}
+fn load_script(src) = new Promise((done, bad) => { let e = document.createElement("script"); e.src = src; e.onload = () => done(true); e.onerror = () => bad(Error("ads")); document.head.append(e) })

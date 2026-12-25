@@ -22,6 +22,7 @@ let W = {
   games_puzzle: ["Thinking and words", "Pensar e palavras", "Pensar y palabras"],
   games_brain: ["Artificial intelligence", "Inteligência artificial", "Inteligencia artificial"],
   ext_ai: ["Artificial intelligence, without internet", "Inteligência artificial, sem internet", "Inteligencia artificial, sin internet"],
+  ext_board: ["Boards and devices", "Placas e aparelhos", "Placas y aparatos"], ext_short_board: ["Boards", "Placas", "Placas"], ext_net: ["Internet and data", "Internet e dados", "Internet y datos"], ext_short_net: ["Internet", "Internet", "Internet"],
   ext_more: ["For games", "Para jogos", "Para juegos"],
   games_create: ["Stories, music and inventions", "Histórias, música e invenções", "Historias, música e inventos"],
   examples: ["Examples", "Exemplos", "Ejemplos"], app: ["Make an app", "Criar app", "Crear app"], menu: ["Menu", "Menu", "Menú"],

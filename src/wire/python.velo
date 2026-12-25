@@ -1,0 +1,153 @@
+# Boards with MicroPython, through the "raw" prompt that all of them have: the page sends lines of Python and reads the answer.
+#
+# let p = Python(send, {start: "import ...", base: "[...]", slice: 32})
+# p.run("led.on()")                 in line, one at a time
+# p.run("motor(50)", "motor")       only the newest with the same key waits
+# p.watch("d4", "distance(4)")      asked again and again: p.seen["d4"]
+let CTRL_A = 1
+let CTRL_B = 2
+let CTRL_C = 3
+let CTRL_D = 4
+
+pub class Python {
+  fn init(send, opts = {}) {
+    self.send_ = send
+    self.opts = opts
+    self.wait = opts.wait ?? ((f, ms) => setTimeout(f, ms))
+    self.ready = false
+    self.list = []
+    self.now = nil
+    self.text = ""
+    self.watched = {}
+    self.seen = {}
+    self.error = ""
+    self.out = []
+  }
+  # gives the text in small pieces, because a micro:bit forgets what comes too fast
+  fn send(text) {
+    let all = [...new globalThis.TextEncoder().encode(text)]
+    let n = self.opts.slice ?? 256
+    for i in range(0, all.length, n) { self.out.push(all.slice(i, i + n)) }
+    if not self.sending { self.next_piece() }
+  }
+  fn next_piece() {
+    let p = self.out.shift()
+    self.sending = p != nil
+    if p == nil { return nil }
+    self.send_(p)
+    self.wait(() => self.next_piece(), self.opts.pause ?? 4)
+  }
+  # stops the program of the board and opens the prompt
+  fn hello() {
+    self.ready = false
+    self.text = ""
+    self.now = nil
+    self.phase = "prompt"
+    self.send("\r" + String.fromCharCode(CTRL_C, CTRL_C, CTRL_B, CTRL_C, CTRL_A))
+  }
+  fn got(bytes) {
+    self.text += new globalThis.TextDecoder().decode(globalThis.Uint8Array.from(bytes))
+    if self.phase == "prompt" {
+      if not self.text.includes("raw REPL") or not self.text.trimEnd().endsWith(">") { return nil }
+      self.text = ""
+      self.phase = "idle"
+      # the helpers of this board, once
+      self.begun = true
+      self.list = [{code: self.opts.start ?? "", first: true}, ...self.list.filter(x => x.first != true)]
+      self.next()
+      return nil
+    }
+    if self.now == nil { return nil }
+    # "OK", what it printed, 4, the error, 4, ">"
+    let end = String.fromCharCode(CTRL_D)
+    let a = self.text.indexOf(end)
+    let b = a < 0 ? -1 : self.text.indexOf(end, a + 1)
+    if b < 0 { return nil }
+    let i = self.text.indexOf("OK")
+    let said = self.text.slice(i < 0 ? 0 : i + 2, a)
+    let bad = self.text.slice(a + 1, b).trim()
+    self.text = self.text.slice(b + 1)
+    let job = self.now
+    self.now = nil
+    if bad != "" { self.error = bad.split("\n").at(-1).trim() }
+    if job.first == true { self.ready = true }
+    if job.asks == true and bad == "" { self.take(said) }
+    job.done?.(said.trim(), bad)
+    self.next()
+  }
+  fn next() {
+    if self.now != nil or self.phase != "idle" { return nil }
+    self.now = self.list.shift()
+    if self.now == nil { return nil }
+    self.at = Date.now()
+    self.send(self.now.code + String.fromCharCode(CTRL_D))
+  }
+  fn run(code, key = nil, done = nil) {
+    let old = key == nil ? nil : self.list.find(x => x.key == key)
+    if old != nil { old.code = code; return nil }
+    # a script that sends without rest does not grow a line without end
+    if self.list.length > 60 { self.list.shift() }
+    self.list.push({code: code, key: key, done: done})
+    self.next()
+  }
+  fn watch(key, expression) {
+    if self.watched[key] == nil { self.watched[key] = expression }
+    return self.seen[key]
+  }
+  # asks for every value in one go
+  fn ask() {
+    if not self.ready or self.now?.asks == true or self.list.some(x => x.asks == true) { return nil }
+    self.keys = keys(self.watched)
+    self.list.push({code: "print([{["({self.opts.base ?? "[]"})", ...self.keys.map(k => "q(lambda: {self.watched[k]})")].join(", ")}])", asks: true})
+    self.next()
+  }
+  fn take(said) {
+    let v = to_value(said)
+    if not is_list(v) { return nil }
+    if v.length > 0 and is_list(v[0]) { self.base = v[0] }
+    self.keys.forEach((k, i) => { self.seen[k] = v.at(i + 1) })
+    self.fresh = true
+  }
+  # nothing came back for a long time: start again
+  fn check() { if self.now != nil and Date.now() - self.at > (self.opts.patience ?? 5000) { self.list = [self.now, ...self.list].filter(x => x.first != true and x.asks != true); self.hello() } }
+  fn rest() { if self.opts.rest != nil { self.list = []; self.run(self.opts.rest) } }
+}
+# What Python prints, as values: lists, numbers, texts, True, False and None
+pub fn to_value(text) {
+  let s = str(text)
+  var i = 0
+  let blank = () => { while i < s.length and " \r\n\t".includes(s[i]) { i += 1 } }
+  fn one() {
+    blank()
+    if i >= s.length { return nil }
+    let c = s[i]
+    if c == "[" or c == "(" {
+      let out = []
+      i += 1
+      while i < s.length {
+        blank()
+        if i >= s.length { break }
+        if s[i] == "]" or s[i] == ")" { i += 1; break }
+        if s[i] == "," { i += 1; continue }
+        let at = i
+        out.push(one())
+        if i == at { i += 1 }
+      }
+      return out
+    }
+    if c == "'" or c == "\"" {
+      var t = ""
+      i += 1
+      while i < s.length and s[i] != c { if s[i] == "\\" and i + 1 < s.length { i += 1 }; t += s[i]; i += 1 }
+      i += 1
+      return t
+    }
+    let from = i
+    while i < s.length and not ",]) \r\n".includes(s[i]) { i += 1 }
+    let w = s.slice(from, i)
+    return w == "True" ? true : (w == "False" ? false : (w == "None" or w == "" ? nil : (Number.isFinite(Number(w)) ? Number(w) : w)))
+  }
+  return one()
+}
+# A text as Python writes it
+pub fn quoted(t) = "'" + [...str(t ?? "")].slice(0, 200).map(c => c == "\\" or c == "'" ? "\\" + c : (c < " " ? " " : c)).join("") + "'"

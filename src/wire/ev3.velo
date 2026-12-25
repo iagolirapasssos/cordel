@@ -1,0 +1,86 @@
+# LEGO EV3 with its own system, by classic Bluetooth or USB serial: "direct commands", small programs of bytes.
+# let e = Ev3(send)   e.motor("B", 50)   e.watch("d4", "distance", 4)   e.seen["d4"]
+let MOTORS = {A: 1, B: 2, C: 4, D: 8}
+let COLORS = ["none", "black", "blue", "green", "yellow", "red", "white", "brown"]
+# what to ask to each kind of sensor: type (0: the one that is there), mode
+let ASKS = {touch: 0, distance: 0, color: 2, shine: 0, angle: 0}
+
+pub class Ev3 {
+  fn init(send) {
+    self.send_ = send
+    self.n = 0
+    self.buffer = []
+    self.waiting = {}
+    self.watched = {}
+    self.seen = {}
+    self.ready = false
+    self.sent = {}
+  }
+  # a number inside a program: one, two or four bytes after a mark
+  fn one(v) = [0x81, (round(v) + 256) % 256]
+  fn two(v) { let n = (round(v) + 65536) % 65536; return [0x82, n % 256, floor(n / 256)] }
+  fn four(v) { let n = round(v); return [0x83, n % 256, floor(n / 256) % 256, floor(n / 65536) % 256, floor(n / 16777216) % 256] }
+  # room: how many bytes of answer. done(bytes)
+  fn run(ops, room = 0, done = nil) {
+    self.n = (self.n + 1) % 65536
+    let body = [self.n % 256, floor(self.n / 256), room > 0 ? 0x00 : 0x80, room, 0, ...ops]
+    if done != nil { self.waiting[self.n] = {done: done, at: Date.now()} }
+    self.send_([body.length % 256, floor(body.length / 256), ...body])
+  }
+  fn hello() { self.ready = false; self.beep(660, 90); self.ask(true) }
+  fn got(bytes) {
+    self.buffer.push(...bytes)
+    while self.buffer.length >= 2 {
+      let size = self.buffer[0] + self.buffer[1] * 256
+      # lost the place: starts again
+      if size > 200 { self.buffer = []; return nil }
+      if self.buffer.length < size + 2 { return nil }
+      let m = self.buffer.splice(0, size + 2)
+      self.ready = true
+      let id = m[2] + m[3] * 256
+      let w = self.waiting[id]
+      if w != nil { Reflect.deleteProperty(self.waiting, str(id)); if m[4] == 2 { w.done(m.slice(5)) } }
+    }
+  }
+  fn bits(ports) = [...str(ports).toUpperCase()].reduce((s, p) => s + (MOTORS[p] ?? 0), 0)
+  fn motor(ports, speed) {
+    let v = clamp(round(speed), -100, 100)
+    # the same order is not sent again
+    if self.sent[ports] == v { return nil }
+    self.sent[ports] = v
+    let b = self.bits(ports)
+    self.run([0xA5, 0, b, ...self.one(v), 0xA6, 0, b])
+  }
+  fn motor_for(ports, speed, s) { self.sent[ports] = nil; self.run([0xAF, 0, self.bits(ports), ...self.one(clamp(speed, -100, 100)), 0, ...self.four(max(0, s) * 1000), 0, 1]) }
+  fn turn(ports, speed, degrees) { self.sent[ports] = nil; self.run([0xAE, 0, self.bits(ports), ...self.one(clamp(speed, -100, 100) * (degrees < 0 ? -1 : 1)), 0, ...self.four(abs(degrees)), 0, 1]) }
+  fn stop(ports) { self.sent[ports] = nil; self.run([0xA3, 0, self.bits(ports), 1]) }
+  fn beep(hz, ms) { self.run([0x94, 1, 0x81, 60, ...self.two(clamp(hz, 250, 10000)), ...self.two(ms)]) }
+  fn watch(kind, port) {
+    let k = kind + port
+    if self.watched[k] == nil { self.watched[k] = {kind: kind, port: port} }
+    return self.seen[k]
+  }
+  fn ask(first = false) {
+    # an answer that never came does not stop the others
+    for id, w in self.waiting { if Date.now() - w.at > 1500 { Reflect.deleteProperty(self.waiting, str(id)) } }
+    if keys(self.waiting).length > 0 { return nil }
+    let list = keys(self.watched).slice(0, 14)
+    if list.length == 0 { if first { self.run([0x81, 0x01, 0x60], 4, b => nil) } else if self.ready == false { self.run([0x81, 0x01, 0x60], 4, b => nil) }; return nil }
+    let ops = list.flatMap((k, i) => {
+      let w = self.watched[k]
+      let to = i < 8 ? [0x60 + i * 4] : [0xE1, i * 4]
+      return w.kind == "position" ? [0xB3, 0, Math.log2(self.bits(w.port)), ...to] : [0x99, 0x1D, 0, clamp(num_(w.port), 1, 4) - 1, 0, ASKS[w.kind], 1, ...to]
+    })
+    self.run(ops, list.length * 4, b => {
+      let v = new globalThis.DataView(globalThis.Uint8Array.from(b).buffer)
+      list.forEach((k, i) => {
+        if i * 4 + 4 > b.length { return nil }
+        let w = self.watched[k]
+        let x = w.kind == "position" ? v.getInt32(i * 4, true) : v.getFloat32(i * 4, true)
+        self.seen[k] = not Number.isFinite(x) ? 0 : (w.kind == "touch" ? x > 0 : (w.kind == "color" ? COLORS[round(x)] ?? "none" : round(x, 1)))
+      })
+    })
+  }
+  fn rest() { self.run([0xA3, 0, 15, 1]); self.sent = {} }
+}
+let num_ = v => Number.isFinite(Number(v)) ? Number(v) : 1

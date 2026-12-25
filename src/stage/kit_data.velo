@@ -1,0 +1,196 @@
+# The drawers of the internet and of data: AI with a key, requests, objects, a database, secrets, App Inventor, sites and ads.
+use "./kit_tools" { T, extension, tools }
+
+let NET = {net: true}
+pub let DATA_EXTENSIONS = [
+  extension("cloud", "cloud", "#6d28d9", "AI of the internet|IA da internet|IA de internet", "Ask questions, draw costumes and scenes, and speak with an AI of the internet, using your own key. The key stays only in your browser.|Pergunte, crie fantasias e cenários e fale com uma IA da internet, usando a sua própria chave. A chave fica só no seu navegador.|Pregunta, crea disfraces y escenas y habla con una IA de internet, usando tu propia clave. La clave se queda solo en tu navegador.", NET),
+  extension("web", "public", "#0369a1", "Web requests|Requisições web|Peticiones web", "Get and send data to services of the internet: weather, exchange rates, your own server.|Busque e envie dados para serviços da internet: clima, cotações, o seu próprio servidor.|Trae y envía datos a servicios de internet: clima, cotizaciones, tu propio servidor.", NET),
+  extension("json", "data_object", "#0f766e", "Objects and JSON|Objetos e JSON|Objetos y JSON", "Values with names inside: read, change and turn into text.|Valores com nomes dentro: ler, mudar e virar texto.|Valores con nombres dentro: leer, cambiar y convertir en texto.", NET),
+  extension("store", "database", "#0d9488", "Database|Banco de dados|Base de datos", "Keys and tables saved in this device: find, sort, add up, export.|Chaves e tabelas guardadas neste aparelho: buscar, ordenar, somar, exportar.|Claves y tablas guardadas en este aparato: buscar, ordenar, sumar, exportar.", NET),
+  extension("secret", "key", "#92400e", "Secrets|Criptografia|Criptografía", "Lock texts with a password, sign, check, and make strong passwords.|Tranque textos com senha, assine, confira e gere senhas fortes.|Cierra textos con contraseña, firma, comprueba y crea contraseñas fuertes.", NET),
+  extension("phone", "mobile_3", "#4d7c0f", "App Inventor and Kodular|App Inventor e Kodular|App Inventor y Kodular", "The game and the app that shows it in a WebViewer talk to each other.|O jogo e o app que o mostra em um WebViewer conversam entre si.|El juego y la app que lo muestra en un WebViewer hablan entre sí.", NET),
+  extension("site", "web", "#1d4ed8", "Sites and device|Sites e aparelho|Sitios y aparato", "Show a site or your own HTML inside the stage, share, copy, and know where the game runs.|Mostre um site ou o seu próprio HTML dentro do palco, compartilhe, copie e saiba onde o jogo roda.|Muestra un sitio o tu propio HTML dentro del escenario, comparte, copia y sabe dónde corre el juego.", NET),
+  extension("ads", "campaign", "#b45309", "Ads|Anúncios|Anuncios", "Ads between levels and with a reward, in CrazyGames, Poki or an app. In the Studio they are pretend ads.|Anúncios entre fases e com prêmio, no CrazyGames, no Poki ou em um app. No Studio eles são de mentira.|Anuncios entre niveles y con premio, en CrazyGames, Poki o una app. En el Studio son de mentira.", NET),
+]
+pub let DATA_EVENTS = [["web:", "web.when", "n"], ["web_bad:", "web.when_bad", "n"], ["store_any", "store.when_any", nil], ["store:", "store.when", "k"], ["phone_text", "phone.when_text", nil], ["phone:", "phone.when", "n"], ["site_ready", "site.when_ready", nil], ["site_text", "site.when_text", nil], ["ad:", "ads.when", "w"]]
+
+pub fn data_blocks(k) {
+  let {at, go, get, when, pick, ask, num, txt, any, col, on, tip} = tools(k)
+  let word = v => ({field: "text", value: v})
+  let only = k.only
+
+  # ==================== AI of the internet ====================
+  at("cloud")
+  let styles = {type: "text", editor: "choice", value: "cartoon", options: [["cartoon", T("cartoon|desenho animado|dibujo animado")], ["pixel", T("pixel art|pixel art|pixel art")], ["paint", T("watercolor|aquarela|acuarela")], ["clay", T("modeling clay|massinha|plastilina")], ["real", T("photograph|fotografia|fotografía")], ["sketch", T("pencil|lápis|lápiz")]]}
+  let own = "It uses your own account in the service, which may charge for it. The page asks for the key the first time.|Usa a sua própria conta no serviço, que pode cobrar por isso. A página pede a chave na primeira vez.|Usa tu propia cuenta en el servicio, que puede cobrar por ello. La página pide la clave la primera vez."
+  go("ask", "ask the AI (x) and wait|perguntar à IA (x) e esperar|preguntar a la IA (x) y esperar", {x: txt("Tell me a curious fact about the sea.|Conte uma curiosidade sobre o mar.|Cuéntame una curiosidad sobre el mar.")}, "await me.cloud.ask($~x)", tip(own, {look: {icon: "cloud"}}))
+  get("answer", "text", "answer of the AI|resposta da IA|respuesta de la IA", {}, "me.cloud.answer")
+  go("role", "the AI acts like (x)|a IA age como (x)|la IA actúa como (x)", {x: txt("a friendly pirate who answers in one sentence|um pirata simpático que responde em uma frase|un pirata simpático que responde en una frase")}, "me.cloud.role($~x)")
+  go("forget", "the AI forgets the conversation|a IA esquece a conversa|la IA olvida la conversación", {}, "me.cloud.forget()")
+  go("costume", "new costume made by the AI: (x), style (s)|nova fantasia feita pela IA: (x), estilo (s)|nuevo disfraz hecho por la IA: (x), estilo (s)", {x: txt("a blue dragon|um dragão azul|un dragón azul"), s: styles}, "await me.cloud.costume($~x, $~s)", tip(own, only))
+  go("scene", "new scene made by the AI: (x), style (s)|novo cenário feito pela IA: (x), estilo (s)|nueva escena hecha por la IA: (x), estilo (s)", {x: txt("a forest at night|uma floresta à noite|un bosque de noche"), s: styles}, "await me.cloud.scene($~x, $~s)", tip(own))
+  go("say", "speak (x) with a voice of the AI, higher [h]|falar (x) com voz da IA, mais aguda [h]|hablar (x) con voz de la IA, más aguda [h]", {x: txt("Hello!|Olá!|¡Hola!"), h: on(false)}, "await me.cloud.say($~x, $h)", tip(own))
+  get("why", "text", "why the AI did not answer|por que a IA não respondeu|por qué la IA no respondió", {}, "me.cloud.why", tip("Empty when everything went well.|Vazio quando deu tudo certo.|Vacío cuando todo salió bien."))
+  go("key", "choose the service and the key|escolher o serviço e a chave|elegir el servicio y la clave", {}, "me.cloud.key()")
+  go("forget_key", "erase the key from this browser|apagar a chave deste navegador|borrar la clave de este navegador", {}, "me.cloud.forget_key()")
+
+  # ==================== requests ====================
+  at("web")
+  let methods = "GET=GET;POST=POST;PUT=PUT;PATCH=PATCH;DELETE=DELETE"
+  let parts = {m: pick("GET", methods), u: txt("https://api.github.com/repos/iagolirapasssos/cordel"), b: any(""), n: txt("answer|resposta|respuesta")}
+  let name = {n: txt("answer|resposta|respuesta")}
+  let cors = "The service has to accept requests from pages (CORS). Never put a secret password here: who opens the project can read it.|O serviço precisa aceitar pedidos de páginas (CORS). Nunca ponha uma senha secreta aqui: quem abrir o projeto consegue ler.|El servicio debe aceptar peticiones de páginas (CORS). Nunca pongas una contraseña secreta aquí: quien abra el proyecto puede leerla."
+  go("ask", "[m] (u) with the body (b), call it (n) and wait|[m] (u) com o corpo (b), chamar de (n) e esperar|[m] (u) con el cuerpo (b), llamarla (n) y esperar", parts, "await me.web.ask(\"$m\", $~u, $~b, $~n)", tip(cors, {look: {icon: "public"}}))
+  go("send", "[m] (u) with the body (b) and call it (n)|[m] (u) com o corpo (b) e chamar de (n)|[m] (u) con el cuerpo (b) y llamarla (n)", parts, "me.web.send(\"$m\", $~u, $~b, $~n)", tip(cors))
+  when("when", "when the answer of [n] arrives|quando chegar a resposta de [n]|cuando llegue la respuesta de [n]", {n: word(T("answer|resposta|respuesta"))}, "mark_chat_unread", "web:", ["n"])
+  when("when_bad", "when [n] goes wrong|quando [n] der errado|cuando [n] salga mal", {n: word(T("answer|resposta|respuesta"))}, "error", "web_bad:", ["n"])
+  get("answer", "text", "answer of (n)|resposta de (n)|respuesta de (n)", name, "me.web.answer($~n)")
+  get("data", "any", "data in the answer of (n)|dados na resposta de (n)|datos en la respuesta de (n)", name, "me.web.data($~n)", tip("An object or a list, to use with the drawer Objects and JSON.|Um objeto ou uma lista, para usar com a gaveta Objetos e JSON.|Un objeto o una lista, para usar con el cajón Objetos y JSON."))
+  get("good", "bool", "did (n) go well?|(n) deu certo?|¿(n) salió bien?", name, "me.web.good($~n)")
+  get("status", "number", "number of the answer (n)|código da resposta (n)|código de la respuesta (n)", name, "me.web.status($~n)", tip("200 is right, 404 is not found.|200 é certo, 404 é não encontrado.|200 es correcto, 404 es no encontrado."))
+  get("why", "text", "what went wrong in (n)|o que deu errado em (n)|qué salió mal en (n)", name, "me.web.why($~n)")
+  get("busy", "bool", "is (n) still waiting?|(n) ainda está esperando?|¿(n) todavía espera?", name, "me.web.busy($~n)")
+  go("header", "use the header (h) with (v)|usar o cabeçalho (h) com (v)|usar la cabecera (h) con (v)", {h: txt("Accept"), v: txt("application/json")}, "me.web.header($~h, $~v)")
+  go("clear", "clear the headers|limpar os cabeçalhos|limpiar las cabeceras", {}, "me.web.clear()")
+  get("with", "text", "address (u) with (p)|endereço (u) com (p)|dirección (u) con (p)", {u: txt("https://example.com/search"), p: any("\{\"q\": \"velo\"\}")}, "me.web.with_($~u, $~p)", tip("An object becomes ?q=velo.|Um objeto vira ?q=velo.|Un objeto se vuelve ?q=velo."))
+  get("code", "text", "(x) ready for an address|(x) pronto para um endereço|(x) listo para una dirección", {x: txt("good morning|bom dia|buenos días")}, "me.web.code($~x)")
+  go("signs", "translate (x) into Libras, by VLibras|traduzir (x) para Libras, pelo VLibras|traducir (x) a Libras, por VLibras", {x: txt("bom dia")}, "await me.web.signs($~x)", tip("Gives the sentence in the order of the Brazilian sign language, in the answer called Libras. It is a public service of the Brazilian government.|Dá a frase na ordem da Língua Brasileira de Sinais (glosa), na resposta chamada Libras. É um serviço público do governo brasileiro.|Da la frase en el orden de la lengua de señas brasileña, en la respuesta llamada Libras. Es un servicio público del gobierno brasileño."))
+
+  # ==================== objects and JSON ====================
+  at("json")
+  let hero = any("\{\"name\": \"Ana\", \"bag\": [\"key\", \"map\"]\}")
+  let list = any("[1, 2, 3]")
+  get("object", "any", "object with (a): (x), (b): (y)|objeto com (a): (x), (b): (y)|objeto con (a): (x), (b): (y)", {a: txt("name|nome|nombre"), x: any("Ana"), b: txt("points|pontos|puntos"), y: any("10")}, "me.json.object($~a, $~x, $~b, $~y)", {look: {icon: "data_object"}})
+  get("empty", "any", "empty [w]|[w] vazio(a)|[w] vacío(a)", {w: pick("object", "object=object|objeto|objeto;list=list|lista|lista")}, "me.json.empty(\"$w\")")
+  get("get", "any", "(p) of (x)|(p) de (x)|(p) de (x)", {p: txt("name"), x: hero}, "me.json.get($~p, $~x)", {label: T("a value of an object|um valor de um objeto|un valor de un objeto"), tip: T("Points go inside: bag.0 is the first thing of the bag.|Pontos entram nele: bag.0 é a primeira coisa da mochila.|Los puntos entran: bag.0 es la primera cosa de la mochila.")})
+  get("with", "any", "(x) with (p) = (v)|(x) com (p) = (v)|(x) con (p) = (v)", {x: hero, p: txt("points|pontos|puntos"), v: any("10")}, "me.json.with_($~x, $~p, $~v)", {label: T("an object with something changed|um objeto com algo mudado|un objeto con algo cambiado")})
+  get("without", "any", "(x) without (p)|(x) sem (p)|(x) sin (p)", {x: hero, p: txt("name")}, "me.json.without($~x, $~p)", {label: T("an object without something|um objeto sem algo|un objeto sin algo")})
+  get("has", "bool", "does (x) have (p)?|(x) tem (p)?|¿(x) tiene (p)?", {x: hero, p: txt("name")}, "me.json.has($~x, $~p)")
+  get("keys", "list", "names in (x)|nomes em (x)|nombres en (x)", {x: hero}, "me.json.keys_($~x)")
+  get("values", "list", "values in (x)|valores em (x)|valores en (x)", {x: hero}, "me.json.values_($~x)")
+  get("size", "number", "how many things in (x)|quantas coisas em (x)|cuántas cosas en (x)", {x: hero}, "me.json.size($~x)")
+  get("item", "any", "item (n) of (x)|item (n) de (x)|elemento (n) de (x)", {n: num(1), x: list}, "me.json.item($~n, $~x)", {label: T("an item of a list|um item de uma lista|un elemento de una lista")})
+  get("plus", "list", "(x) and (v) at the end|(x) e (v) no final|(x) y (v) al final", {x: list, v: any("4")}, "me.json.plus($~x, $~v)", {label: T("a list with one more|uma lista com mais um|una lista con uno más")})
+  get("split", "list", "list with (t) cut at each (s)|lista com (t) cortado em cada (s)|lista con (t) cortado en cada (s)", {t: txt("red;green;blue|vermelho;verde;azul|rojo;verde;azul"), s: txt(";")}, "me.json.split($~t, $~s)")
+  get("read", "any", "read the text (t) as data|ler o texto (t) como dados|leer el texto (t) como datos", {t: txt("\{\"a\": 1\}")}, "me.json.read($~t)")
+  get("text", "text", "(x) as text|(x) como texto|(x) como texto", {x: hero}, "me.json.text($~x)")
+  get("pretty", "text", "(x) as text, in many lines|(x) como texto, em várias linhas|(x) como texto, en varias líneas", {x: hero}, "me.json.pretty($~x)")
+  get("valid", "bool", "is (t) right JSON?|(t) é um JSON certo?|¿(t) es un JSON correcto?", {t: txt("\{\"a\": 1\}")}, "me.json.valid($~t)")
+
+  # ==================== database ====================
+  at("store", "Keys|Chaves|Claves")
+  let key = first => txt(first)
+  go("save", "save (v) in the key (k)|guardar (v) na chave (k)|guardar (v) en la clave (k)", {v: any("10"), k: key("points|pontos|puntos")}, "me.store.save($~k, $~v)", {look: {icon: "database"}, tip: T("It stays in this device, also after the game closes.|Fica neste aparelho, também depois que o jogo fecha.|Queda en este aparato, también después de cerrar el juego.")})
+  get("read", "any", "key (k), or (o)|chave (k), ou (o)|clave (k), o (o)", {k: key("points|pontos|puntos"), o: any("0")}, "me.store.read($~k, $~o)", {label: T("a saved key|uma chave guardada|una clave guardada")})
+  go("add", "add (n) to the key (k)|somar (n) à chave (k)|sumar (n) a la clave (k)", {n: num(1), k: key("points|pontos|puntos")}, "me.store.add($~n, $~k)")
+  go("set_field", "in the key (k), change (p) to (v)|na chave (k), mudar (p) para (v)|en la clave (k), cambiar (p) a (v)", {k: key("hero|herói|héroe"), p: txt("life|vida|vida"), v: any("3")}, "me.store.set_field($~k, $~p, $~v)")
+  get("field", "any", "(p) in the key (k)|(p) na chave (k)|(p) en la clave (k)", {p: txt("life|vida|vida"), k: key("hero|herói|héroe")}, "me.store.field($~p, $~k)", {label: T("a part of a saved key|uma parte de uma chave guardada|una parte de una clave guardada")})
+  get("has", "bool", "does the key (k) exist?|a chave (k) existe?|¿existe la clave (k)?", {k: key("points|pontos|puntos")}, "me.store.has($~k)")
+  go("remove", "erase the key (k)|apagar a chave (k)|borrar la clave (k)", {k: key("points|pontos|puntos")}, "me.store.remove($~k)")
+  get("keys", "list", "all the keys|todas as chaves|todas las claves", {}, "me.store.keys")
+  get("values", "list", "all the values|todos os valores|todos los valores", {}, "me.store.values")
+  when("when", "when the key [k] changes|quando a chave [k] mudar|cuando cambie la clave [k]", {k: word(T("points|pontos|puntos"))}, "database", "store:", ["k"])
+  when("when_any", "when something is saved|quando algo for guardado|cuando se guarde algo", {}, "database", "store_any", [])
+  get("last_key", "text", "last key that changed|última chave que mudou|última clave que cambió", {}, "me.store.last_key")
+  get("last_value", "any", "last value that was saved|último valor guardado|último valor guardado", {}, "me.store.last_value")
+  at("store", "Tables|Tabelas|Tablas")
+  let table = {t: txt("players|jogadores|jugadores")}
+  let field = first => txt(first)
+  let hows = pick("is", "is=is|é|es;not=is not|não é|no es;more=is more than|é maior que|es mayor que;less=is less than|é menor que|es menor que;has=has|contém|contiene")
+  go("insert", "put in the table (t) the line (x)|pôr na tabela (t) a linha (x)|poner en la tabla (t) la fila (x)", {...table, x: any("\{\"name\": \"Ana\", \"points\": 10\}")}, "me.store.insert($~t, $~x)", {look: {icon: "table_rows"}, tip: T("Each line gets its own number, called id.|Cada linha ganha um número próprio, chamado id.|Cada fila recibe su propio número, llamado id.")})
+  get("rows", "list", "all the lines of (t)|todas as linhas de (t)|todas las filas de (t)", table, "me.store.rows($~t)")
+  get("find", "list", "lines of (t) where (f) [h] (v)|linhas de (t) onde (f) [h] (v)|filas de (t) donde (f) [h] (v)", {...table, f: field("points"), h: hows, v: any("5")}, "me.store.find($~t, $~f, \"$h\", $~v)")
+  get("sorted", "list", "lines of (t) sorted by (f) [w]|linhas de (t) em ordem de (f) [w]|filas de (t) ordenadas por (f) [w]", {...table, f: field("points"), w: pick("down", "up=from small to big|do menor ao maior|de menor a mayor;down=from big to small|do maior ao menor|de mayor a menor")}, "me.store.sorted($~t, $~f, \"$w\")")
+  get("row", "any", "line of (t) with the id (i)|linha de (t) com o id (i)|fila de (t) con el id (i)", {...table, i: num(1)}, "me.store.row($~t, $~i)")
+  go("put", "in (t), line with the id (i), change (f) to (v)|em (t), linha com o id (i), mudar (f) para (v)|en (t), fila con el id (i), cambiar (f) a (v)", {...table, i: num(1), f: field("points"), v: any("20")}, "me.store.put($~t, $~i, $~f, $~v)")
+  go("drop", "erase from (t) the line with the id (i)|apagar de (t) a linha com o id (i)|borrar de (t) la fila con el id (i)", {...table, i: num(1)}, "me.store.drop($~t, $~i)")
+  get("count", "number", "how many lines in (t)|quantas linhas em (t)|cuántas filas en (t)", table, "me.store.count($~t)")
+  get("math", "number", "[w] of (f) in (t)|[w] de (f) em (t)|[w] de (f) en (t)", {w: pick("sum", "sum=sum|soma|suma;average=average|média|promedio;most=biggest|maior|mayor;least=smallest|menor|menor"), f: field("points"), ...table}, "me.store.math(\"$w\", $~f, $~t)", {label: T("sum, average... of a table|soma, média... de uma tabela|suma, promedio... de una tabla")})
+  get("last_id", "number", "id of the last line|id da última linha|id de la última fila", {}, "me.store.last_id")
+  go("empty", "empty the table (t)|esvaziar a tabela (t)|vaciar la tabla (t)", table, "me.store.empty($~t)")
+  at("store", "The whole database|O banco inteiro|La base entera")
+  go("use", "use the database (n)|usar o banco (n)|usar la base (n)", {n: txt("main")}, "me.store.use_($~n)", tip("One for each player, for example.|Um para cada jogador, por exemplo.|Una para cada jugador, por ejemplo."))
+  get("name", "text", "name of the database|nome do banco|nombre de la base", {}, "me.store.name")
+  get("all", "text", "the database as text|o banco como texto|la base como texto", {}, "me.store.all")
+  go("load", "[h] the database with the text (x)|[h] o banco com o texto (x)|[h] la base con el texto (x)", {h: pick("join", "join=fill|completar|completar;replace=replace|trocar|reemplazar"), x: any("\{\"points\": 10\}")}, "me.store.load($~x, \"$h\")")
+  go("clear", "erase the whole database|apagar o banco inteiro|borrar toda la base", {}, "me.store.clear()")
+
+  # ==================== secrets ====================
+  at("secret")
+  let msg = any("meet me at the bridge|me encontre na ponte|nos vemos en el puente")
+  let pass = txt("open sesame|abre-te sésamo|ábrete sésamo")
+  get("lock", "text", "lock (x) with the password (s)|trancar (x) com a senha (s)|cerrar (x) con la contraseña (s)", {x: msg, s: pass}, "me.secret.lock($~x, $~s)", {look: {icon: "lock"}, tip: T("AES-GCM with 256 bits. Without the password nobody reads it. Each time the result is different.|AES-GCM de 256 bits. Sem a senha ninguém lê. A cada vez o resultado é diferente.|AES-GCM de 256 bits. Sin la contraseña nadie lo lee. Cada vez el resultado es distinto.")})
+  get("open", "any", "open (x) with the password (s)|abrir (x) com a senha (s)|abrir (x) con la contraseña (s)", {x: any(""), s: pass}, "me.secret.open($~x, $~s)", tip("Empty when the password is wrong.|Vazio quando a senha está errada.|Vacío cuando la contraseña es incorrecta."))
+  get("hash", "text", "SHA-256 of (x)|SHA-256 de (x)|SHA-256 de (x)", {x: msg}, "me.secret.hash($~x)", tip("The fingerprint of a text: any change makes another one.|A impressão digital de um texto: qualquer mudança gera outra.|La huella digital de un texto: cualquier cambio produce otra."))
+  get("stamp", "text", "HMAC of (x) with the key (s)|HMAC de (x) com a chave (s)|HMAC de (x) con la clave (s)", {x: msg, s: pass}, "me.secret.stamp($~x, $~s)")
+  go("pair", "make a pair of keys|criar um par de chaves|crear un par de claves", {}, "await me.secret.pair()", tip("The private one signs, and stays with you. The public one checks, and can be given to everybody.|A privada assina, e fica com você. A pública confere, e pode ser dada a todos.|La privada firma, y se queda contigo. La pública comprueba, y puede darse a todos."))
+  get("key", "text", "[w] key|chave [w]|clave [w]", {w: pick("public", "public=public|pública|pública;private=private|privada|privada")}, "me.secret.key(\"$w\")")
+  go("sign", "sign (x) with the private key (k)|assinar (x) com a chave privada (k)|firmar (x) con la clave privada (k)", {x: msg, k: txt("")}, "await me.secret.sign($~x, $~k)")
+  get("signature", "text", "signature|assinatura|firma", {}, "me.secret.signature")
+  go("check", "check the signature (s) of (x) with the public key (k)|conferir a assinatura (s) de (x) com a chave pública (k)|comprobar la firma (s) de (x) con la clave pública (k)", {s: txt(""), x: msg, k: txt("")}, "await me.secret.check($~s, $~x, $~k)")
+  get("right", "bool", "is the signature right?|a assinatura está certa?|¿la firma es correcta?", {}, "me.secret.right")
+  get("password", "text", "strong password with (n) letters|senha forte com (n) letras|contraseña fuerte de (n) letras", {n: num(16)}, "me.secret.password($~n)")
+  get("token", "text", "random token of (n) bytes|código aleatório de (n) bytes|código aleatorio de (n) bytes", {n: num(16)}, "me.secret.token($~n)")
+  get("uuid", "text", "new unique id|novo identificador único|nuevo identificador único", {}, "me.secret.uuid()")
+  get("same", "bool", "are the secrets (a) and (b) the same?|os segredos (a) e (b) são iguais?|¿los secretos (a) y (b) son iguales?", {a: txt("a"), b: txt("a")}, "me.secret.same($~a, $~b)")
+  get("code", "text", "(x) in [w]|(x) em [w]|(x) en [w]", {x: msg, w: pick("64", "64=Base64;hex=hexadecimal")}, "me.secret.code($~x, \"$w\")", {label: T("a text in Base64 or hexadecimal|um texto em Base64 ou hexadecimal|un texto en Base64 o hexadecimal")})
+  get("decode", "text", "text that was in [w]: (x)|texto que estava em [w]: (x)|texto que estaba en [w]: (x)", {w: pick("64", "64=Base64;hex=hexadecimal"), x: txt("b2zDoQ==")}, "me.secret.decode($~x, \"$w\")")
+
+  # ==================== App Inventor and Kodular ====================
+  at("phone")
+  let ev = first => txt(first)
+  get("inside", "bool", "am I inside an app?|estou dentro de um app?|¿estoy dentro de una app?", {}, "me.phone.inside", {look: {icon: "mobile_3"}, tip: T("True in the WebViewer of MIT App Inventor or Kodular.|Verdadeiro no WebViewer do MIT App Inventor ou do Kodular.|Verdadero en el WebViewer de MIT App Inventor o Kodular.")})
+  go("say", "send the text (t) to the app|enviar o texto (t) para o app|enviar el texto (t) a la app", {t: any("hello|olá|hola")}, "me.phone.say($~t)", tip("In the app: when WebViewer.WebViewStringChange.|No app: quando WebViewer.WebViewStringChange.|En la app: cuando WebViewer.WebViewStringChange."))
+  go("event", "send the event (n) with (d) to the app|enviar o evento (n) com (d) para o app|enviar el evento (n) con (d) a la app", {n: ev("points|pontos|puntos"), d: any("10")}, "me.phone.event($~n, $~d)", tip("The app receives \{\"kind\":\"event\",\"name\":...,\"data\":...\}.|O app recebe \{\"kind\":\"event\",\"name\":...,\"data\":...\}.|La app recibe \{\"kind\":\"event\",\"name\":...,\"data\":...\}."))
+  go("act", "ask the app to [a] (v)|pedir ao app para [a] (v)|pedir a la app que [a] (v)", {a: pick("toast", "toast=show a notice|mostrar um aviso|mostrar un aviso;vibrate=vibrate (ms)|vibrar (ms)|vibrar (ms);open=open the link|abrir o link|abrir el enlace;share=share|compartilhar|compartir;speak=speak|falar|hablar;copy=copy|copiar|copiar;notify=notify|notificar|notificar;screen=open the screen|abrir a tela|abrir la pantalla;close=close|fechar|cerrar"), v: any("hello|olá|hola")}, "me.phone.act(\"$a\", $~v)")
+  go("ask", "ask the app for (n) with (d) and wait|pedir (n) ao app com (d) e esperar|pedir (n) a la app con (d) y esperar", {n: ev("location|localização|ubicación"), d: any("")}, "await me.phone.ask($~n, $~d)", tip("The app answers with WebViewer.RunJavaScript: cordelApp.answer(id, value).|O app responde com WebViewer.RunJavaScript: cordelApp.answer(id, valor).|La app responde con WebViewer.RunJavaScript: cordelApp.answer(id, valor)."))
+  get("answer", "any", "answer of the app|resposta do app|respuesta de la app", {}, "me.phone.answer")
+  get("got", "bool", "did the app answer?|o app respondeu?|¿la app respondió?", {}, "me.phone.got")
+  go("save", "save (v) in the app with the tag (t)|guardar (v) no app com a etiqueta (t)|guardar (v) en la app con la etiqueta (t)", {v: any("10"), t: txt("record|recorde|récord")}, "me.phone.save($~t, $~v)", tip("For the TinyDB of the app: it receives tinydb_save.|Para o TinyDB do app: ele recebe tinydb_save.|Para el TinyDB de la app: recibe tinydb_save."))
+  go("read", "read from the app the tag (t) and wait|ler do app a etiqueta (t) e esperar|leer de la app la etiqueta (t) y esperar", {t: txt("record|recorde|récord")}, "await me.phone.read($~t)")
+  when("when", "when the app sends the event [n]|quando o app mandar o evento [n]|cuando la app mande el evento [n]", {n: word(T("back|voltar|volver"))}, "mobile_3", "phone:", ["n"], tip("In the app: WebViewer.RunJavaScript with cordelApp('back', 10).|No app: WebViewer.RunJavaScript com cordelApp('voltar', 10).|En la app: WebViewer.RunJavaScript con cordelApp('volver', 10)."))
+  when("when_text", "when the app sends a text|quando o app mandar um texto|cuando la app mande un texto", {}, "mobile_3", "phone_text", [])
+  get("text", "text", "text of the app|texto do app|texto de la app", {}, "me.phone.text")
+  get("name", "text", "name of the event of the app|nome do evento do app|nombre del evento de la app", {}, "me.phone.name")
+  get("data", "any", "data of the event of the app|dados do evento do app|datos del evento de la app", {}, "me.phone.data")
+  get("string", "text", "WebViewString of the app|WebViewString do app|WebViewString de la app", {}, "me.phone.string")
+  get("param", "text", "(n) in the address of the page|(n) no endereço da página|(n) en la dirección de la página", {n: txt("level|fase|nivel")}, "me.phone.param($~n)", {label: T("a value of the address|um valor do endereço|un valor de la dirección"), tip: T("game.html?level=2 gives 2.|game.html?fase=2 dá 2.|game.html?nivel=2 da 2.")})
+  go("pretend", "pretend that the app sent (n) with (d)|fingir que o app mandou (n) com (d)|fingir que la app mandó (n) con (d)", {n: ev("back|voltar|volver"), d: any("")}, "me.phone.pretend($~n, $~d)", tip("To test here, without the app.|Para testar aqui, sem o app.|Para probar aquí, sin la app."))
+
+  # ==================== sites and the device ====================
+  at("site", "A site in the stage|Um site no palco|Un sitio en el escenario")
+  go("open", "open the site (u)|abrir o site (u)|abrir el sitio (u)", {u: txt("https://example.com")}, "me.site.open($~u)", {look: {icon: "web"}, tip: T("Many sites do not let other pages show them.|Muitos sites não deixam outras páginas mostrá-los.|Muchos sitios no dejan que otras páginas los muestren.")})
+  go("html", "open this HTML (c)|abrir este HTML (c)|abrir este HTML (c)", {c: txt("<h1>Hello!</h1>|<h1>Olá!</h1>|<h1>¡Hola!</h1>")}, "me.site.html($~c)")
+  go("place", "put the site at x (x) y (y), (w) wide and (h) tall|pôr o site em x (x) y (y), largura (w) e altura (h)|poner el sitio en x (x) y (y), ancho (w) y alto (h)", {x: num(0), y: num(0), w: num(360), h: num(260)}, "me.site.place($~x, $~y, $~w, $~h)")
+  go("fill", "the site fills the stage|o site ocupa o palco inteiro|el sitio ocupa todo el escenario", {}, "me.site.fill()")
+  go("follow", "the site covers me|o site cobre este ator|el sitio cubre a este actor", {}, "me.site.follow()", only)
+  go("style", "border of the site: color (c), (w) thick, corners (r)|borda do site: cor (c), espessura (w), cantos (r)|borde del sitio: color (c), grosor (w), esquinas (r)", {c: col("#1c2230"), w: num(2), r: num(12)}, "me.site.style($~c, $~w, $~r)")
+  go("zoom", "zoom of the site: (n) %|zoom do site: (n) %|zoom del sitio: (n) %", {n: num(100)}, "me.site.zoom($~n)")
+  go("show", "show the site [on]|mostrar o site [on]|mostrar el sitio [on]", {on: on()}, "me.site.show($on)")
+  go("say", "send (x) to the site|enviar (x) para o site|enviar (x) al sitio", {x: any("hello|olá|hola")}, "me.site.say($~x)", tip("Your page receives it in the event message.|A sua página recebe no evento message.|Tu página lo recibe en el evento message."))
+  when("when_ready", "when the site opens|quando o site abrir|cuando se abra el sitio", {}, "web", "site_ready", [])
+  when("when_text", "when the site sends something|quando o site mandar algo|cuando el sitio mande algo", {}, "web", "site_text", [], tip("In your page: parent.postMessage('hello', '*').|Na sua página: parent.postMessage('olá', '*').|En tu página: parent.postMessage('hola', '*')."))
+  get("text", "text", "what the site sent|o que o site mandou|lo que mandó el sitio", {}, "me.site.text")
+  get("ready", "bool", "did the site open?|o site abriu?|¿se abrió el sitio?", {}, "me.site.ready")
+  get("url", "text", "address of the site|endereço do site|dirección del sitio", {}, "me.site.url")
+  go("close", "close the site|fechar o site|cerrar el sitio", {}, "me.site.close()")
+  at("site", "The device|O aparelho|El aparato")
+  go("out", "open (u) in another tab|abrir (u) em outra aba|abrir (u) en otra pestaña", {u: txt("https://example.com")}, "me.site.out($~u)")
+  go("copy", "copy the text (t)|copiar o texto (t)|copiar el texto (t)", {t: txt("Look at my game!|Veja meu jogo!|¡Mira mi juego!")}, "me.site.copy($~t)")
+  go("share", "share (n), (t), link (u)|compartilhar (n), (t), link (u)|compartir (n), (t), enlace (u)", {n: txt("My game|Meu jogo|Mi juego"), t: txt("Play it!|Jogue!|¡Juégalo!"), u: txt("")}, "me.site.share($~n, $~t, $~u)")
+  go("buzz", "vibrate like (p)|vibrar assim (p)|vibrar así (p)", {p: txt("200 100 200")}, "me.site.buzz($~p)", tip("Milliseconds on, off, on...|Milissegundos ligado, desligado, ligado...|Milisegundos encendido, apagado, encendido..."))
+  get("info", "any", "[w] of the device|[w] do aparelho|[w] del aparato", {w: pick("system", "system=system|sistema|sistema;language=language|idioma|idioma;online=internet|internet|internet;width=width of the window|largura da janela|ancho de la ventana;height=height of the window|altura da janela|alto de la ventana;touch=touch screen|tela de toque|pantalla táctil;dark=dark mode|modo escuro|modo oscuro")}, "me.site.info(\"$w\")")
+
+  # ==================== ads ====================
+  at("ads")
+  go("from", "the ads come from [p]|os anúncios vêm de [p]|los anuncios vienen de [p]", {p: pick("none", "none=nowhere|lugar nenhum|ningún lugar;crazygames=CrazyGames|CrazyGames|CrazyGames;poki=Poki|Poki|Poki;app=the app (App Inventor)|o app (App Inventor)|la app (App Inventor)")}, "await me.ads.from(\"$p\")", {look: {icon: "campaign"}, tip: T("Choose the place where you will publish the game. Each place has its own rules, and approves the game first.|Escolha o lugar onde você vai publicar o jogo. Cada lugar tem as próprias regras, e aprova o jogo antes.|Elige el lugar donde publicarás el juego. Cada lugar tiene sus propias reglas, y aprueba el juego antes.")})
+  go("break", "show an ad between levels and wait|mostrar um anúncio entre fases e esperar|mostrar un anuncio entre niveles y esperar", {}, "await me.ads.show(\"break\")", tip("The game and its sounds stop while it shows.|O jogo e os sons param enquanto ele aparece.|El juego y sus sonidos se detienen mientras aparece."))
+  go("reward", "show an ad with a reward and wait|mostrar um anúncio com prêmio e esperar|mostrar un anuncio con premio y esperar", {}, "await me.ads.show(\"reward\")", tip("Only after the player presses a button that offers it.|Só depois que o jogador apertar um botão que ofereça isso.|Solo después de que el jugador pulse un botón que lo ofrezca."))
+  get("won", "bool", "did the player win the reward?|o jogador ganhou o prêmio?|¿el jugador ganó el premio?", {}, "me.ads.won")
+  when("when", "when an ad [w]|quando um anúncio [w]|cuando un anuncio [w]", {w: pick("reward", "reward=gives the reward|der o prêmio|dé el premio;open=starts|começar|empiece;close=ends|terminar|termine;bad=does not work|não funcionar|no funcione")}, "campaign", "ad:", ["w"])
+  go("least", "at least (s) seconds from one ad to the next|pelo menos (s) segundos entre um anúncio e outro|al menos (s) segundos entre un anuncio y otro", {s: num(60)}, "me.ads.least($~s)")
+  go("tell", "tell the place that the player [w]|avisar o lugar que o jogador [w]|avisar al lugar que el jugador [w]", {w: pick("start", "start=started to play|começou a jogar|empezó a jugar;stop=stopped playing|parou de jogar|dejó de jugar;happy=had a great moment|teve um grande momento|tuvo un gran momento")}, "me.ads.tell(\"$w\")")
+  get("ready", "bool", "are there ads here?|há anúncios aqui?|¿hay anuncios aquí?", {}, "me.ads.ready")
+  get("showing", "bool", "is an ad showing?|um anúncio está aparecendo?|¿se está mostrando un anuncio?", {}, "me.ads.showing")
+  get("place", "text", "place of the ads|lugar dos anúncios|lugar de los anuncios", {}, "me.ads.place")
+}

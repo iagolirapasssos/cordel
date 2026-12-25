@@ -1,0 +1,73 @@
+# Lends the pins of a Raspberry Pi to games made in Cordel Studio.
+#
+#   npm install -g velo-lang          (once)
+#   velo run cordel-pi.velo           only for this Raspberry
+#   velo run cordel-pi.velo network   also for the other computers of the network
+#
+# It shows an address and a code. Only who has the code moves the pins. Ctrl+C ends it.
+# Strength (PWM) and servos use pigpio: sudo apt install pigpio && sudo systemctl enable --now pigpiod
+use http
+use os
+use json
+use random
+
+let PORT = 8765
+let open_ = argv.includes("network")
+# tests run it with "pretend", in a computer without pins, and with a code of their own
+let pretend = argv.includes("pretend")
+let code = argv.find(a => a.startsWith("code="))?.slice(5) ?? str(random.int(100000, 999999))
+let has = cmd => os.run("sh", ["-c", "command -v " + cmd]).code == 0
+let tool = pretend ? "" : (has("pinctrl") ? "pinctrl" : (has("raspi-gpio") ? "raspi-gpio" : ""))
+let strong = not pretend and has("pigs") and os.run("pigs", ["t"]).code == 0
+let state = {}
+let modes = {}
+var wrong = 0
+
+fn say(cmd, args) {
+  let r = os.run(cmd, args)
+  if r.code != 0 { print("{cmd} {args.join(" ")}: {r.err.trim()}") }
+  return r.out
+}
+fn put(pin, how, v) {
+  if pin == "all" { for p, m in modes { if m != "in" { put(int(p), m == "servo" ? "off" : "out", 0) } }; return nil }
+  if not is_int(pin) or pin < 0 or pin > 27 { return nil }
+  state[pin] = v
+  if how == "pwm" or how == "servo" {
+    modes[pin] = how
+    if pretend { return nil }
+    if not strong { print("Strength and servos need pigpio: see the beginning of this file."); return nil }
+    if how == "pwm" { say("pigs", ["p", str(pin), str(clamp(round(v), 0, 255))]) } else { say("pigs", ["s", str(pin), str(round(500 + clamp(v, 0, 180) / 180 * 2000))]) }
+    return nil
+  }
+  if strong and (modes[pin] == "pwm" or modes[pin] == "servo") { say("pigs", [modes[pin] == "pwm" ? "p" : "s", str(pin), "0"]) }
+  modes[pin] = "out"
+  if tool != "" { say(tool, ["set", str(pin), "op", v == 1 ? "dh" : "dl"]) }
+}
+fn read(pin) {
+  if modes[pin] == nil {
+    modes[pin] = "in"
+    # with the resistor of the Raspberry: a button goes between the pin and 3V3
+    if tool != "" { say(tool, ["set", str(pin), "ip", "pd"]) }
+  }
+  if tool == "" { return state[pin] ?? 0 }
+  let t = say(tool, ["get", str(pin)])
+  return tool == "pinctrl" ? (t.includes("| hi") ? 1 : 0) : (t.includes("level=1") ? 1 : 0)
+}
+let DOOR = {"access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-private-network": "true"}
+http.serve(PORT, req => {
+  if req.method == "OPTIONS" { return {status: 204, body: "", headers: DOOR} }
+  if req.path != "/cordel" or req.method != "POST" { return {status: 404, body: "Cordel", headers: DOOR} }
+  var m = nil
+  try { m = json.parse(req.body) } catch e { return {status: 400, body: "?", headers: DOOR} }
+  if wrong >= 20 { return {status: 403, body: "Too many wrong codes. Start the program again.", headers: DOOR} }
+  if str(m.code) != code { wrong += 1; print("Somebody used a wrong code."); return {status: 403, body: "code", headers: DOOR} }
+  for x in (m.do ?? []).slice(0, 40) { put(x[0], str(x[1]), Number(x[2]) || 0) }
+  let pins = {}
+  for p in (m.read ?? []).slice(0, 28) { if is_int(p) and p >= 0 and p <= 27 { pins[p] = read(p) } }
+  return {json: {pins: pins}, body: "", headers: DOOR}
+}, host: open_ ? "0.0.0.0" : "127.0.0.1")
+let address = open_ ? os.run("hostname", ["-I"]).out.trim().split(" ")[0] : "localhost"
+print("Cordel in the Raspberry Pi{tool == "" ? " (no pins here: it only pretends)" : ""}")
+print("  address: {address}")
+print("  code:    {code}")
+print("Strength and servos: {strong ? "ready" : "no (install pigpio)"}. Ctrl+C ends.")

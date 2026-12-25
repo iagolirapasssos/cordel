@@ -1,0 +1,93 @@
+# MQTT 3.1.1 over a WebSocket: messages between devices, by topics. house/room/light
+# let m = Mqtt({url, open, got(topic, text), gone, user, pass})   m.connect()   m.publish(topic, text, keep)   m.subscribe("house/#")
+let bytes_of = t => [...new globalThis.TextEncoder().encode(str(t))]
+let text_of = b => new globalThis.TextDecoder().decode(globalThis.Uint8Array.from(b))
+let word = t => { let b = bytes_of(t); return [floor(b.length / 256), b.length % 256, ...b] }
+# the size of a packet, 7 bits in each byte
+pub fn packet(kind, body) {
+  let out = [kind]
+  var n = body.length
+  while true { let b = n % 128; n = floor(n / 128); out.push(n > 0 ? b + 128 : b); if n == 0 { break } }
+  return [...out, ...body]
+}
+# does house/room/light fit in house/+/light or in house/# ?
+pub fn fits(topic, filter) {
+  let t = str(topic).split("/")
+  let f = str(filter).split("/")
+  for i in 0..f.length {
+    if f[i] == "#" { return true }
+    if i >= t.length or f[i] != "+" and f[i] != t[i] { return false }
+  }
+  return t.length == f.length
+}
+pub class Mqtt {
+  fn init(o) {
+    self.o = o
+    self.ready = false
+    self.topics = []
+    self.buffer = []
+    self.n = 0
+    self.why = ""
+    self.id = "cordel-" + Math.random().toString(36).slice(2, 10)
+    self.make = o.make ?? (url => new window.WebSocket(url, "mqtt"))
+  }
+  fn connect() {
+    self.want = true
+    var s = nil
+    try { s = self.make(self.o.url) } catch e { self.why = str(e.message ?? e); self.o.gone?.(); return nil }
+    s.binaryType = "arraybuffer"
+    self.socket = s
+    self.buffer = []
+    s.onopen = () => {
+      let login = self.o.user != nil and self.o.user != ""
+      s.send(globalThis.Uint8Array.from(packet(0x10, [...word("MQTT"), 4, (login ? 0xC2 : 0x02), 0, 45, ...word(self.id), ...(login ? [...word(self.o.user), ...word(self.o.pass ?? "")] : [])])))
+    }
+    s.onmessage = e => { self.got([...new globalThis.Uint8Array(e.data)]) }
+    s.onclose = () => {
+      if not Object.is(self.socket, s) { return nil }
+      self.ready = false
+      clearInterval(self.clock)
+      self.o.gone?.()
+      # the internet comes and goes
+      if self.want { self.tries = min((self.tries ?? 0) + 1, 6); setTimeout(() => { if self.want and not self.ready { self.connect() } }, self.tries * 1500) }
+    }
+    s.onerror = () => { self.why = "no answer" }
+  }
+  fn send(kind, body) { if self.socket?.readyState == 1 { self.socket.send(globalThis.Uint8Array.from(packet(kind, body))) } }
+  fn got(bytes) {
+    self.buffer.push(...bytes)
+    while self.buffer.length >= 2 {
+      var size = 0
+      var k = 1
+      var at = 1
+      while true { if at >= self.buffer.length { return nil }; let b = self.buffer[at]; size += b % 128 * k; k *= 128; at += 1; if b < 128 { break } }
+      if self.buffer.length < at + size { return nil }
+      let m = self.buffer.splice(0, at + size)
+      let body = m.slice(at)
+      let kind = floor(m[0] / 16)
+      if kind == 2 {
+        if body[1] != 0 { self.why = ["", "protocol", "name", "server", "user or password", "not allowed"].at(body[1]) ?? "refused"; self.want = false; self.socket.close(); return nil }
+        self.ready = true
+        self.tries = 0
+        for t in self.topics { self.ask_for(t) }
+        self.clock = setInterval(() => self.send(0xC0, []), 30000)
+        self.o.open?.()
+      } else if kind == 3 {
+        let n = body[0] * 256 + body[1]
+        let quality = floor(m[0] / 2) % 4
+        let topic = text_of(body.slice(2, 2 + n))
+        if quality > 0 { self.send(0x40, body.slice(2 + n, 4 + n)) }
+        self.o.got?.(topic, text_of(body.slice(2 + n + (quality > 0 ? 2 : 0))))
+      }
+    }
+  }
+  fn ask_for(t) { self.n = self.n % 60000 + 1; self.send(0x82, [floor(self.n / 256), self.n % 256, ...word(t), 0]) }
+  fn subscribe(t) { if not self.topics.includes(t) { self.topics.push(t); if self.ready { self.ask_for(t) } } }
+  fn unsubscribe(t) { self.topics = self.topics.filter(x => x != t); self.n = self.n % 60000 + 1; self.send(0xA2, [floor(self.n / 256), self.n % 256, ...word(t)]) }
+  fn publish(t, text, keep = false) {
+    # a topic to write has no wildcards
+    let topic = str(t).replace(RegExp("[+#]", "g"), "")
+    if topic != "" { self.send(keep ? 0x31 : 0x30, [...word(topic), ...bytes_of(text)]) }
+  }
+  fn close() { self.want = false; clearInterval(self.clock); self.send(0xE0, []); self.socket?.close(); self.ready = false }
+}

@@ -1,0 +1,203 @@
+# The drawers of boards and devices: Arduino, micro:bit, ESP32 and Pico, LEGO SPIKE and EV3, Raspberry Pi, Makey Makey, Bluetooth, IoT.
+use "../wire/boards_py" { ICONS }
+use "./kit_tools" { T, extension, tools }
+
+let MORE = {board: true}
+pub let BOARD_EXTENSIONS = [
+  extension("ard", "developer_board", "#0f766e", "Arduino|Arduino|Arduino", "Lights, servos, buttons and sensors of an Arduino, live by the USB cable. Put the example StandardFirmata on it first.|LEDs, servos, botões e sensores de um Arduino, ao vivo pelo cabo USB. Grave antes o exemplo StandardFirmata.|LED, servos, botones y sensores de un Arduino, en vivo por el cable USB. Graba antes el ejemplo StandardFirmata.", MORE),
+  extension("mbit", "memory", "#7c3aed", "micro:bit|micro:bit|micro:bit", "The screen, the buttons, the movement and the pins of a micro:bit with MicroPython, by the USB cable.|A tela, os botões, o movimento e os pinos de um micro:bit com MicroPython, pelo cabo USB.|La pantalla, los botones, el movimiento y los pines de un micro:bit con MicroPython, por el cable USB.", MORE),
+  extension("esp", "settings_input_antenna", "#be123c", "ESP32 and Pico|ESP32 e Pico|ESP32 y Pico", "Pins, light strips, temperature, distance, touch and Wi-Fi of an ESP32 or a Raspberry Pi Pico with MicroPython.|Pinos, fitas de LED, temperatura, distância, toque e Wi-Fi de uma ESP32 ou de um Raspberry Pi Pico com MicroPython.|Pines, tiras de LED, temperatura, distancia, toque y wifi de una ESP32 o una Raspberry Pi Pico con MicroPython.", MORE),
+  extension("spike", "toys", "#a16207", "LEGO SPIKE|LEGO SPIKE|LEGO SPIKE", "Motors, sensors and the lights of the hub of a SPIKE Prime, by the USB cable.|Motores, sensores e as luzes do hub de um SPIKE Prime, pelo cabo USB.|Motores, sensores y las luces del hub de un SPIKE Prime, por el cable USB.", MORE),
+  extension("ev3", "precision_manufacturing", "#475569", "LEGO EV3|LEGO EV3|LEGO EV3", "Motors and sensors of an EV3 with its own system, by Bluetooth.|Motores e sensores de um EV3 com o sistema dele, por Bluetooth.|Motores y sensores de un EV3 con su propio sistema, por Bluetooth.", MORE),
+  extension("pi", "lan", "#be185d", "Raspberry Pi|Raspberry Pi|Raspberry Pi", "The pins of a Raspberry Pi in the same network. It needs a small program in Velo, that the guide gives.|Os pinos de um Raspberry Pi na mesma rede. Precisa de um pequeno programa em Velo, que está no guia.|Los pines de una Raspberry Pi en la misma red. Necesita un pequeño programa en Velo, que está en la guía.", MORE),
+  extension("makey", "touch_app", "#c2410c", "Makey Makey|Makey Makey|Makey Makey", "Bananas, foil and play dough become buttons. It works with any Makey Makey, without installing anything.|Bananas, papel-alumínio e massinha viram botões. Funciona com qualquer Makey Makey, sem instalar nada.|Bananas, papel de aluminio y plastilina se vuelven botones. Funciona con cualquier Makey Makey, sin instalar nada.", MORE),
+  extension("ble", "bluetooth", "#1d4ed8", "Bluetooth (BLE)|Bluetooth (BLE)|Bluetooth (BLE)", "Texts to and from a device with Bluetooth Low Energy: ESP32, HM-10, micro:bit with UART.|Textos de ida e volta com um aparelho Bluetooth Low Energy: ESP32, HM-10, micro:bit com UART.|Textos de ida y vuelta con un aparato Bluetooth Low Energy: ESP32, HM-10, micro:bit con UART.", MORE),
+  extension("cable", "cable", "#334155", "Classic Bluetooth and USB|Bluetooth clássico e USB|Bluetooth clásico y USB", "Texts to and from any serial port: HC-05, HC-06, an Arduino with your own program.|Textos de ida e volta com qualquer porta serial: HC-05, HC-06, um Arduino com o seu próprio programa.|Textos de ida y vuelta con cualquier puerto serie: HC-05, HC-06, un Arduino con tu propio programa.", MORE),
+  extension("iot", "sensors", "#0369a1", "Internet of Things|Internet das Coisas|Internet de las Cosas", "Devices and games that talk to each other by topics (MQTT), anywhere in the world.|Aparelhos e jogos que conversam entre si por tópicos (MQTT), em qualquer lugar do mundo.|Aparatos y juegos que hablan entre sí por temas (MQTT), en cualquier lugar del mundo.", MORE),
+]
+pub let BOARD_EVENTS = [["ard:", "ard.when", ["p", "w"]], ["mbit:", "mbit.when", "w"], ["esp:", "esp.when", ["p", "w"]], ["esp_touch:", "esp.when_touch", "p"], ["spike:push:", "spike.when_push", "p"], ["spike:", "spike.when_color", ["p", "c"]], ["ev3:", "ev3.when", "p"], ["pi:", "pi.when", ["p", "w"]],
+  ["makey:", "makey.when_order", "x"], ["ble_any", "ble.when", nil], ["ble_says:", "ble.when_says", "x"], ["cable_any", "cable.when", nil], ["cable_says:", "cable.when_says", "x"], ["iot_says:", "iot.when_says", ["t", "x"], "last"], ["iot:", "iot.when", "t"]]
+
+pub fn board_blocks(k) {
+  let {at, go, get, when, pick, ask, num, txt, any, col, on, tip} = tools(k)
+  let ICON = ICONS
+  let icons = keys(ICON).map(n => [n, T(ICON[n][1])])
+  let state = "on=on|ligado|encendido;off=off|desligado|apagado"
+  let pins = list => list.map(p => [str(p), str(p)])
+  # the pin can be chosen, or come from a block
+  let pin = (first, list) => ({type: ["number", "text"], editor: "choice", value: str(first), options: pins(list)})
+  let word = v => ({field: "text", value: v})
+  # the first and the last blocks of every board
+  let door = (id, icon, name, note) => {
+    go("connect", "connect the {name}|conectar: {name}|conectar: {name}", {}, "await me.{id}.connect()", tip(note, {look: {icon: icon}}))
+    get("ready", "bool", "is the {name} connected?|{name}: está conectado(a)?|{name}: ¿está conectado(a)?", {}, "me.{id}.ready")
+  }
+  let bye = (id, name) => go("close", "disconnect the {name}|desconectar: {name}|desconectar: {name}", {}, "me.{id}.close()")
+  let USB = "It works in Google Chrome and Microsoft Edge, on a computer. The browser asks which board it is.|Funciona no Google Chrome e no Microsoft Edge, no computador. O navegador pergunta qual é a placa.|Funciona en Google Chrome y Microsoft Edge, en la computadora. El navegador pregunta cuál es la placa."
+
+  # ==================== Arduino ====================
+  at("ard")
+  let ARD = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+  let PWM = [3, 5, 6, 9, 10, 11]
+  door("ard", "developer_board", "Arduino", "First put this on the board, in the Arduino IDE: File, Examples, Firmata, StandardFirmata.|Antes, grave na placa, pela IDE do Arduino: Arquivo, Exemplos, Firmata, StandardFirmata.|Antes, graba en la placa, con el IDE de Arduino: Archivo, Ejemplos, Firmata, StandardFirmata.")
+  go("write", "pin (p) [on]|pino (p) [on]|pin (p) [on]", {p: pin(13, ARD), on: on()}, "me.ard.write($~p, $on)", tip("The pin 13 has a light on the board.|O pino 13 tem um LED na própria placa.|El pin 13 tiene un LED en la propia placa."))
+  go("pwm", "pin (p) with (n) % of strength|pino (p) com (n) % de força|pin (p) con (n) % de fuerza", {p: pin(9, PWM), n: num(50)}, "me.ard.pwm($~p, $~n)", tip("Lights that shine less, motors that turn slowly. In the Uno: pins 3, 5, 6, 9, 10 and 11.|Luz mais fraca, motor mais devagar. No Uno: pinos 3, 5, 6, 9, 10 e 11.|Luz más débil, motor más lento. En el Uno: pines 3, 5, 6, 9, 10 y 11."))
+  go("servo", "servo in the pin (p) to (a) degrees|servo no pino (p) em (a) graus|servo en el pin (p) a (a) grados", {p: pin(9, ARD), a: num(90)}, "me.ard.servo($~p, $~a)")
+  when("when", "when the pin [p] turns [w]|quando o pino [p] ficar [w]|cuando el pin [p] quede [w]", {p: pick("2", pins(ARD)), w: pick("on", state)}, "electric_bolt", "ard:", ["p", "w"])
+  get("pin", "bool", "is the pin (p) on?|o pino (p) está ligado?|¿el pin (p) está encendido?", {p: pin(2, ARD)}, "me.ard.pin($~p)")
+  get("button", "bool", "is the button in the pin (p) pressed?|o botão no pino (p) está apertado?|¿el botón en el pin (p) está pulsado?", {p: pin(2, ARD)}, "me.ard.button($~p)", tip("A button between the pin and GND, without a resistor.|Um botão entre o pino e o GND, sem resistor.|Un botón entre el pin y GND, sin resistencia."))
+  get("value", "number", "value of the pin (p) (0 to 1023)|valor do pino (p) (0 a 1023)|valor del pin (p) (0 a 1023)", {p: pin("A0", ["A0", "A1", "A2", "A3", "A4", "A5"])}, "me.ard.value($~p)")
+  bye("ard", "Arduino")
+
+  # ==================== micro:bit ====================
+  at("mbit")
+  let MB = [0, 1, 2, 8, 12, 13, 14, 15, 16]
+  let happens = "a=button A|botão A|botón A;b=button B|botão B|botón B;logo=touch on the logo|toque no logo|toque en el logo;shake=shake|chacoalhar|agitar;up=logo up|logo para cima|logo hacia arriba;down=logo down|logo para baixo|logo hacia abajo;left=tilt left|inclinar para a esquerda|inclinar a la izquierda;right=tilt right|inclinar para a direita|inclinar a la derecha;face up=face up|tela para cima|pantalla hacia arriba;face down=face down|tela para baixo|pantalla hacia abajo;freefall=falling|caindo|cayendo"
+  door("mbit", "memory", "micro:bit", "The micro:bit needs MicroPython: send any program to it once from python.microbit.org.|O micro:bit precisa do MicroPython: envie qualquer programa para ele uma vez por python.microbit.org.|El micro:bit necesita MicroPython: envíale cualquier programa una vez desde python.microbit.org.")
+  when("when", "when the micro:bit feels [w]|quando o micro:bit sentir [w]|cuando el micro:bit sienta [w]", {w: pick("a", happens)}, "touch_app", "mbit:", ["w"])
+  go("text", "write (t) on the screen|escrever (t) na tela|escribir (t) en la pantalla", {t: txt("Hello!|Oi!|¡Hola!")}, "me.mbit.text($~t)")
+  go("icon", "show [i]|mostrar [i]|mostrar [i]", {i: pick("heart", icons)}, "me.mbit.icon(\"$i\")")
+  go("picture", "show the lights (t)|mostrar os LEDs (t)|mostrar los LED (t)", {t: txt("90009 09090 00900 09090 90009")}, "me.mbit.picture($~t)", tip("Five lines of five numbers, from 0 (off) to 9 (strong).|Cinco linhas de cinco números, de 0 (apagado) a 9 (forte).|Cinco líneas de cinco números, de 0 (apagado) a 9 (fuerte)."))
+  go("light", "light x (x) y (y) with (v)|LED x (x) y (y) com (v)|LED x (x) y (y) con (v)", {x: num(2), y: num(2), v: num(9)}, "me.mbit.light($~x, $~y, $~v)", tip("x and y from 0 to 4. The strength goes from 0 to 9.|x e y de 0 a 4. A força vai de 0 a 9.|x e y de 0 a 4. La fuerza va de 0 a 9."))
+  go("clear", "clear the screen|apagar a tela|borrar la pantalla", {}, "me.mbit.clear()")
+  go("tone", "play (f) Hz for (s) seconds|tocar (f) Hz por (s) segundos|tocar (f) Hz por (s) segundos", {f: num(440), s: num(0.3)}, "me.mbit.tone($~f, $~s)")
+  go("write", "pin (p) [on]|pino (p) [on]|pin (p) [on]", {p: pin(0, MB), on: on()}, "me.mbit.write($~p, $on)")
+  go("pwm", "pin (p) with (n) % of strength|pino (p) com (n) % de força|pin (p) con (n) % de fuerza", {p: pin(0, MB), n: num(50)}, "me.mbit.pwm($~p, $~n)")
+  go("servo", "servo in the pin (p) to (a) degrees|servo no pino (p) em (a) graus|servo en el pin (p) a (a) grados", {p: pin(0, MB), a: num(90)}, "me.mbit.servo($~p, $~a)")
+  get("is", "bool", "is the micro:bit feeling [w]?|o micro:bit está sentindo [w]?|¿el micro:bit siente [w]?", {w: pick("a", happens)}, "me.mbit.is_(\"$w\")")
+  get("accel", "number", "movement of the micro:bit in [a]|movimento do micro:bit em [a]|movimiento del micro:bit en [a]", {a: pick("x", "x=x|x|x;y=y|y|y;z=z|z|z")}, "me.mbit.accel(\"$a\")", tip("From -2000 to 2000. Tilting to the side changes x.|De -2000 a 2000. Inclinar para o lado muda o x.|De -2000 a 2000. Inclinar de lado cambia el x."))
+  get("heat", "number", "temperature of the micro:bit|temperatura do micro:bit|temperatura del micro:bit", {}, "me.mbit.heat")
+  get("bright", "number", "light over the micro:bit (0 to 100)|luz sobre o micro:bit (0 a 100)|luz sobre el micro:bit (0 a 100)", {}, "me.mbit.bright")
+  get("loud", "number", "noise in the micro:bit (0 to 100)|barulho no micro:bit (0 a 100)|ruido en el micro:bit (0 a 100)", {}, "me.mbit.loud", tip("Only in the micro:bit V2.|Só no micro:bit V2.|Solo en el micro:bit V2."))
+  get("touched", "bool", "is the pin (p) touched?|o pino (p) está sendo tocado?|¿tocan el pin (p)?", {p: pin(0, [0, 1, 2])}, "me.mbit.touched($~p)")
+  get("value", "number", "value of the pin (p) (0 to 1023)|valor do pino (p) (0 a 1023)|valor del pin (p) (0 a 1023)", {p: pin(0, [0, 1, 2, 3, 4, 10])}, "me.mbit.value($~p)")
+  bye("mbit", "micro:bit")
+
+  # ==================== ESP32 and Pico ====================
+  at("esp")
+  let EP = [2, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, 34, 35]
+  door("esp", "settings_input_antenna", "ESP32", "The board needs MicroPython, from micropython.org.|A placa precisa do MicroPython, de micropython.org.|La placa necesita MicroPython, de micropython.org.")
+  go("write", "pin (p) [on]|pino (p) [on]|pin (p) [on]", {p: pin(2, EP), on: on()}, "me.esp.write($~p, $on)", tip("In many ESP32 the pin 2 has a light. In the Pico it is the 25.|Em muitas ESP32 o pino 2 tem um LED. No Pico é o 25.|En muchas ESP32 el pin 2 tiene un LED. En la Pico es el 25."))
+  go("pwm", "pin (p) with (n) % of strength|pino (p) com (n) % de força|pin (p) con (n) % de fuerza", {p: pin(2, EP), n: num(50)}, "me.esp.pwm($~p, $~n)")
+  go("servo", "servo in the pin (p) to (a) degrees|servo no pino (p) em (a) graus|servo en el pin (p) a (a) grados", {p: pin(13, EP), a: num(90)}, "me.esp.servo($~p, $~a)")
+  go("tone", "play (f) Hz in the pin (p) for (s) seconds|tocar (f) Hz no pino (p) por (s) segundos|tocar (f) Hz en el pin (p) por (s) segundos", {f: num(440), p: pin(25, EP), s: num(0.3)}, "me.esp.tone($~p, $~f, $~s)")
+  go("strip", "strip of (n) lights in the pin (p)|fita de (n) LEDs no pino (p)|tira de (n) LED en el pin (p)", {n: num(8), p: pin(5, EP)}, "me.esp.strip($~p, $~n)", tip("Strips and rings of the kind WS2812 (NeoPixel).|Fitas e anéis do tipo WS2812 (NeoPixel).|Tiras y anillos del tipo WS2812 (NeoPixel)."))
+  go("paint", "light (i) of the strip with the color (c)|LED (i) da fita com a cor (c)|LED (i) de la tira con el color (c)", {i: num(1), c: col("#e5484d")}, "me.esp.paint($~i, $~c)", tip("0 paints the whole strip.|0 pinta a fita inteira.|0 pinta toda la tira."))
+  when("when", "when the pin [p] turns [w]|quando o pino [p] ficar [w]|cuando el pin [p] quede [w]", {p: pick("0", [["0", T("BOOT button|botão BOOT|botón BOOT")], ...pins(EP)]), w: pick("on", "on=pressed|apertado|pulsado;off=free|solto|suelto")}, "electric_bolt", "esp:", ["p", "w"], tip("A button between the pin and GND.|Um botão entre o pino e o GND.|Un botón entre el pin y GND."))
+  when("when_touch", "when somebody touches the pin [p]|quando alguém tocar no pino [p]|cuando alguien toque el pin [p]", {p: pick("4", pins([4, 12, 13, 14, 15, 27, 32, 33]))}, "touch_app", "esp_touch:", ["p"])
+  get("pressed", "bool", "is the button in the pin (p) pressed?|o botão no pino (p) está apertado?|¿el botón en el pin (p) está pulsado?", {p: pin(0, [0, ...EP])}, "me.esp.pressed($~p)", tip("The 0 is the BOOT button of the board.|O 0 é o botão BOOT da placa.|El 0 es el botón BOOT de la placa."))
+  get("pin", "bool", "is the pin (p) on?|o pino (p) está ligado?|¿el pin (p) está encendido?", {p: pin(4, EP)}, "me.esp.pin($~p)")
+  get("value", "number", "value of the pin (p) (0 to 4095)|valor do pino (p) (0 a 4095)|valor del pin (p) (0 a 4095)", {p: pin(34, [32, 33, 34, 35, 36, 39, 26, 27, 28])}, "me.esp.value($~p)")
+  get("touch", "number", "touch in the pin (p)|toque no pino (p)|toque en el pin (p)", {p: pin(4, [4, 12, 13, 14, 15, 27, 32, 33])}, "me.esp.touch($~p)", tip("In the ESP32 it gets smaller when somebody touches.|Na ESP32 ele diminui quando alguém toca.|En la ESP32 disminuye cuando alguien toca."))
+  get("air", "number", "[w] of the DHT[k] in the pin (p)|[w] do DHT[k] no pino (p)|[w] del DHT[k] en el pin (p)", {w: pick("heat", "heat=temperature|temperatura|temperatura;wet=humidity|umidade|humedad"), k: pick("11", "11=11;22=22"), p: pin(4, EP)}, "me.esp.air(\"$w\", \"$k\", $~p)")
+  get("far", "number", "distance in cm: trig (t), echo (e)|distância em cm: trig (t), echo (e)|distancia en cm: trig (t), echo (e)", {t: pin(5, EP), e: pin(18, EP)}, "me.esp.far($~t, $~e)", tip("Sensor HC-SR04. 0 when nothing is in front of it.|Sensor HC-SR04. 0 quando não há nada na frente.|Sensor HC-SR04. 0 cuando no hay nada delante."))
+  get("heat", "number", "temperature of the chip|temperatura do chip|temperatura del chip", {}, "me.esp.heat")
+  go("wifi", "join the Wi-Fi (n) with the password (s)|entrar no Wi-Fi (n) com a senha (s)|entrar al wifi (n) con la contraseña (s)", {n: txt("my network|minha rede|mi red"), s: txt("")}, "me.esp.wifi($~n, $~s)", tip("The password stays written in the project. Do not share a project with the password of your home.|A senha fica escrita no projeto. Não compartilhe um projeto com a senha da sua casa.|La contraseña queda escrita en el proyecto. No compartas un proyecto con la contraseña de tu casa."))
+  get("ip", "text", "address of the board in the Wi-Fi|endereço da placa no Wi-Fi|dirección de la placa en el wifi", {}, "me.esp.ip")
+  go("python", "run in the board, in Python: (c)|executar na placa, em Python: (c)|ejecutar en la placa, en Python: (c)", {c: txt("print(1 + 1)")}, "me.esp.python($~c)")
+  go("alone", "save in the board a program that works alone: Wi-Fi (n), password (s), topic (t)|gravar na placa um programa que trabalha sozinho: Wi-Fi (n), senha (s), tópico (t)|grabar en la placa un programa que trabaja solo: wifi (n), contraseña (s), tema (t)", {n: txt("my network|minha rede|mi red"), s: txt(""), t: txt("my-school/plant|minha-escola/planta|mi-escuela/planta")}, "me.esp.alone($~n, $~s, $~t)", tip("Then it talks to the drawer Internet of Things without the cable. Use a topic that nobody else would use.|Depois ela conversa com a gaveta Internet das Coisas sem o cabo. Use um tópico que ninguém mais usaria.|Luego habla con el cajón Internet de las Cosas sin el cable. Usa un tema que nadie más usaría."))
+  go("restart", "restart the board|reiniciar a placa|reiniciar la placa", {}, "me.esp.restart()")
+  bye("esp", "ESP32")
+
+  # ==================== LEGO SPIKE ====================
+  at("spike")
+  let six = "A=A;B=B;C=C;D=D;E=E;F=F"
+  let p6 = first => ask(first, six)
+  let colors = "red=red|vermelho|rojo;yellow=yellow|amarelo|amarillo;green=green|verde|verde;blue=blue|azul|azul;black=black|preto|negro;white=white|branco|blanco;azure=light blue|azul-claro|celeste;turquoise=turquoise|turquesa|turquesa;purple=purple|roxo|morado;magenta=pink|rosa|rosa;orange=orange|laranja|naranja"
+  door("spike", "toys", "SPIKE", USB)
+  go("motor", "motor (p) with speed (v)|motor (p) com velocidade (v)|motor (p) con velocidad (v)", {p: p6("A"), v: num(50)}, "me.spike.motor($~p, $~v)", tip("From -100 to 100. Negative turns backwards.|De -100 a 100. Negativo gira para trás.|De -100 a 100. Negativo gira hacia atrás."))
+  go("turn", "turn the motor (p) by (d) degrees with speed (v)|girar o motor (p) por (d) graus com velocidade (v)|girar el motor (p) (d) grados con velocidad (v)", {p: p6("A"), d: num(360), v: num(50)}, "me.spike.turn($~p, $~d, $~v)")
+  go("stop", "stop the motor (p)|parar o motor (p)|detener el motor (p)", {p: p6("A")}, "me.spike.stop($~p)")
+  go("text", "write (t) on the hub|escrever (t) no hub|escribir (t) en el hub", {t: txt("Hi|Oi|Hola")}, "me.spike.text($~t)")
+  go("icon", "show [i] on the hub|mostrar [i] no hub|mostrar [i] en el hub", {i: pick("heart", icons)}, "me.spike.icon(\"$i\")")
+  go("tone", "play (f) Hz for (s) seconds|tocar (f) Hz por (s) segundos|tocar (f) Hz por (s) segundos", {f: num(440), s: num(0.3)}, "me.spike.tone($~f, $~s)")
+  when("when_push", "when the force sensor [p] is pushed|quando o sensor de força [p] for apertado|cuando empujen el sensor de fuerza [p]", {p: pick("A", six)}, "touch_app", "spike:push:", ["p"])
+  when("when_color", "when the color sensor [p] sees [c]|quando o sensor de cor [p] ver [c]|cuando el sensor de color [p] vea [c]", {p: pick("A", six), c: pick("red", colors)}, "palette", "spike:", ["p", "c"])
+  get("color", "text", "color of the sensor (p)|cor do sensor (p)|color del sensor (p)", {p: p6("A")}, "me.spike.color($~p)", tip("Gives red, yellow, green, blue, black, white, azure, turquoise, purple, magenta, orange or none.|Dá red (vermelho), yellow (amarelo), green (verde), blue (azul), black (preto), white (branco), azure (azul-claro), turquoise (turquesa), purple (roxo), magenta (rosa), orange (laranja) ou none (nada).|Da red, yellow, green, blue, black, white, azure, turquoise, purple, magenta, orange o none."))
+  get("shine", "number", "reflected light of the sensor (p) (%)|luz refletida do sensor (p) (%)|luz reflejada del sensor (p) (%)", {p: p6("A")}, "me.spike.shine($~p)")
+  get("far", "number", "distance of the sensor (p) (cm)|distância do sensor (p) (cm)|distancia del sensor (p) (cm)", {p: p6("B")}, "me.spike.far($~p)")
+  get("force", "number", "force in the sensor (p) (N)|força no sensor (p) (N)|fuerza en el sensor (p) (N)", {p: p6("C")}, "me.spike.force($~p)")
+  get("pushed", "bool", "is the force sensor (p) pushed?|o sensor de força (p) está apertado?|¿el sensor de fuerza (p) está pulsado?", {p: p6("C")}, "me.spike.pushed($~p)")
+  get("angle", "number", "angle of the motor (p)|ângulo do motor (p)|ángulo del motor (p)", {p: p6("A")}, "me.spike.angle($~p)")
+  get("tilt", "number", "tilt of the hub: [w]|inclinação do hub: [w]|inclinación del hub: [w]", {w: pick("yaw", "yaw=turn|giro|giro;pitch=front and back|frente e trás|adelante y atrás;roll=sides|lados|lados")}, "me.spike.tilt(\"$w\")")
+  get("button", "bool", "is the [w] button of the hub pressed?|o botão da [w] do hub está apertado?|¿el botón de la [w] del hub está pulsado?", {w: pick("left", "left=left|esquerda|izquierda;right=right|direita|derecha")}, "me.spike.button(\"$w\")")
+  bye("spike", "SPIKE")
+
+  # ==================== LEGO EV3 ====================
+  at("ev3")
+  let motors = "A=A;B=B;C=C;D=D;BC=B + C;AD=A + D"
+  let four = "1=1;2=2;3=3;4=4"
+  let ev3_colors = "none, black, blue, green, yellow, red, white, brown"
+  door("ev3", "precision_manufacturing", "EV3", "Pair the EV3 in the Bluetooth of the computer first (code 1234). It works in Google Chrome and Microsoft Edge.|Antes, pareie o EV3 no Bluetooth do computador (código 1234). Funciona no Google Chrome e no Microsoft Edge.|Antes, empareja el EV3 en el Bluetooth de la computadora (código 1234). Funciona en Google Chrome y Microsoft Edge.")
+  go("motor", "motor (p) with power (v)|motor (p) com potência (v)|motor (p) con potencia (v)", {p: ask("B", motors), v: num(50)}, "me.ev3.motor($~p, $~v)")
+  go("motor_for", "motor (p) with power (v) for (s) seconds|motor (p) com potência (v) por (s) segundos|motor (p) con potencia (v) por (s) segundos", {p: ask("BC", motors), v: num(50), s: num(1)}, "await me.ev3.motor_for($~p, $~v, $~s)")
+  go("turn", "turn the motor (p) by (d) degrees with power (v)|girar o motor (p) por (d) graus com potência (v)|girar el motor (p) (d) grados con potencia (v)", {p: ask("B", motors), d: num(360), v: num(50)}, "me.ev3.turn($~p, $~d, $~v)")
+  go("stop", "stop the motor (p)|parar o motor (p)|detener el motor (p)", {p: ask("BC", motors)}, "me.ev3.stop($~p)")
+  go("tone", "play (f) Hz for (s) seconds|tocar (f) Hz por (s) segundos|tocar (f) Hz por (s) segundos", {f: num(440), s: num(0.3)}, "me.ev3.tone($~f, $~s)")
+  when("when", "when the touch sensor [p] is pressed|quando o sensor de toque [p] for apertado|cuando pulsen el sensor de toque [p]", {p: pick("1", four)}, "touch_app", "ev3:", ["p"])
+  get("touch", "bool", "is the touch sensor (p) pressed?|o sensor de toque (p) está apertado?|¿el sensor de toque (p) está pulsado?", {p: ask("1", four)}, "me.ev3.touch($~p)")
+  get("color", "text", "color of the sensor (p)|cor do sensor (p)|color del sensor (p)", {p: ask("3", four)}, "me.ev3.color($~p)", tip("Gives one of these: {ev3_colors}.|Dá uma destas: {ev3_colors}.|Da una de estas: {ev3_colors}."))
+  get("sensor", "number", "[w] of the sensor (p)|[w] do sensor (p)|[w] del sensor (p)", {w: pick("distance", "distance=distance (cm)|distância (cm)|distancia (cm);shine=reflected light (%)|luz refletida (%)|luz reflejada (%);angle=gyro angle|ângulo do giroscópio|ángulo del giroscopio"), p: ask("4", four)}, "me.ev3.sensor(\"$w\", $~p)")
+  get("angle", "number", "angle of the motor (p)|ângulo do motor (p)|ángulo del motor (p)", {p: ask("B", "A=A;B=B;C=C;D=D")}, "me.ev3.angle($~p)")
+  bye("ev3", "EV3")
+
+  # ==================== Raspberry Pi ====================
+  at("pi")
+  let PINS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
+  go("connect", "connect to the Raspberry (a) with the code (c)|conectar ao Raspberry (a) com o código (c)|conectar a la Raspberry (a) con el código (c)", {a: txt("localhost"), c: txt("")}, "await me.pi.connect($~a, $~c)", tip("Run cordel-pi.velo in the Raspberry: it shows the address and the code. In the same Raspberry the address is localhost.|Rode o cordel-pi.velo no Raspberry: ele mostra o endereço e o código. No próprio Raspberry o endereço é localhost.|Ejecuta cordel-pi.velo en la Raspberry: muestra la dirección y el código. En la misma Raspberry la dirección es localhost.", {look: {icon: "lan"}}))
+  get("ready", "bool", "is the Raspberry connected?|o Raspberry está conectado?|¿la Raspberry está conectada?", {}, "me.pi.ready")
+  go("write", "GPIO (p) [on]|GPIO (p) [on]|GPIO (p) [on]", {p: pin(17, PINS), on: on()}, "me.pi.write($~p, $on)")
+  go("pwm", "GPIO (p) with (n) % of strength|GPIO (p) com (n) % de força|GPIO (p) con (n) % de fuerza", {p: pin(18, PINS), n: num(50)}, "me.pi.pwm($~p, $~n)", tip("Strength and servos need the program pigpio in the Raspberry.|Força e servos precisam do programa pigpio no Raspberry.|La fuerza y los servos necesitan el programa pigpio en la Raspberry."))
+  go("servo", "servo in the GPIO (p) to (a) degrees|servo no GPIO (p) em (a) graus|servo en el GPIO (p) a (a) grados", {p: pin(18, PINS), a: num(90)}, "me.pi.servo($~p, $~a)")
+  when("when", "when the GPIO [p] turns [w]|quando o GPIO [p] ficar [w]|cuando el GPIO [p] quede [w]", {p: pick("4", pins(PINS)), w: pick("on", state)}, "electric_bolt", "pi:", ["p", "w"])
+  get("pin", "bool", "is the GPIO (p) on?|o GPIO (p) está ligado?|¿el GPIO (p) está encendido?", {p: pin(4, PINS)}, "me.pi.pin($~p)")
+
+  # ==================== Makey Makey ====================
+  at("makey")
+  let keys_ = "space=space|espaço|espacio;up=arrow up|seta para cima|flecha arriba;down=arrow down|seta para baixo|flecha abajo;left=arrow left|seta para a esquerda|flecha izquierda;right=arrow right|seta para a direita|flecha derecha;click=click|clique|clic;w=W;a=A;s=S;d=D;f=F;g=G"
+  when("when_order", "when they touch in order [x]|quando tocarem na ordem [x]|cuando toquen en orden [x]", {x: word("up up down")}, "music_note", "makey:", ["x"], tip("Names with a space between them: up, down, left, right, space, click, w, a, s, d, f, g. For a single touch, use the block \"when the key is pressed\".|Nomes com um espaço entre eles: up (cima), down (baixo), left (esquerda), right (direita), space (espaço), click (clique), w, a, s, d, f, g. Para um toque só, use o bloco \"quando a tecla for apertada\".|Nombres con un espacio entre ellos: up, down, left, right, space, click, w, a, s, d, f, g. Para un solo toque, usa el bloque \"cuando se pulse la tecla\"."))
+  get("touched", "bool", "is [k] touched?|[k] está sendo tocado?|¿tocan [k]?", {k: pick("space", keys_)}, "me.makey.touched(\"$k\")", {look: {icon: "touch_app"}})
+
+  # ==================== texts by Bluetooth or serial ====================
+  let texts = (id, name, icon, note) => {
+    at(id)
+    door(id, icon, name, note)
+    go("say", "send (t)|enviar (t)|enviar (t)", {t: any("on|ligar|encender")}, "me.{id}.say($~t)", tip("With the end of the line.|Com o fim da linha.|Con el fin de línea."))
+    go("raw", "send (t) without ending the line|enviar (t) sem terminar a linha|enviar (t) sin terminar la línea", {t: any("A")}, "me.{id}.raw($~t)")
+    when("when", "when a message arrives|quando chegar uma mensagem|cuando llegue un mensaje", {}, "mark_chat_unread", id + "_any", [])
+    when("when_says", "when the message [x] arrives|quando chegar a mensagem [x]|cuando llegue el mensaje [x]", {x: word(T("button|botão|botón"))}, "mark_chat_unread", id + "_says:", ["x"])
+    get("text", "text", "message that arrived|mensagem que chegou|mensaje que llegó", {}, "me.{id}.text")
+    get("number", "number", "number in the message|número na mensagem|número en el mensaje", {}, "me.{id}.number")
+  }
+  texts("ble", "Bluetooth", "bluetooth", "It works in Google Chrome and Microsoft Edge, on a computer and on Android.|Funciona no Google Chrome e no Microsoft Edge, no computador e no Android.|Funciona en Google Chrome y Microsoft Edge, en la computadora y en Android.")
+  get("name", "text", "name of the device|nome do aparelho|nombre del aparato", {}, "me.ble.name")
+  bye("ble", "Bluetooth")
+  texts("cable", "serial", "cable", "Pair an HC-05 or HC-06 in the system first. It works in Google Chrome and Microsoft Edge, on a computer.|Antes, pareie o HC-05 ou HC-06 no sistema. Funciona no Google Chrome e no Microsoft Edge, no computador.|Antes, empareja el HC-05 o HC-06 en el sistema. Funciona en Google Chrome y Microsoft Edge, en la computadora.")
+  go("rate", "speed of the port: (n)|velocidade da porta: (n)|velocidad del puerto: (n)", {n: ask("9600", "9600=9600;19200=19200;38400=38400;57600=57600;115200=115200")}, "me.cable.rate($~n)", tip("Put it before connecting. It is the same number of Serial.begin.|Coloque antes de conectar. É o mesmo número do Serial.begin.|Ponlo antes de conectar. Es el mismo número de Serial.begin."))
+  go("byte", "send the byte (n)|enviar o byte (n)|enviar el byte (n)", {n: num(1)}, "me.cable.byte($~n)")
+  bye("cable", "serial")
+
+  # ==================== Internet of Things ====================
+  at("iot")
+  let topic = txt("my-school/light|minha-escola/luz|mi-escuela/luz")
+  let place = txt("my-school/plant|minha-escola/planta|mi-escuela/planta")
+  let open_note = "Everybody who knows the topic can read and write in it. Never send names, addresses or passwords.|Qualquer pessoa que saiba o tópico pode ler e escrever nele. Nunca envie nomes, endereços ou senhas.|Cualquiera que sepa el tema puede leer y escribir en él. Nunca envíes nombres, direcciones ni contraseñas."
+  go("connect", "connect to the server (a)|conectar ao servidor (a)|conectar al servidor (a)", {a: txt("wss://broker.hivemq.com:8884/mqtt")}, "await me.iot.connect($~a)", tip("This one is public and free, for tests.|Este é público e gratuito, para testes.|Este es público y gratuito, para pruebas.", {look: {icon: "sensors"}}))
+  go("login", "use the name (u) and the password (s) in the server|usar o nome (u) e a senha (s) no servidor|usar el nombre (u) y la contraseña (s) en el servidor", {u: txt(""), s: txt("")}, "me.iot.login($~u, $~s)", tip("Put it before connecting, for private servers. The password stays written in the project.|Coloque antes de conectar, para servidores privados. A senha fica escrita no projeto.|Ponlo antes de conectar, para servidores privados. La contraseña queda escrita en el proyecto."))
+  get("ready", "bool", "is it connected to the server?|está conectado ao servidor?|¿está conectado al servidor?", {}, "me.iot.ready")
+  go("say", "publish (x) in the topic (t)|publicar (x) no tópico (t)|publicar (x) en el tema (t)", {x: any("on|ligar|encender"), t: topic}, "me.iot.say($~x, $~t)", tip(open_note))
+  go("keep", "publish (x) in the topic (t) and leave it there|publicar (x) no tópico (t) e deixar guardado|publicar (x) en el tema (t) y dejarlo guardado", {x: any("on|ligar|encender"), t: topic}, "me.iot.keep($~x, $~t)", tip("Who arrives later also gets it.|Quem chegar depois também recebe.|Quien llegue después también lo recibe."))
+  go("listen", "listen to the topic (t)|ouvir o tópico (t)|escuchar el tema (t)", {t: topic}, "me.iot.listen($~t)", tip("house/# listens to everything in house.|casa/# ouve tudo o que está em casa.|casa/# escucha todo lo que está en casa."))
+  go("forget", "stop listening to the topic (t)|parar de ouvir o tópico (t)|dejar de escuchar el tema (t)", {t: topic}, "me.iot.forget($~t)")
+  when("when", "when something arrives in the topic [t]|quando chegar algo no tópico [t]|cuando llegue algo al tema [t]", {t: word(T("my-school/light|minha-escola/luz|mi-escuela/luz"))}, "mark_chat_unread", "iot:", ["t"])
+  when("when_says", "when the topic [t] receives [x]|quando o tópico [t] receber [x]|cuando el tema [t] reciba [x]", {t: word(T("my-school/light|minha-escola/luz|mi-escuela/luz")), x: word(T("on|ligar|encender"))}, "mark_chat_unread", "iot_says:", ["t", "x"])
+  get("text", "text", "message that arrived|mensagem que chegou|mensaje que llegó", {}, "me.iot.text")
+  get("topic", "text", "topic of the message|tópico da mensagem|tema del mensaje", {}, "me.iot.topic")
+  get("value", "text", "last value of the topic (t)|último valor do tópico (t)|último valor del tema (t)", {t: topic}, "me.iot.value($~t)")
+  get("number", "number", "number in the topic (t)|número no tópico (t)|número en el tema (t)", {t: topic}, "me.iot.number($~t)")
+  get("code", "text", "code of this device|código deste aparelho|código de este aparato", {}, "me.iot.code", tip("Use it in the topic, so that nobody else has the same one.|Use no tópico, para ninguém mais ter o mesmo.|Úsalo en el tema, para que nadie más tenga el mismo."))
+  get("sensor", "number", "[w] of the ESP32 in the topic (t)|[w] da ESP32 no tópico (t)|[w] de la ESP32 en el tema (t)", {w: pick("temperature", "temperature=temperature|temperatura|temperatura;light=light (%)|luz (%)|luz (%);button=button|botão|botón"), t: place}, "me.iot.sensor(\"$w\", $~t)", tip("For an ESP32 with the program that works alone, from the drawer ESP32 and Pico.|Para uma ESP32 com o programa que trabalha sozinho, da gaveta ESP32 e Pico.|Para una ESP32 con el programa que trabaja solo, del cajón ESP32 y Pico."))
+  go("order", "tell the ESP32 in the topic (t): [w] (v)|mandar a ESP32 no tópico (t): [w] (v)|ordenar a la ESP32 en el tema (t): [w] (v)", {t: place, w: pick("led", "led=light of the board|LED da placa|LED de la placa;pin=pin, state|pino, estado|pin, estado;servo=pin, degrees|pino, graus|pin, grados;strip=pin, lights, red, green, blue|pino, LEDs, vermelho, verde, azul|pin, LED, rojo, verde, azul"), v: any("1")}, "me.iot.order($~t, \"$w\", $~v)", tip("Light: 1 or 0. The others are numbers with commas, like 26,1.|LED: 1 ou 0. Os outros são números com vírgulas, como 26,1.|LED: 1 o 0. Los otros son números con comas, como 26,1."))
+  get("alive", "bool", "is the ESP32 in the topic (t) working?|a ESP32 no tópico (t) está funcionando?|¿la ESP32 en el tema (t) está funcionando?", {t: place}, "me.iot.alive($~t)")
+  go("close", "leave the server|sair do servidor|salir del servidor", {}, "me.iot.close()")
+}

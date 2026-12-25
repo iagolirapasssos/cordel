@@ -442,6 +442,115 @@ check("3D: a world is changed in its room, a character becomes an actor, and bot
     test.equal(await page.evaluate("(p => [p.scenes[0].world.things.length, p.models.length, p.cities.length])(JSON.parse(JSON.stringify(studio.p)))"), [1, 2, 1])
   })
 })
+check("a game talks to an Arduino: the person connects it, a light turns on and a button is felt", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    # a pretend cable, with a pretend Arduino at the other end
+    await page.evaluate("""(() => \{
+      window.wrote = []
+      const port = \{
+        getInfo: () => (\{\}), addEventListener() \{\}, close: async () => \{\},
+        open: async o => \{ port.rate = o.baudRate; port.readable = new ReadableStream(\{start(c) \{ port.say = b => c.enqueue(Uint8Array.from(b)) \}\})
+          port.writable = new WritableStream(\{write(b) \{ wrote.push(...b); if (b[0] == 0xF9) port.say([0xF9, 2, 5]) \}\}) \}
+      \}
+      window.board = port
+      Object.defineProperty(navigator, 'serial', \{configurable: true, value: \{getPorts: async () => [], requestPort: async o => \{ window.asked = o; return port \}\}\})
+    \})()""")
+    await page.evaluate("""(() => \{
+      const id = studio.p.actors[0].id
+      const code = `let game = window.game
+let actor = game.role('$\{id\}')
+actor.on_flag(async fn(me) \{
+  await me.ard.connect()
+  me.ard.write(13, true)
+  loop \{
+    me.x = me.ard.value('A0')
+    me.y = me.ard.button(2) ? 50 : 0
+    await me.frame()
+  \}
+\})
+actor.on('ard:4:on', async fn(me) \{ me.size = 50 \})`
+      const js = Velo.compile(code, \{target: 'web'\}).code
+      studio.compile_all = () => (\{[id]: js\})
+      studio.play()
+    \})()""")
+    await page.waitForSelector(".wr button.main")
+    test.equal(await page.textContent(".wr h2"), "Connect: Arduino")
+    await page.click(".wr button.main")
+    let game = page.frames().find(f => f.url().includes("player.html"))
+    await until(page, "wrote.join().includes('244,13,1,145,32,0')")
+    test.equal(await page.evaluate("[board.rate, asked.filters.length > 3, document.querySelector('.wr') == null]"), [57600, true, true])
+    await page.evaluate("board.say([0xE0, 100, 0, 0x90, 20, 0])")
+    await until(game, "stage.game.actors[0].x == 100 && stage.game.actors[0].y == 0 && stage.game.actors[0].size == 50")
+    await page.evaluate("board.say([0x90, 0, 0])")
+    await until(game, "stage.game.actors[0].y == 50")
+  })
+})
+check("the AI of the internet asks for a key that stays in the page; a site and a pretend ad show in the stage", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    await page.evaluate("""(() => \{
+      window.calls = []
+      const real = window.fetch
+      window.fetch = async (u, o) => \{ if (!String(u).startsWith('https://')) return real(u, o); calls.push([u, o?.headers?.Authorization]); return new Response(JSON.stringify(u.endsWith('/models') ? \{data: [\{id: 'x-mini'\}]\} : \{choices: [\{message: \{content: 'Ahoy!'\}\}]\}), \{status: 200\}) \}
+      const id = studio.p.actors[0].id
+      const js = Velo.compile(`let game = window.game
+let actor = game.role('$\{id\}')
+actor.on_flag(async fn(me) \{
+  await me.cloud.ask('hi')
+  me.say(me.cloud.answer)
+  me.site.html('<button onclick="parent.postMessage(1234, String.fromCharCode(42))">go</button>')
+  me.site.place(-100, 0, 200, 100)
+\})
+actor.on('site_text', async fn(me) \{
+  me.x = me.site.text
+  await me.ads.show('reward')
+  me.y = me.ads.won ? 77 : 1
+\})`, \{target: 'web'\}).code
+      studio.compile_all = () => (\{[id]: js\})
+      studio.play()
+    \})()""")
+    await page.waitForSelector(".cl input[type=password]")
+    await page.fill(".cl input[type=password]", "SECRET-KEY")
+    await page.click(".cl button.main")
+    let game = page.frames().find(f => f.url().includes("player.html"))
+    await until(game, "stage.game.actors[0].bubble?.text == 'Ahoy!'")
+    test.equal(await page.evaluate("[calls.map(c => c[0]), calls[1][1], JSON.stringify(studio.p).includes('SECRET'), localStorage.getItem('cordel.cloud').includes('SECRET-KEY')]"), [["https://api.openai.com/v1/models", "https://api.openai.com/v1/chat/completions"], "Bearer SECRET-KEY", false, true])
+    test.equal(await game.evaluate("document.documentElement.outerHTML.includes('SECRET')"), false)
+    # the page inside the stage sits where it was told, and talks
+    await until(game, "document.querySelector('.st-over iframe') != null")
+    test.ok(await game.evaluate("(() => \{ const s = document.querySelector('.st').getBoundingClientRect(), f = document.querySelector('.st-over iframe').getBoundingClientRect(); return Math.abs((f.left - s.left) / s.width - 40 / 480) < .01 && Math.abs(f.width / s.width - 200 / 480) < .01 && Math.abs(f.height / s.height - 100 / 360) < .01 \})()"))
+    var inside = nil
+    for _ in 0..40 { inside = page.frames().find(f => f.url() == "about:srcdoc"); if inside != nil and await inside.locator("button").count() > 0 { break }; await page.waitForTimeout(100) }
+    await inside.click("button")
+    await until(game, "stage.game.actors[0].x == 1234 && document.querySelector('.st-over button') != null")
+    test.equal(await game.evaluate("stage.game.phase"), "paused")
+    await game.click(".st-over button")
+    await until(game, "stage.game.actors[0].y == 77 && stage.game.phase == 'playing'")
+  })
+})
+check("a question of the stage is answered with Enter and with the button, in the Studio", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    await page.evaluate("studio.open_example('ranking'); studio.play()")
+    let game = page.frames().find(f => f.url().includes("player.html"))
+    await game.waitForSelector(".st form:not([hidden]) input")
+    await game.fill(".st form input", "Ana")
+    await game.press(".st form input", "Enter")
+    await until(game, "Object.values(stage.game.data).includes('Ana') && document.querySelector('.st form').hidden")
+    await page.evaluate("studio.stop()")
+    await page.waitForTimeout(150)
+    await page.evaluate("studio.play()")
+    await game.waitForSelector(".st form:not([hidden]) input")
+    await game.fill(".st form input", "Bia")
+    await game.click(".st form button")
+    await until(game, "Object.values(stage.game.data).includes('Bia')")
+    # the points go to the table, and the table stays for the next time
+    await game.evaluate("(() => \{ window.requestAnimationFrame = () => 0; const g = stage.game, next = () => new Promise(r => setTimeout(r, 0)); return (async () => \{ for (let i = 0; i < 1500 && !g.extras?.data?.saved; i++) \{ if (i % 6 == 0) \{ g.press(0, -30); g.release() \} g.step(1 / 30); await next() \} for (let i = 0; i < 20; i++) \{ g.step(1 / 30); await next() \} \})() \})()")
+    await until(page, "JSON.stringify(studio.saved_values()).includes('Bia')")
+    test.ok(await page.evaluate("(r => r.name == 'Bia' && r.points > 5)(studio.saved_values()['cordel.store'].main.tables.ranking.rows[0])"))
+  })
+})
 check("a hand in front of the camera plays rock, paper and scissors", async () => {
   await on_page("studio.html?lang=en", async page => {
     await until(page, "window.studio?.frame != null")

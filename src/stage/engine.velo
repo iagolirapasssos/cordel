@@ -11,6 +11,8 @@ use "./actor" { Actor, copy_value }
 use "./me" { Me, value_of }
 use "./mind" { Mind }
 use "./body" { body_of, ears_of }
+use "./boards" { boards_of }
+use "./data" { data_of }
 use "./deep/world" { World }
 use "./deep/noises" { NOISES, instrument_of }
 use "./synth" { make_sound }
@@ -53,7 +55,7 @@ class Role {
   fn on(what, f) {
     let g = self.game
     let way = str(what).split(":")[0]
-    if ["tile", "kind", "thing"].includes(way) { g.extra("tiles", () => Tiles(g)) } else if ["heat", "load"].includes(way) { g.extra("rovers", () => Rovers(g)) } else if ["palm", "face", "who", "line"].includes(way) { body_of(g) } else if way == "word" { ears_of(g) }
+    if ["tile", "kind", "thing"].includes(way) { g.extra("tiles", () => Tiles(g)) } else if ["heat", "load"].includes(way) { g.extra("rovers", () => Rovers(g)) } else if ["palm", "face", "who", "line"].includes(way) { body_of(g) } else if way == "word" { ears_of(g) } else if RegExp("^(ard|mbit|esp|esp_touch|spike|ev3|pi|ble_any|ble_says|cable_any|cable_says|makey|iot|iot_says)$").test(way) { boards_of(g) } else if RegExp("^(web|web_bad|store|store_any|phone|phone_text|site_ready|site_text|ad)$").test(way) { let d = data_of(g); if way.startsWith("phone") { d.hear_app() } }
     self.add("on", what, f)
   }
   fn on_when(cond, f) { self.add("when", nil, f, {cond: cond}) }

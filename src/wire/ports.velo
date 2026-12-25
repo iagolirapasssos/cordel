@@ -1,0 +1,154 @@
+# The door to boards: USB cable, classic Bluetooth (they are serial ports) and Bluetooth Low Energy.
+# It lives in the page that the person sees, because a browser only opens a port after a click.
+#
+# let p = Ports({lang, tell})      tell(message): {id, what: "open" | "data" | "gone" | "no", bytes, why, name}
+# p.hear({do: "open", id, way: "usb" | "ble", rate, makers, board})   {do: "send", id, bytes}   {do: "close", id}
+# A port that is already open stays open: the next game does not have to ask again.
+
+let NORDIC = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+let NORDIC_IN = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+let NORDIC_OUT = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
+let WORDS = {
+  title: ["Connect: @", "Conectar: @", "Conectar: @"],
+  usb: ["Plug the cable in, press the button and choose the board in the list of the browser.", "Ligue o cabo, aperte o botão e escolha a placa na lista do navegador.", "Conecta el cable, pulsa el botón y elige la placa en la lista del navegador."],
+  classic: ["Pair the device in the system first. Then press the button and choose its port in the list of the browser.", "Primeiro pareie o aparelho no sistema. Depois aperte o botão e escolha a porta dele na lista do navegador.", "Primero empareja el aparato en el sistema. Luego pulsa el botón y elige su puerto en la lista del navegador."],
+  ble: ["Turn the Bluetooth on, press the button and choose the device in the list of the browser.", "Ligue o Bluetooth, aperte o botão e escolha o aparelho na lista do navegador.", "Enciende el Bluetooth, pulsa el botón y elige el aparato en la lista del navegador."],
+  no_usb: ["This browser cannot talk to boards. Open the game in Google Chrome or Microsoft Edge, on a computer.", "Este navegador não conversa com placas. Abra o jogo no Google Chrome ou no Microsoft Edge, em um computador.", "Este navegador no habla con placas. Abre el juego en Google Chrome o Microsoft Edge, en una computadora."],
+  no_ble: ["This browser has no Bluetooth for pages. Open the game in Google Chrome or Microsoft Edge, on a computer or on Android.", "Este navegador não tem Bluetooth para páginas. Abra o jogo no Google Chrome ou no Microsoft Edge, no computador ou no Android.", "Este navegador no tiene Bluetooth para páginas. Abre el juego en Google Chrome o Microsoft Edge, en la computadora o en Android."],
+  go: ["Connect", "Conectar", "Conectar"], skip: ["Play without it", "Jogar sem ela", "Jugar sin ella"], busy: ["The port is in use. Close other programs that use the board and try again.", "A porta está em uso. Feche outros programas que usam a placa e tente de novo.", "El puerto está en uso. Cierra otros programas que usan la placa e inténtalo otra vez."],
+}
+let STYLE = r""".wr-back{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#0d1017a8;padding:16px;font-family:"Atkinson Hyperlegible",system-ui,sans-serif}
+.wr{width:min(400px,100%);box-sizing:border-box;background:#fff;color:#1c2230;border-radius:18px;padding:22px;box-shadow:0 20px 60px #0006}.wr h2{margin:0 0 8px;font-size:20px;line-height:1.25}.wr p{margin:0 0 16px;font-size:15px;line-height:1.5}.wr p.bad{color:#b42318;font-weight:600}
+.wr div{display:flex;gap:10px;flex-wrap:wrap}.wr button{flex:1 1 140px;min-height:46px;border-radius:12px;border:2px solid #1c223030;background:#fff;color:inherit;font:700 15px/1.2 inherit;font-family:inherit;cursor:pointer}.wr button.main{background:#0e7490;border-color:#0e7490;color:#fff}.wr button:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}"""
+
+pub class Ports {
+  fn init(opts) {
+    self.opts = opts
+    self.links = {}
+    self.box = nil
+  }
+  fn say(k, b = "") = WORDS[k][{pt: 1, es: 2}[self.opts.lang?.() ?? "en"] ?? 0].replace("@", b)
+  fn tell(m) { self.opts.tell(m) }
+  fn hear(m) {
+    let id = str(m.id)
+    let l = self.links[id]
+    if m.do == "open" {
+      if l?.live == true { return self.tell({id: id, what: "open", name: l.name, again: true}) }
+      return self.open(id, m)
+    }
+    if m.do == "send" and l?.live == true { l.send(globalThis.Uint8Array.from(m.bytes)) }
+    if m.do == "close" and l != nil { l.close() }
+    return nil
+  }
+  async fn open(id, m) {
+    if m.way == "ble" { return self.ask(id, m, window.navigator.bluetooth != nil) }
+    let serial = window.navigator.serial
+    if serial == nil { return self.ask(id, m, false) }
+    # a board that the person already chose before opens by itself
+    let known = (await serial.getPorts().catch(() => [])).filter(p => { let v = p.getInfo?.().usbVendorId; return m.way == "usb" and (m.makers ?? []).includes(v) and not values(self.links).some(l => l.live and Object.is(l.port, p)) })
+    if known.length == 1 {
+      try { return await self.serial(id, m, known[0]) } catch e { nil }
+    }
+    return self.ask(id, m, true)
+  }
+  fn ask(id, m, can) {
+    if self.style == nil { self.style = document.createElement("style"); self.style.textContent = STYLE; document.head.append(self.style) }
+    self.box?.remove()
+    let make = (n, text, cls = "") => { let e = document.createElement(n); e.textContent = text; if cls != "" { e.className = cls }; return e }
+    let back = make("div", "", "wr-back")
+    let card = make("section", "", "wr")
+    card.setAttribute("role", "dialog")
+    card.setAttribute("aria-modal", "true")
+    let title = make("h2", self.say("title", str(m.board ?? "")))
+    let note = make("p", can ? (m.note ?? self.say(m.way == "ble" ? "ble" : (m.way == "classic" ? "classic" : "usb"))) : self.say(m.way == "ble" ? "no_ble" : "no_usb"))
+    let row = make("div", "")
+    let skip = make("button", self.say("skip"))
+    let end = () => { back.remove(); if Object.is(self.box, back) { self.box = nil } }
+    skip.onclick = () => { end(); self.tell({id: id, what: "no", why: "skipped"}) }
+    if can {
+      let go = make("button", self.say("go"), "main")
+      go.onclick = async () => {
+        go.disabled = true
+        try {
+          if m.way == "ble" { await self.ble(id, m) } else {
+            let list = (m.makers ?? []).map(v => ({usbVendorId: v}))
+            await self.serial(id, m, await window.navigator.serial.requestPort(m.way == "usb" and list.length > 0 ? {filters: list} : {}))
+          }
+          end()
+        } catch e {
+          go.disabled = false
+          # closing the list of the browser is not a problem to show
+          if e.name != "NotFoundError" { note.className = "bad"; note.textContent = ["NetworkError", "InvalidStateError"].includes(e.name) ? self.say("busy") : str(e.message ?? e) }
+        }
+      }
+      row.append(go)
+    }
+    row.append(skip)
+    card.append(title, note, row)
+    back.append(card)
+    document.body.append(back)
+    self.box = back
+    row.firstChild.focus()
+    return nil
+  }
+  async fn serial(id, m, port) {
+    await port.open({baudRate: m.rate ?? 115200, bufferSize: 4096})
+    let l = {live: true, port: port, name: str(m.board ?? "")}
+    let writer = port.writable.getWriter()
+    var last = Promise.resolve()
+    l.send = b => { last = last.then(() => writer.write(b)).catch(() => l.gone()) }
+    l.gone = () => { if l.live { l.live = false; self.tell({id: id, what: "gone"}) } }
+    l.close = async () => {
+      l.gone()
+      try { await l.reader?.cancel() } catch e { nil }
+      try { writer.releaseLock() } catch e { nil }
+      try { await port.close() } catch e { nil }
+    }
+    self.links[id] = l
+    port.addEventListener?.("disconnect", () => l.gone())
+    self.tell({id: id, what: "open", name: l.name})
+    self.read(id, l, port)
+  }
+  async fn read(id, l, port) {
+    while l.live and port.readable != nil {
+      l.reader = port.readable.getReader()
+      try {
+        while true {
+          let r = await l.reader.read()
+          if r.done { break }
+          self.tell({id: id, what: "data", bytes: r.value})
+        }
+      } catch e { break } finally { try { l.reader.releaseLock() } catch e { nil } }
+      if not l.live { break }
+    }
+    l.gone()
+  }
+  async fn ble(id, m) {
+    let device = await window.navigator.bluetooth.requestDevice({acceptAllDevices: true, optionalServices: [NORDIC, 0xffe0]})
+    let gatt = await device.gatt.connect()
+    var ways = []
+    try { let s = await gatt.getPrimaryService(NORDIC); ways = [await s.getCharacteristic(NORDIC_IN), await s.getCharacteristic(NORDIC_OUT)] } catch e {
+      let s = await gatt.getPrimaryService(0xffe0)
+      ways = [await s.getCharacteristic(0xffe1)]
+    }
+    # some boards change which one speaks and which one listens
+    let speaks = ways.find(w => w.properties.notify or w.properties.indicate)
+    let listens = ways.find(w => not Object.is(w, speaks) and (w.properties.write or w.properties.writeWithoutResponse)) ?? ways.find(w => w.properties.write or w.properties.writeWithoutResponse)
+    if speaks == nil or listens == nil { throw Error("This device has no text channel (Nordic UART or HM-10).") }
+    let l = {live: true, name: device.name ?? "Bluetooth"}
+    var last = Promise.resolve()
+    l.send = b => {
+      # a message of Bluetooth has 20 bytes
+      for i in range(0, b.length, 20) { let part = b.slice(i, i + 20); last = last.then(() => listens.properties.writeWithoutResponse ? listens.writeValueWithoutResponse(part) : listens.writeValue(part)).catch(() => nil) }
+    }
+    l.gone = () => { if l.live { l.live = false; self.tell({id: id, what: "gone"}) } }
+    l.close = () => { l.gone(); device.gatt.disconnect() }
+    speaks.addEventListener("characteristicvaluechanged", e => { let v = e.target.value; self.tell({id: id, what: "data", bytes: new globalThis.Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))}) })
+    device.addEventListener("gattserverdisconnected", () => l.gone())
+    await speaks.startNotifications()
+    self.links[id] = l
+    self.tell({id: id, what: "open", name: l.name})
+  }
+  # the game ended: the question goes away, the ports stay
+  fn quiet() { self.box?.remove(); self.box = nil }
+}

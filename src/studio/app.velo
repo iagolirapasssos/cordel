@@ -24,6 +24,8 @@ use "./menus" { MenuRoom }
 use "./train" { TrainRoom }
 use "./deep/rooms" { open_room }
 use "../stage/senses" { Senses }
+use "../wire/ports" { Ports }
+use "../wire/cloud" { Cloud }
 use "../stage/menus" { item_name }
 
 pub class Studio {
@@ -519,6 +521,16 @@ pub class Studio {
         }
         if self.running { self.senses.want(m.what == "camera" ? "camera" : "mic") }
       }
+      # and it cannot open the ports of boards
+      "plug" => {
+        if self.ports == nil { self.ports = Ports({lang: () => self.lang, tell: x => self.send({kind: "plugged", m: x})}) }
+        if self.running or m.m?.do != "open" { self.ports.hear(m.m) }
+      }
+      # the key of an AI stays here: the game only gets the answers
+      "cloud" => {
+        if self.cloud == nil { self.cloud = Cloud({lang: () => self.lang, tell: x => self.send({kind: "clouded", m: x})}) }
+        if self.running { self.cloud.hear(m.m) }
+      }
       "find" => {
         window.focus()
         self.ed.before_find()
@@ -606,6 +618,8 @@ pub class Studio {
     self.fresh_bar()
     if not on {
       self.senses?.stop()
+      self.ports?.quiet()
+      self.cloud?.quiet()
       self.sync_soon()
     }
   }

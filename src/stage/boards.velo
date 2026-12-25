@@ -1,0 +1,475 @@
+# Boards and devices in a game: me.ard, me.mbit, me.esp, me.spike, me.ev3, me.pi, me.makey, me.ble, me.cable and me.iot
+# The page that the person sees opens the ports (src/wire/ports.velo); here only bytes come and go.
+use "../wire/firmata" { Firmata }
+use "../wire/python" { Python, quoted }
+use "../wire/boards_py" { MICROBIT, ESP, SPIKE, ICONS }
+use "../wire/ev3" { Ev3 }
+use "../wire/mqtt" { Mqtt, fits }
+
+let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
+let whole = (v, a, b) => clamp(round(num(v)), a, b)
+let bytes_of = t => [...new globalThis.TextEncoder().encode(t)]
+let KINDS = {
+  ard: {name: "Arduino", way: "usb", rate: 57600, makers: [0x2341, 0x2a03, 0x1a86, 0x0403, 0x10c4, 0x067b, 0x239a], boot: 400, help: ["The Arduino did not answer. Is the StandardFirmata example on it?", "O Arduino não respondeu. O exemplo StandardFirmata está gravado nele?", "El Arduino no respondió. ¿Tiene grabado el ejemplo StandardFirmata?"]},
+  mbit: {name: "micro:bit", way: "usb", rate: 115200, py: MICROBIT, makers: MICROBIT.makers},
+  esp: {name: "ESP32 / Pico", way: "usb", rate: 115200, py: ESP, makers: ESP.makers, boot: ESP.boot},
+  spike: {name: "LEGO SPIKE", way: "usb", rate: 115200, py: SPIKE, makers: SPIKE.makers},
+  ev3: {name: "LEGO EV3", way: "classic", rate: 115200, help: ["The EV3 did not answer. Is its Bluetooth on and paired?", "O EV3 não respondeu. O Bluetooth dele está ligado e pareado?", "El EV3 no respondió. ¿Su Bluetooth está encendido y emparejado?"]},
+  ble: {name: "Bluetooth", way: "ble"},
+  cable: {name: "Bluetooth / USB", way: "classic", rate: 9600},
+}
+let NO_PYTHON = ["This board did not answer. Is MicroPython on it?", "Esta placa não respondeu. O MicroPython está gravado nela?", "Esta placa no respondió. ¿Tiene MicroPython grabado?"]
+
+# ---------- one board ----------
+class Wire {
+  fn init(all, id) {
+    self.all = all
+    self.id = id
+    self.kind = KINDS[id]
+    self.state = "off"           # off, asking, waking, on, no
+    self.lines = ""
+    self.text = ""
+    self.count = 0
+    self.time = 0
+    self.driver = self.make()
+  }
+  fn send(bytes) { self.all.game.host.plug?.({do: "send", id: self.id, bytes: [...bytes]}) }
+  fn make() {
+    let k = self.kind
+    if k.py != nil { return Python(b => self.send(b), k.py) }
+    if self.id == "ard" { return Firmata(b => self.send(b)) }
+    if self.id == "ev3" { return Ev3(b => self.send(b)) }
+    return nil
+  }
+  fn ready() = self.state == "on"
+  fn connect() {
+    if self.state == "on" or self.state == "asking" or self.state == "waking" { return nil }
+    self.state = "asking"
+    let k = self.kind
+    if self.all.game.host.plug == nil { self.state = "no"; return nil }
+    self.all.game.host.plug({do: "open", id: self.id, way: k.way, rate: self.rate ?? k.rate, makers: k.makers, board: k.name})
+  }
+  fn heard(m) {
+    if m.what == "no" { self.state = "no" }
+    if m.what == "gone" { self.state = "off" }
+    if m.what == "open" {
+      self.name = str(m.name ?? "")
+      if self.driver == nil { self.state = "on"; return nil }
+      self.state = "waking"
+      self.woke = self.time
+      # some boards start again when the port opens
+      self.next_hello = self.time + (m.again == true ? 0 : (self.kind.boot ?? 150) / 1000)
+    }
+    if m.what == "data" { if self.driver != nil { self.driver.got([...m.bytes]) } else { self.read([...m.bytes]) } }
+  }
+  # messages are lines of text
+  fn read(bytes) {
+    self.decode = self.decode ?? new globalThis.TextDecoder()
+    self.lines += self.decode.decode(globalThis.Uint8Array.from(bytes), {stream: true})
+    self.heard_at = self.time
+    let list = self.lines.split(RegExp("\r?\n|\r"))
+    self.lines = list.pop()
+    for t in list { if t != "" { self.message(t) } }
+  }
+  fn message(t) { self.text = t; self.count += 1; self.all.tell_text(self.id, t) }
+  fn step(dt) {
+    self.time += dt
+    let d = self.driver
+    # a device that never ends its lines: a rest also ends a message
+    if d == nil { if self.lines != "" and self.time - self.heard_at > 0.15 { let t = self.lines; self.lines = ""; self.message(t) }; return nil }
+    if self.state == "waking" {
+      if d.ready { self.state = "on"; return nil }
+      if self.time >= self.next_hello { d.hello(); self.next_hello = self.time + (self.kind.py != nil ? 3 : 1.5) }
+      if self.time - self.woke > 14 {
+        self.state = "no"
+        self.all.game.host.error?.((self.kind.help ?? NO_PYTHON)[{pt: 1, es: 2}[self.all.game.project.lang] ?? 0], self.kind.name)
+      }
+    } else if self.state == "on" and d.ask != nil {
+      self.last_ask = (self.last_ask ?? 0) + dt
+      if self.last_ask > 0.06 { self.last_ask = 0; d.ask(); d.check?.() }
+    }
+  }
+}
+
+# ---------- all of them ----------
+pub class Boards {
+  fn init(game) {
+    self.game = game
+    self.wires = {}
+    self.state = {}
+    self.iot = nil
+    self.values = {}
+    self.pi = nil
+    self.keys = []
+    self.keys_time = 0
+  }
+  fn wire(id) { if self.wires[id] == nil { self.wires[id] = Wire(self, id) }; return self.wires[id] }
+  fn plugged(m) { self.wires[m.id]?.heard(m) }
+  fn step(dt) {
+    for id, w in self.wires { w.step(dt) }
+    self.pi?.step(dt)
+    if self.asked == nil { self.asked = [...set(self.game.everyone().flatMap(a => a.role.scripts.filter(s => s.kind == "on").map(s => str(s.arg))))] }
+    for s in self.asked {
+      let i = s.indexOf(":")
+      let test = TESTS[s.slice(0, i)]
+      if test == nil { continue }
+      let now = test(self, ...s.slice(i + 1).split(":"))
+      if now and self.state[s] != true { self.game.tell(nil, s) }
+      self.state[s] = now
+    }
+    self.play_keys()
+  }
+  # a message arrived: when it says something, or when any arrives
+  fn tell_text(id, t) {
+    self.game.tell(nil, id + "_any")
+    self.game.tell(nil, id + "_says:" + t.trim())
+  }
+  # keys in order, for the Makey Makey
+  fn play_keys() {
+    let now = KEYS.filter(k => k == "click" ? self.game.mouse.down : self.game.key_down(k))
+    let new_ = now.filter(k => not (self.held ?? []).includes(k))
+    self.held = now
+    if self.game.app_time - self.keys_time > 2.5 { self.keys = [] }
+    for k in new_ {
+      self.keys = [...self.keys, k].slice(-12)
+      self.keys_time = self.game.app_time
+      for s in self.asked { if s.startsWith("makey:") { let want = s.slice(6).trim().split(RegExp("[ ,]+")); if want.length <= self.keys.length and self.keys.slice(-want.length).join(" ") == want.join(" ") { self.game.tell(nil, s); self.keys = []; break } } }
+    }
+  }
+  # the game ended: motors stop, ports stay open for the next time
+  fn gone() {
+    for id, w in self.wires { if w.state == "on" { w.driver?.rest?.() } }
+    self.iot?.close()
+    self.pi?.close()
+  }
+}
+let KEYS = ["up", "down", "left", "right", "space", "click", "w", "a", "s", "d", "f", "g"]
+# is it happening now? by the beginning of the event
+let TESTS = {
+  ard: (b, pin, w) => ard_pin(b, pin) == (w == "on"),
+  mbit: (b, w) => mbit_now(b, w),
+  esp: (b, pin, w) => esp_pin(b, pin) == (w == "on"),
+  esp_touch: (b, pin) => num(b.wire("esp").driver.watch("t{pin}", "touch({whole(pin, 0, 48)})")) != 0 and num(b.wire("esp").driver.seen["t{pin}"]) < 300,
+  spike: (b, w, p) => w == "push" ? spike_ask(b, "push", p) == true : spike_color(b, w) == p,
+  ev3: (b, p) => b.wire("ev3").driver.watch("touch", p) == true,
+  pi: (b, pin, w) => b.pi?.read(pin) == (w == "on"),
+}
+pub let boards_of = g => g.extra("boards", () => Boards(g))
+
+class Talk {
+  fn init(me) { self.me = me; if me != nil { self.g = me.game; self.b = boards_of(me.game) } }
+  # waits for the person to choose the board, and for the board to answer
+  fn plug(id) {
+    let w = self.b.wire(id)
+    if w.state == "no" { w.state = "off" }
+    w.connect()
+    return self.g.hold(self.me.th, () => w.state == "on" or w.state == "no" or w.state == "off")
+  }
+  fn on(id) = self.b.wire(id).ready()
+  fn unplug(id) { self.b.wire(id).driver?.rest?.(); self.g.host.plug?.({do: "close", id: id}) }
+}
+
+# ---------- Arduino ----------
+let channel = p => { let s = str(p).toUpperCase(); return whole(s.startsWith("A") ? s.slice(1) : s, 0, 15) }
+fn ard_pin(b, pin) { let w = b.wire("ard"); return w.ready() ? w.driver.read(whole(pin, 0, 69)) : false }
+pub class ArdTalk extends Talk {
+  fn connect() = self.plug("ard")
+  fn get_ready() = self.on("ard")
+  fn close() { self.unplug("ard") }
+  fn d() = self.b.wire("ard").driver
+  fn write(pin, on) { if self.on("ard") { self.d().write(whole(pin, 0, 69), on == true) } }
+  fn pwm(pin, v) { if self.on("ard") { self.d().pwm(whole(pin, 0, 69), num(v) * 2.55) } }
+  fn servo(pin, v) { if self.on("ard") { self.d().servo(whole(pin, 0, 69), num(v)) } }
+  fn pin(pin) = ard_pin(self.b, pin)
+  fn button(pin) = self.on("ard") ? self.d().read(whole(pin, 0, 69), true) : false
+  fn value(pin) = self.on("ard") ? self.d().value(channel(pin)) : 0
+}
+
+# ---------- micro:bit ----------
+fn mbit_now(b, w) {
+  let v = b.wire("mbit").driver.base
+  if v == nil { return false }
+  if w == "a" { return v[0] == true }
+  if w == "b" { return v[1] == true }
+  if w == "logo" { return v[8] == true }
+  # a gesture shows in what happened since the last question, or in how it is now
+  return v[5] == w or v[10] == w
+}
+pub class MbitTalk extends Talk {
+  fn connect() = self.plug("mbit")
+  fn get_ready() = self.on("mbit")
+  fn close() { self.unplug("mbit") }
+  fn run(code, key = nil) { if self.on("mbit") { self.b.wire("mbit").driver.run(code, key) } }
+  fn text(t) { self.run("display.scroll({quoted(t)},wait=False)", "screen") }
+  fn icon(name) { self.picture((ICONS[name] ?? ICONS.heart)[0]) }
+  # 25 numbers from 0 to 9, line by line
+  fn picture(t) { let m = [...str(t)].filter(c => c >= "0" and c <= "9"); let rows = [0, 1, 2, 3, 4].map(i => m.slice(i * 5, i * 5 + 5).join("").padEnd(5, "0")); self.run("display.show(Image({quoted(rows.join(":"))}))", "screen") }
+  fn light(x, y, v) { self.run("display.set_pixel({whole(x, 0, 4)},{whole(y, 0, 4)},{whole(v, 0, 9)})", "p{whole(x, 0, 4)}{whole(y, 0, 4)}") }
+  fn clear() { self.run("display.clear()", "screen") }
+  fn tone(hz, s) { self.run("music.pitch({whole(hz, 20, 12000)},{whole(num(s) * 1000, 1, 60000)},wait=False)", "tone") }
+  fn write(pin, on) { self.run("pin{whole(pin, 0, 16)}.write_digital({on == true ? 1 : 0})", "w{pin}") }
+  fn pwm(pin, v) { self.run("pin{whole(pin, 0, 16)}.write_analog({whole(num(v) * 10.23, 0, 1023)})", "w{pin}") }
+  fn servo(pin, v) { let n = whole(pin, 0, 16); self.run("pin{n}.set_analog_period(20)\npin{n}.write_analog({round(26 + clamp(num(v), 0, 180) / 180 * 102)})", "w{n}") }
+  fn is_(w) = mbit_now(self.b, w)
+  fn get_gesture() = str(self.b.wire("mbit").driver.base?.at(10) ?? "")
+  fn accel(axis) = num(self.b.wire("mbit").driver.base?.at({x: 2, y: 3, z: 4}[axis] ?? 2))
+  fn get_heat() = num(self.b.wire("mbit").driver.base?.at(6))
+  fn get_bright() = round(num(self.b.wire("mbit").driver.base?.at(7)) / 2.55)
+  fn get_loud() = round(num(self.b.wire("mbit").driver.base?.at(9)) / 2.55)
+  fn value(pin) { let n = whole(pin, 0, 10); return num(self.b.wire("mbit").driver.watch("a{n}", "pin{n}.read_analog()")) }
+  fn pin(pin) { let n = whole(pin, 0, 16); return num(self.b.wire("mbit").driver.watch("d{n}", "pin{n}.read_digital()")) == 1 }
+  fn touched(pin) { let n = whole(pin, 0, 2); return self.b.wire("mbit").driver.watch("t{n}", "pin{n}.is_touched()") == true }
+}
+
+# ---------- ESP32 and Pico ----------
+fn esp_pin(b, pin) { let n = whole(pin, 0, 48); return n == 0 ? b.wire("esp").driver.base?.at(0) == 0 : num(b.wire("esp").driver.watch("i{n}", "inp({n},1)")) == 0 and b.wire("esp").driver.seen["i{n}"] != nil }
+pub class EspTalk extends Talk {
+  fn connect() = self.plug("esp")
+  fn get_ready() = self.on("esp")
+  fn close() { self.unplug("esp") }
+  fn run(code, key = nil) { if self.on("esp") { self.b.wire("esp").driver.run(code, key) } }
+  fn ask(key, code) = self.b.wire("esp").driver.watch(key, code)
+  fn write(pin, on) { let n = whole(pin, 0, 48); self.run("out({n},{on == true ? 1 : 0})", "o{n}") }
+  fn pwm(pin, v) { let n = whole(pin, 0, 48); self.run("pwm({n},{whole(num(v) * 655.35, 0, 65535)})", "o{n}") }
+  fn servo(pin, v) { let n = whole(pin, 0, 48); self.run("servo({n},{clamp(num(v), 0, 180)})", "o{n}") }
+  fn tone(pin, hz, s) { self.run("tone({whole(pin, 0, 48)},{whole(hz, 0, 20000)},{whole(num(s) * 1000, 1, 5000)})", "tone") }
+  fn strip(pin, n) { self.run("strip({whole(pin, 0, 48)},{whole(n, 1, 300)})", "strip") }
+  fn paint(i, color) { let c = rgb(color); let n = whole(i, 0, 300); self.run("paint({n - 1},{c.join(",")})", "l{n}") }
+  fn pressed(pin) = esp_pin(self.b, pin)
+  fn pin(pin) { let n = whole(pin, 0, 48); return num(self.ask("d{n}", "inp({n},0)")) == 1 }
+  fn value(pin) { let n = whole(pin, 0, 48); return num(self.ask("a{n}", "adc({n})")) }
+  fn touch(pin) { let n = whole(pin, 0, 48); return num(self.ask("t{n}", "touch({n})")) }
+  fn air(what, kind, pin) { let n = whole(pin, 0, 48); return num(self.ask("h{n}", "dht({n},{kind == "22" ? 22 : 11})")?.at(what == "wet" ? 1 : 0)) }
+  fn far(trig, echo) { let [a, b] = [whole(trig, 0, 48), whole(echo, 0, 48)]; return num(self.ask("u{a}_{b}", "far({a},{b})")) }
+  fn get_heat() = num(self.b.wire("esp").driver.base?.at(2))
+  fn wifi(name, pass) { self.run("wifi({quoted(name)},{quoted(pass)})", "wifi") }
+  fn get_ip() = str(self.b.wire("esp").driver.base?.at(1) ?? "")
+  fn python(code) { self.run(str(code)) }
+  # the program that works alone, without this page: see src/wire/alone.velo
+  fn alone(name, pass, topic) { if self.on("esp") { let d = self.b.wire("esp").driver; for part in alone_program(str(name), str(pass), str(topic)) { d.run(part) } } }
+  fn restart() { self.run("import machine\nmachine.reset()") }
+}
+let rgb = c => { let h = str(c).replace("#", ""); return [0, 2, 4].map(i => Number.parseInt(h.slice(i, i + 2), 16) || 0) }
+# Saved in the board as main.py: it joins the Wi-Fi and talks by MQTT, in topic/led, topic/pin, topic/servo and topic/strip.
+# It sends topic/temperature, topic/button, topic/light and topic/status.
+pub fn alone_program(name, pass, topic) {
+  let code = """import time,machine,network
+from machine import Pin,PWM,ADC
+from umqtt.simple import MQTTClient
+BASE={quoted(topic.replace(RegExp("[+#]", "g"), ""))}
+c=None
+def on(t,m):
+  k=t.decode().split('/')[-1]
+  v=m.decode()
+  try:
+    if k=='led': Pin(2,Pin.OUT).value(1 if v in ('1','on','true') else 0)
+    elif k=='pin':
+      p=v.split(',')
+      Pin(int(p[0]),Pin.OUT).value(int(p[1]))
+    elif k=='servo':
+      p=v.split(',')
+      w=PWM(Pin(int(p[0])))
+      w.freq(50)
+      w.duty_u16(int((0.5+float(p[1])/90)/20*65535))
+    elif k=='strip':
+      from neopixel import NeoPixel
+      p=[int(x) for x in v.split(',')]
+      n=NeoPixel(Pin(p[0]),p[1])
+      n.fill((p[2],p[3],p[4]))
+      n.write()
+  except Exception as e: print(e)
+def say(k,v,keep=False): c.publish((BASE+'/'+k).encode(),str(v).encode(),keep)
+def go():
+  global c
+  w=network.WLAN(network.STA_IF)
+  w.active(True)
+  w.connect({quoted(name)},{quoted(pass)})
+  while not w.isconnected(): time.sleep(0.5)
+  c=MQTTClient('cordel-'+machine.unique_id().hex(),'broker.hivemq.com',keepalive=60)
+  c.set_last_will((BASE+'/status').encode(),b'off',retain=True)
+  c.set_callback(on)
+  c.connect()
+  c.subscribe((BASE+'/do/#').encode())
+  say('status','on',True)
+  b=Pin(0,Pin.IN,Pin.PULL_UP)
+  last=None
+  n=0
+  while True:
+    c.check_msg()
+    if b.value()!=last:
+      last=b.value()
+      say('button',1-last)
+    if n%60==0:
+      try:
+        import esp32
+        try: t=esp32.mcu_temperature()
+        except Exception: t=round((esp32.raw_temperature()-32)/1.8,1)
+        say('temperature',t)
+        say('light',ADC(Pin(34)).read_u16()*100//65535)
+      except Exception as e: print(e)
+      c.ping()
+    n+=1
+    time.sleep(0.05)
+while True:
+  try: go()
+  except Exception as e:
+    print(e)
+    time.sleep(4)
+"""
+  let out = ["f=open('main.py','w')"]
+  let lines = code.split("\n")
+  for i in range(0, lines.length, 6) { out.push("f.write({quoted_long(lines.slice(i, i + 6).join("\n") + "\n")})") }
+  return [...out, "f.close()"]
+}
+let quoted_long = t => "'" + t.replace(RegExp("\\\\", "g"), "\\\\").replace(RegExp("'", "g"), "\\'").replace(RegExp("\n", "g"), "\\n") + "'"
+
+# ---------- LEGO SPIKE ----------
+let SPIKE_COLORS = {0: "black", 1: "magenta", 2: "purple", 3: "blue", 4: "azure", 5: "turquoise", 6: "green", 7: "yellow", 8: "orange", 9: "red", 10: "white"}
+let port = p => { let s = str(p).toUpperCase().slice(0, 1); return s >= "A" and s <= "F" ? s : "A" }
+fn spike_ask(b, f, p) { let q = port(p); return b.wire("spike").driver.watch(f + q, "{f}('{q}')") }
+fn spike_color(b, p) { let v = spike_ask(b, "color", p); return v == nil ? "none" : SPIKE_COLORS[v] ?? "none" }
+pub class SpikeTalk extends Talk {
+  fn connect() = self.plug("spike")
+  fn get_ready() = self.on("spike")
+  fn close() { self.unplug("spike") }
+  fn run(code, key = nil) { if self.on("spike") { self.b.wire("spike").driver.run(code, key) } }
+  fn motor(p, v) { let q = port(p); self.run("run('{q}',{whole(v, -100, 100)})", "m{q}") }
+  fn turn(p, degrees, v) { self.run("deg('{port(p)}',{whole(degrees, -100000, 100000)},{whole(v, 1, 100)})") }
+  fn stop(p) { let q = port(p); self.run("stop('{q}')", "m{q}") }
+  fn text(t) { self.run("text({quoted(t)})", "screen") }
+  fn icon(name) { self.picture((ICONS[name] ?? ICONS.heart)[0]) }
+  fn picture(t) { self.run("draw('{[...str(t)].filter(c => c >= "0" and c <= "9").join("").padEnd(25, "0").slice(0, 25)}')", "screen") }
+  fn tone(hz, s) { self.run("beep({whole(hz, 100, 10000)},{whole(num(s) * 1000, 1, 10000)})", "tone") }
+  fn color(p) = spike_color(self.b, p)
+  fn shine(p) = num(spike_ask(self.b, "shine", p))
+  fn far(p) = num(spike_ask(self.b, "far", p))
+  fn force(p) = num(spike_ask(self.b, "force", p))
+  fn pushed(p) = spike_ask(self.b, "push", p) == true
+  fn angle(p) = num(spike_ask(self.b, "pos", p))
+  fn tilt(w) = num(self.b.wire("spike").driver.base?.at(2)?.at({yaw: 0, pitch: 1, roll: 2}[w] ?? 0))
+  fn button(w) = self.b.wire("spike").driver.base?.at(w == "right" ? 1 : 0) == true
+}
+
+# ---------- LEGO EV3 ----------
+pub class Ev3Talk extends Talk {
+  fn connect() = self.plug("ev3")
+  fn get_ready() = self.on("ev3")
+  fn close() { self.unplug("ev3") }
+  fn d() = self.b.wire("ev3").driver
+  fn motor(p, v) { if self.on("ev3") { self.d().motor(str(p), num(v)) } }
+  fn motor_for(p, v, s) { if self.on("ev3") { self.d().motor_for(str(p), num(v), num(s)) }; return self.me.wait(num(s)) }
+  fn turn(p, degrees, v) { if self.on("ev3") { self.d().turn(str(p), num(v), num(degrees)) } }
+  fn stop(p) { if self.on("ev3") { self.d().stop(str(p)) } }
+  fn tone(hz, s) { if self.on("ev3") { self.d().beep(num(hz), num(s) * 1000) } }
+  fn touch(p) = self.d().watch("touch", str(p)) == true
+  fn color(p) = str(self.d().watch("color", str(p)) ?? "none")
+  fn sensor(w, p) = num(self.d().watch(w, str(p)))
+  fn angle(p) = num(self.d().watch("position", str(p)))
+}
+
+# ---------- Raspberry Pi ----------
+# The program cordel-pi.velo runs in the Raspberry and gives a code: only who has the code moves the pins.
+class Pi {
+  fn init(address, code) {
+    let a = str(address).trim()
+    self.url = (a.startsWith("http") ? a : "http://" + a).replace(RegExp("/+$"), "") + (RegExp(":[0-9]+$").test(a) ? "" : ":8765")
+    self.code = str(code).trim()
+    self.pins = {}
+    self.watched = []
+    self.list = []
+    self.state = "waking"
+    self.fails = 0
+    self.rest_ = 0
+  }
+  async fn talk() {
+    if self.busy == true { return nil }
+    self.busy = true
+    let sent = self.list
+    self.list = []
+    try {
+      let r = await window.fetch(self.url + "/cordel", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({code: self.code, do: sent, read: self.watched})})
+      if r.status == 403 { self.state = "no" } else { let d = await r.json(); self.pins = d.pins ?? {}; self.state = "on"; self.fails = 0 }
+    } catch e { self.fails += 1; if self.fails > 6 { self.state = "no" } }
+    self.busy = false
+  }
+  fn step(dt) { self.rest_ += dt; if self.state != "no" and self.rest_ > (self.list.length > 0 ? 0.03 : 0.12) { self.rest_ = 0; self.talk() } }
+  fn put(pin, how, v) { let n = whole(pin, 0, 27); self.list = [...self.list.filter(x => x[0] != n), [n, how, v]] }
+  fn read(pin) { let n = whole(pin, 0, 27); if not self.watched.includes(n) { self.watched.push(n) }; return self.pins[n] == 1 }
+  fn close() { self.list = [["all", "off", 0]]; self.talk(); self.state = "no" }
+}
+pub class PiTalk extends Talk {
+  fn connect(address, code) {
+    self.b.pi = Pi(address, code)
+    return self.g.hold(self.me.th, () => self.b.pi.state != "waking")
+  }
+  fn get_ready() = self.b.pi?.state == "on"
+  fn write(pin, on) { self.b.pi?.put(pin, "out", on == true ? 1 : 0) }
+  fn pwm(pin, v) { self.b.pi?.put(pin, "pwm", whole(num(v) * 2.55, 0, 255)) }
+  fn servo(pin, v) { self.b.pi?.put(pin, "servo", clamp(num(v), 0, 180)) }
+  fn pin(pin) = self.b.pi?.read(pin) == true
+}
+
+# ---------- text by Bluetooth, or by any serial port ----------
+class TextTalk extends Talk {
+  fn connect() = self.plug(self.id)
+  fn get_ready() = self.on(self.id)
+  fn close() { self.unplug(self.id) }
+  fn say(t) { if self.on(self.id) { self.b.wire(self.id).send(bytes_of(str(t ?? "") + "\n")) } }
+  fn raw(t) { if self.on(self.id) { self.b.wire(self.id).send(bytes_of(str(t ?? ""))) } }
+  fn byte(n) { if self.on(self.id) { self.b.wire(self.id).send([whole(n, 0, 255)]) } }
+  fn get_text() = self.b.wire(self.id).text
+  fn get_number() { let m = self.b.wire(self.id).text.match(RegExp("-?[0-9]+([.,][0-9]+)?")); return m == nil ? 0 : Number(m[0].replace(",", ".")) }
+  fn get_name() = self.b.wire(self.id).name ?? ""
+}
+pub class BleTalk extends TextTalk { fn init(me) { super(me); self.id = "ble" } }
+pub class CableTalk extends TextTalk {
+  fn init(me) { super(me); self.id = "cable" }
+  fn rate(n) { self.b.wire("cable").rate = whole(n, 300, 2000000) }
+}
+
+# ---------- Makey Makey ----------
+pub class MakeyTalk extends Talk {
+  fn touched(k) = k == "click" ? self.g.mouse.down : self.me.key(k)
+}
+
+# ---------- Internet of Things ----------
+pub class IotTalk extends Talk {
+  fn login(user, pass) { self.b.iot_user = [str(user), str(pass)] }
+  fn connect(address) {
+    let b = self.b
+    b.iot?.close()
+    let [user, pass] = b.iot_user ?? ["", ""]
+    let topics = b.iot?.topics ?? []
+    b.iot = Mqtt({url: str(address).trim(), user: user, pass: pass, make: self.g.host.socket, got: (topic, text) => {
+      b.iot_topic = topic
+      b.iot_text = text
+      b.values[topic] = text
+      for s in b.asked ?? [] {
+        if s.startsWith("iot:") and fits(topic, s.slice(4)) { b.game.tell(nil, s) }
+        if s.startsWith("iot_says:") { let i = s.lastIndexOf(":"); if fits(topic, s.slice(9, i)) and text.trim() == s.slice(i + 1).trim() { b.game.tell(nil, s) } }
+      }
+    }})
+    for t in topics { b.iot.subscribe(t) }
+    # what the "when" blocks are waiting for
+    for s in b.asked ?? [] { if s.startsWith("iot:") { b.iot.subscribe(s.slice(4)) }; if s.startsWith("iot_says:") { b.iot.subscribe(s.slice(9, s.lastIndexOf(":"))) } }
+    b.iot.connect()
+    let limit = self.g.app_time + 10
+    return self.g.hold(self.me.th, () => b.iot.ready or not b.iot.want or self.g.app_time > limit)
+  }
+  fn get_ready() = self.b.iot?.ready == true
+  fn close() { self.b.iot?.close() }
+  fn say(text, topic) { self.b.iot?.publish(str(topic), str(text ?? ""), false) }
+  fn keep(text, topic) { self.b.iot?.publish(str(topic), str(text ?? ""), true) }
+  fn listen(topic) { self.b.iot?.subscribe(str(topic)) }
+  fn forget(topic) { self.b.iot?.unsubscribe(str(topic)) }
+  fn get_text() = self.b.iot_text ?? ""
+  fn get_topic() = self.b.iot_topic ?? ""
+  fn value(topic) { self.b.iot?.subscribe(str(topic)); return self.b.values[str(topic)] ?? "" }
+  fn number(topic) = num(str(self.value(topic)).replace(",", "."))
+  # a code of this device, to make a topic that nobody else uses
+  fn get_code() { var c = self.g.kept("cordel.iot"); if c == 0 { c = Math.random().toString(36).slice(2, 8); self.g.keep("cordel.iot", c) }; return str(c) }
+  # an ESP32 with the program that works alone
+  fn sensor(what, topic) = num(self.value(str(topic) + "/" + what))
+  fn order(topic, what, v) { self.say(v, str(topic) + "/do/" + what) }
+  fn alive(topic) = self.value(str(topic) + "/status") == "on"
+}
