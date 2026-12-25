@@ -379,6 +379,7 @@ pub class ThingTalk extends Talk {
     self.me.game.deep_shown()
     self.me.last_thing = q
   }
+  fn push(name, x, y, z) { for b in self.all(name) { b.heavy = true; b.vx = n(x); b.vy = n(y); b.vz = n(z) } }
   fn move(name, x, y, z) { for b in self.all(name) { b.go(n(x), n(y), n(z)) } }
   fn glide(secs, name, x, y, z) {
     let list = self.all(name).map(b => ({b: b, from: [b.x, b.y, b.z]}))

@@ -8,17 +8,18 @@ use "./games/puzzle" { PUZZLE }
 use "./games/create" { CREATE }
 use "./games/show" { SHOW }
 use "./games/brain" { BRAIN }
+use "./games/deep" { DEEP }
 
-let all = [...SHOW, ...ARCADE, ...PUZZLE, ...CREATE, ...BRAIN]
+let all = [...DEEP, ...SHOW, ...ARCADE, ...PUZZLE, ...CREATE, ...BRAIN]
 let list3 = a => ({en: a[0], pt: a[1], es: a[2]})
 pub let GAME_KINDS = ["deep", "arcade", "puzzle", "brain", "create"]
-pub let GAMES = all.map(g => ({id: g.id, ext: g.ext, kind: ARCADE.includes(g) or SHOW.includes(g) ? "arcade" : BRAIN.includes(g) ? "brain" : (PUZZLE.includes(g) ? "puzzle" : "create"), title: list3(g.title), about: list3(g.about), cover: () => cover(g)}))
+pub let GAMES = all.map(g => ({id: g.id, ext: g.ext, kind: DEEP.includes(g) and g.cover != nil ? "deep" : ARCADE.includes(g) or SHOW.includes(g) ? "arcade" : BRAIN.includes(g) ? "brain" : (PUZZLE.includes(g) ? "puzzle" : "create"), title: list3(g.title), about: list3(g.about), cover: () => cover(g)}))
 
 # words that many games use, for names of variables
 let WORDS = {
   spell: ["spell", "feitiço", "hechizo"], signs: ["signs", "sinais", "señales"], phrase: ["phrase", "frase", "frase"], learned: ["learned", "aprendidas", "aprendidas"], steps: ["steps", "passos", "pasos"], cell: ["cell", "casa", "casilla"], new: ["new cell", "casa nova", "casilla nueva"], action: ["action", "ação", "acción"], fast: ["speed", "velocidade", "velocidad"], map: ["map", "mapa", "mapa"], generation: ["generation", "geração", "generación"], flying: ["flying", "voando", "volando"], tube: ["pipe x", "x do cano", "x del tubo"],
   difficulty: ["difficulty", "dificuldade", "dificultad"], seconds: ["seconds", "segundos", "segundos"],
-  score: ["score", "pontos", "puntos"], lives: ["lives", "vidas", "vidas"], best: ["best", "recorde", "récord"], speed: ["speed", "velocidade", "velocidad"], crates: ["crates", "caixotes", "cajas"], coins: ["coins", "moedas", "monedas"], meters: ["meters", "metros", "metros"], crossings: ["crossings", "travessias", "cruces"], time: ["time", "tempo", "tiempo"], laps: ["laps", "voltas", "vueltas"], goals: ["goals", "gols", "goles"], kicks: ["kicks", "chutes", "tiros"],
+  x: ["start x", "início x", "inicio x"], z: ["start z", "início z", "inicio z"], floor: ["floor", "chão", "suelo"], right_side: ["to the right", "à direita", "a la derecha"], front: ["ahead", "à frente", "adelante"], points: ["rival points", "pontos do rival", "puntos del rival"], left: ["left", "restantes", "restantes"], score: ["score", "pontos", "puntos"], lives: ["lives", "vidas", "vidas"], best: ["best", "recorde", "récord"], speed: ["speed", "velocidade", "velocidad"], crates: ["crates", "caixotes", "cajas"], coins: ["coins", "moedas", "monedas"], meters: ["meters", "metros", "metros"], crossings: ["crossings", "travessias", "cruces"], time: ["time", "tempo", "tiempo"], laps: ["laps", "voltas", "vueltas"], goals: ["goals", "gols", "goles"], kicks: ["kicks", "chutes", "tiros"],
   tries: ["tries", "tentativas", "intentos"], pairs: ["pairs", "pares", "pares"], open_cards: ["open cards", "cartas abertas", "cartas abiertas"], deck: ["deck", "baralho", "baraja"], busy: ["busy", "ocupado", "ocupado"], board: ["board", "tabuleiro", "tablero"], turn: ["turn", "vez", "turno"], winner: ["winner", "vencedor", "ganador"], lines: ["lines", "linhas", "líneas"], choice: ["choice", "escolha", "elección"], length: ["length", "comprimento", "largo"], key: ["key", "chave", "llave"], moves: ["moves", "jogadas", "jugadas"], gap: ["gap", "vazio", "hueco"], right: ["right places", "certas", "correctas"], ready: ["ready", "pronto", "listo"],
   questions: ["questions", "perguntas", "preguntas"], answers: ["answers", "respostas", "respuestas"], a: ["a", "a", "a"], b: ["b", "b", "b"], words: ["words", "palavras", "palabras"], secret: ["secret", "segredo", "secreto"], shown: ["shown", "mostrada", "mostrada"], used: ["used letters", "letras usadas", "letras usadas"], round: ["round", "rodada", "ronda"], tune: ["tune", "melodia", "melodía"], clicked: ["clicked", "clicada", "pulsada"], playing: ["playing", "jogando", "jugando"], target: ["target", "meta", "meta"], total: ["total", "total", "total"], level: ["level", "fase", "nivel"],
   width: ["thickness", "espessura", "grosor"], step: ["step", "passo", "paso"], food: ["food", "comida", "comida"], joy: ["joy", "alegria", "alegría"], days: ["days", "dias", "días"], helpers: ["helpers", "ajudantes", "ayudantes"], price: ["price", "preço", "precio"], stars: ["stars", "estrelas", "estrellas"], fuel: ["fuel", "combustível", "combustible"], falling: ["falling", "queda", "caída"], examples: ["examples", "exemplos", "ejemplos"], yellow: ["yellow", "amarelo", "amarillo"], green: ["green", "verde", "verde"], height: ["height", "altura", "altura"], dragon: ["dragon", "dragão", "dragón"], jump: ["jump", "pulo", "salto"], climb: ["climb", "subida", "subida"],
@@ -26,7 +27,7 @@ let WORDS = {
 let COLORS = ["#d9622b", "#1f6feb", "#0c8f7d", "#8449c9", "#d6456b", "#a16207"]
 
 fn title_of(a, l) = a.name != nil ? a.name[l] : pick(ACTORS.find(x => x.id == a.as).name, ["en", "pt", "es"][l]).split(",")[0]
-fn looks_of(a, l = 0) = a.looks != nil ? a.looks.map((s, i) => ({name: str(i + 1), shapes: s})) : (a.art != nil ? [{name: "1", shapes: a.art}] : ACTORS.find(x => x.id == a.as).costumes().map(c => ({name: pick(c.name, ["en", "pt", "es"][l]), shapes: c.art.shapes})))
+fn looks_of(a, l = 0) = a.looks != nil ? a.looks.map((s, i) => ({name: a.names != nil ? a.names[i][l] : str(i + 1), shapes: s})) : (a.art != nil ? [{name: "1", shapes: a.art}] : ACTORS.find(x => x.id == a.as).costumes().map(c => ({name: pick(c.name, ["en", "pt", "es"][l]), shapes: c.art.shapes})))
 
 # world: {kit, set(project, actor id)}: the kit reads the project while the code becomes blocks.
 pub fn build_game(id, lang, world) {
@@ -36,7 +37,7 @@ pub fn build_game(id, lang, world) {
   p.name = g.title[l]
   p.ext = (g.ext ?? []).slice()
   p.example = g.id
-  p.scenes = g.scenes.map(s => is_str(s) ? scene_from(s, lang, [], p.size) : {id: uid("s"), rev: 0, name: s.name[l], fill: s.fill, moves: s.moves ?? "still", art: {shapes: s.shapes}})
+  p.scenes = g.scenes.map(s => is_str(s) ? scene_from(s, lang, [], p.size) : {id: uid("s"), rev: 0, name: s.name[l], fill: s.fill, world: s.world, moves: s.moves ?? "still", art: {shapes: s.shapes}})
   let scene_names = {}
   g.scenes.forEach((s, i) => { scene_names[is_str(s) ? s : s.key] = p.scenes[i].name })
   let translate = t => t.replace(RegExp("\\[\\[([^|\\[\\]]*)\\|([^|\\[\\]]*)\\|([^|\\[\\]]*)\\]\\]", "g"), (m, en, pt, es) => [en, pt, es][l])
@@ -100,6 +101,8 @@ pub fn open_game(app, id) = build_game(id, app.lang, {kit: app.kit, set: (p, at)
 
 # The picture of a game: its first scene with the actors in their places.
 fn cover(g) {
+  # the games in 3D have a drawing of their own
+  if g.cover != nil { return {art: {shapes: g.cover.shapes}, fill: g.cover.fill, size: g.size ?? [480, 360]} }
   let s = g.scenes[0]
   let from = is_str(s) ? SCENES.find(x => x.id == s) : s
   let shapes = (is_str(s) ? scene_from(s, "en", [], g.size ?? [480, 360]).art.shapes : from.shapes).slice()

@@ -377,16 +377,33 @@ pub class World {
       h.shove(x / l * 7, 4.5, z / l * 7)
     }
   }
-  fn walk_thing(b, dx, dz, speed, dt) {
+  fn walk_thing(b, to_x, to_z, speed, dt) {
+    var [dx, dz] = [to_x, to_z]
     let l = Math.hypot(dx, dz)
     if l < 0.01 { return nil }
+    # a wall that is too high: go around it for a moment, by one side and then by the other
+    if b.around != nil {
+      if self.time < b.around.until {
+        let a = Math.atan2(dz, dx) + b.around.side * 1.25
+        dx = Math.cos(a) * l
+        dz = Math.sin(a) * l
+      } else { b.around = nil }
+    }
     b.dir = turn_to(b.dir, Math.atan2(dx, 0 - dz) / D, dt * 9)
     let [x, z] = [b.x, b.z]
     if b.heavy {
       let [hx, hz] = [dx / l * speed * dt, dz / l * speed * dt]
       self.shift(b, hx, 0, hz, 0.56)
       # something in the way: jump
-      if b.ground and Math.hypot(b.x - x, b.z - z) < speed * dt * 0.4 { b.vy = 8.2; b.ground = false }
+      if Math.hypot(b.x - x, b.z - z) < speed * dt * 0.4 {
+        b.stuck = (b.stuck ?? 0) + dt
+        if b.ground { b.vy = 8.2; b.ground = false }
+        if b.stuck > 0.9 {
+          b.stuck = 0.0
+          b.side = 0 - (b.side ?? (b.n % 2 == 0 ? 1 : -1))
+          b.around = {side: b.side, until: self.time + 1.1}
+        }
+      } else { b.stuck = Math.max(0, (b.stuck ?? 0) - dt * 0.5) }
     } else {
       b.x += dx / l * speed * dt
       b.z += dz / l * speed * dt

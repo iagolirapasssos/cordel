@@ -181,6 +181,7 @@ pub class Tiles {
   fn id(name) {
     if is_int(name) { return self.by_id[name] != nil ? name : 0 }
     let s = str(name ?? "")
+    if s == "air" or s == "" { return 0 }
     if self.own[s] != nil { return self.own[s].id }
     let b = BLOCKS[s] ?? BLOCKS[NAMES[plain(s)] ?? ""]
     return b == nil ? 0 : b.id
