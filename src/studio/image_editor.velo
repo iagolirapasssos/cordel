@@ -1,0 +1,1892 @@
+# The painter: a room to paint costumes and scenes point by point. It follows the painter of
+# BlocosIA Studio (by the same author), written again in Velo: brush, eraser, shapes, bucket, loose
+# pieces, texts that can be changed later, a mask that hides without erasing, the area that touches
+# other actors, and named points.
+use "../cordel/view/el" { h, icon }
+use "../stage/art" { draw_art, art_box, load_pictures, new_canvas, hex_of, rgb_of }
+use "./align" { box_of, point_at, ways_of, line_up, spread, draw_points }
+use "./game_fonts" { load_font, draw_text, text_box, font_window }
+
+let W = {
+  paint_costume: ["Paint a costume", "Pintar fantasia", "Pintar disfraz"], paint_scene: ["Paint a scene", "Pintar cenário", "Pintar escenario"],
+  undo: ["Undo (Ctrl+Z)", "Desfazer (Ctrl+Z)", "Deshacer (Ctrl+Z)"], redo: ["Redo (Ctrl+Y)", "Refazer (Ctrl+Y)", "Rehacer (Ctrl+Y)"], copy: ["Copy the selection (Ctrl+C)", "Copiar seleção (Ctrl+C)", "Copiar selección (Ctrl+C)"], paste: ["Paste (Ctrl+V)", "Colar (Ctrl+V)", "Pegar (Ctrl+V)"],
+  flip_h: ["Flip sideways", "Espelhar na horizontal", "Reflejar en horizontal"], flip_v: ["Flip upside down", "Espelhar na vertical", "Reflejar en vertical"], rotate: ["Turn 90°", "Girar 90°", "Girar 90°"], mass: ["Center of mass", "Centro de massa", "Centro de masa"], bring: ["Put a picture from the computer", "Colocar uma imagem do computador", "Poner una imagen del computador"], clear: ["Erase everything", "Apagar tudo", "Borrar todo"],
+  cancel: ["Cancel", "Cancelar", "Cancelar"], done: ["Done", "Pronto", "Listo"], close: ["Close", "Fechar", "Cerrar"],
+  select: ["Select and move (S)", "Selecionar e mover (S)", "Seleccionar y mover (S)"], brush: ["Brush (B)", "Pincel (B)", "Pincel (B)"], eraser: ["Eraser (E)", "Borracha (E)", "Borrador (E)"], line: ["Line (L)", "Linha (L)", "Línea (L)"], rect: ["Rectangle (R)", "Retângulo (R)", "Rectángulo (R)"], oval: ["Ellipse (O)", "Elipse (O)", "Elipse (O)"],
+  fill: ["Fill (F)", "Preencher (F)", "Rellenar (F)"], text: ["Text (T)", "Texto (T)", "Texto (T)"], pick: ["Color picker (I)", "Conta-gotas (I)", "Cuentagotas (I)"], touch: ["Contact area (C)", "Área de contato (C)", "Área de contacto (C)"], spots: ["Image points (P)", "Pontos de imagem (P)", "Puntos de imagen (P)"],
+  zoom_out: ["Zoom out (Ctrl + wheel or -)", "Diminuir zoom (Ctrl + rodinha ou −)", "Alejar (Ctrl + rueda o -)"], zoom_in: ["Zoom in (Ctrl + wheel or +)", "Aumentar zoom (Ctrl + rodinha ou +)", "Acercar (Ctrl + rueda o +)"], fit: ["Fit to the screen (0)", "Ajustar à tela (0)", "Ajustar a la pantalla (0)"], real: ["Real size: 1 point of the picture = 1 point of the screen (1)", "Tamanho real: 1 pixel da imagem = 1 pixel da tela (1)", "Tamaño real: 1 píxel de la imagen = 1 píxel de la pantalla (1)"],
+  color: ["Color", "Cor", "Color"], seen: ["The color with its transparency", "Cor com a transparência escolhida", "El color con su transparencia"], alpha: ["Opacity", "Opacidade", "Opacidad"], size: ["Thickness", "Espessura", "Grosor"], shapes: ["Shapes", "Formas", "Formas"], outline: ["Outline", "Contorno", "Contorno"], filled: ["Filled", "Cheio", "Relleno"],
+  selection: ["Selection", "Seleção", "Selección"], twice: ["Duplicate", "Duplicar", "Duplicar"], align: ["Line up pieces", "Alinhar peças", "Alinear piezas"], left: ["Line up on the left", "Alinhar à esquerda", "Alinear a la izquierda"], middle: ["Center across", "Centralizar na horizontal", "Centrar en horizontal"], right: ["Line up on the right", "Alinhar à direita", "Alinear a la derecha"], top: ["Line up at the top", "Alinhar no topo", "Alinear arriba"], center: ["Center up and down", "Centralizar na vertical", "Centrar en vertical"], bottom: ["Line up at the bottom", "Alinhar na base", "Alinear abajo"], spread_x: ["Same space across", "Distribuir na horizontal", "Distribuir en horizontal"], spread_y: ["Same space up and down", "Distribuir na vertical", "Distribuir en vertical"],
+  align_tip: ["Or click the black points: the corners and the center line up both ways; the middle of each side lines up only that side.", "Ou clique nos pontos pretos: cantos e centro alinham nos dois sentidos; o meio de cada borda alinha só aquela borda.", "O haz clic en los puntos negros: las esquinas y el centro alinean en ambos sentidos; el medio de cada borde alinea solo ese borde."],
+  sel_tip: ["Drag the corners to change the size (Shift keeps the shape). Shift + click, or a rectangle around them, chooses several loose pieces.", "Arraste os cantos para redimensionar (Shift mantém a proporção). Shift + clique (ou arraste um retângulo) seleciona várias peças soltas.", "Arrastra las esquinas para cambiar el tamaño (Shift mantiene la proporción). Shift + clic (o un rectángulo) selecciona varias piezas sueltas."],
+  stamp: ["Fix on the drawing", "Fixar no desenho", "Fijar en el dibujo"], mask: ["Mask", "Máscara", "Máscara"], mask_new: ["Create a mask", "Criar máscara", "Crear máscara"], mask_edit: ["Edit the mask", "Editar máscara", "Editar máscara"], mask_back: ["Back to drawing", "Voltar a desenhar", "Volver a dibujar"], apply: ["Apply", "Aplicar", "Aplicar"], remove: ["Remove", "Remover", "Quitar"],
+  mask_tip: ["The mask hides parts without erasing the drawing. Brush = show, eraser = hide.", "A máscara esconde partes sem apagar o desenho. Pincel = mostrar, borracha = esconder.", "La máscara oculta partes sin borrar el dibujo. Pincel = mostrar, borrador = ocultar."],
+  text_title: ["Text and fonts", "Texto Editável e Fontes", "Texto editable y fuentes"], text_new: ["Add a new text", "Adicionar novo texto", "Añadir un texto nuevo"], text_drop: ["Delete the chosen text", "Apagar texto selecionado", "Borrar el texto elegido"], text_type: ["Type the text here...", "Digite o texto aqui…", "Escribe el texto aquí..."], text_size: ["Size", "Tamanho", "Tamaño"], text_turn: ["Turn °", "Giro °", "Giro °"], text_line: ["Edge", "Borda", "Borde"], text_line_w: ["Th.", "Esp.", "Gr."], text_shadow: ["Shadow", "Sombra", "Sombra"], text_first: ["New Text", "Novo Texto", "Texto nuevo"], text_word: ["Text", "Texto", "Texto"],
+  text_tip: ["Click on the picture to write or choose a text and drag to move it. Its font, color and place can be changed even after you close the painter.", "Clique na tela para criar ou selecionar um texto, arraste para mover e edite fonte, cor e posição mesmo após fechar e reabrir o editor.", "Haz clic en la imagen para crear o elegir un texto, arrástralo y cambia su fuente, color y posición incluso después de cerrar el editor."],
+  spots_title: ["Image points", "Pontos de imagem", "Puntos de imagen"], spots_tip: ["Points of the actor, like the tip of a cannon (where the shot comes from) or the place of a hat. Click on the picture to make one; drag to move it; Alt + click (or right click) deletes it. Use their names in the Movement blocks.", "Pontos de encaixe do ator, como a ponta do cano (de onde sai o tiro) ou o lugar do chapéu. Clique na imagem para criar um ponto; arraste para mover; Alt + clique (ou clique direito) apaga. Use os nomes nos blocos de Movimento.", "Puntos del actor, como la punta del cañón (de donde sale el disparo) o el lugar del sombrero. Haz clic en la imagen para crear uno; arrástralo para moverlo; Alt + clic (o clic derecho) lo borra. Usa los nombres en los bloques de Movimiento."],
+  spot: ["point", "ponto", "punto"], spots_none: ["No points yet.", "Nenhum ponto ainda.", "Ningún punto todavía."], spots_max: ["There can be 20 points in a costume.", "Limite de 20 pontos por fantasia.", "Límite de 20 puntos por disfraz."], bad_name: ["This name is empty or already exists.", "Esse nome está vazio ou já existe.", "Ese nombre está vacío o ya existe."], drop: ["Delete", "Apagar", "Borrar"],
+  touch_title: ["Contact area", "Área de contato", "Área de contacto"], touch_tip: ["It is the part of the actor that counts as \"touching\". Drag the points; two clicks on an edge make a point; Alt + click (or right click) deletes one.", "É a parte do ator que conta como \"tocando\". Arraste os pontos; dê dois cliques numa borda para criar um ponto; Alt + clique (ou clique direito) apaga um ponto.", "Es la parte del actor que cuenta como \"tocando\". Arrastra los puntos; haz doble clic en un borde para crear un punto; Alt + clic (o clic derecho) borra un punto."],
+  t_drawing: ["Drawing", "Desenho", "Dibujo"], t_box: ["Box", "Caixa", "Caja"], t_circle: ["Circle", "Círculo", "Círculo"], t_polygon: ["Polygon", "Polígono", "Polígono"], t_fit: ["Fit to the drawing", "Ajustar ao desenho", "Ajustar al dibujo"],
+  tip_costume: ["The middle of the screen becomes the center of rotation of the actor.", "O centro da tela vira o centro de rotação do ator.", "El centro de la pantalla es el centro de rotación del actor."], tip_scene: ["The scene fills the whole stage (#1 × #2).", "O cenário ocupa o palco inteiro (#1 × #2).", "El escenario ocupa todo el escenario (#1 × #2)."],
+  no_mass: ["There is no drawing to find the center of mass.", "Não há desenho para calcular o centro de massa.", "No hay dibujo para calcular el centro de masa."], mass_scene: ["Center of mass of the drawing: x #1, y #2 (on the stage).", "Centro de massa do desenho: x #1, y #2 (no palco).", "Centro de masa del dibujo: x #1, y #2 (en el escenario)."], mass_same: ["The center of rotation is already the center of mass.", "O centro de rotação já está no centro de massa.", "El centro de rotación ya está en el centro de masa."], mass_at: ["Center of mass: #1, #2 steps from the center of rotation.", "Centro de massa: #1, #2 passos do centro de rotação.", "Centro de masa: #1, #2 pasos del centro de rotación."], mass_use: ["Use as the center of rotation", "Usar como centro de rotação", "Usar como centro de rotación"], mass_ok: ["Done! Now the actor turns around its center of mass.", "Pronto! Agora o ator gira em volta do centro de massa.", "¡Listo! Ahora el actor gira alrededor del centro de masa."],
+  pick_first: ["Choose a part of the drawing first (Select tool).", "Selecione uma parte do desenho primeiro (ferramenta Selecionar).", "Selecciona primero una parte del dibujo (herramienta Seleccionar)."], copied: ["Copied!", "Copiado!", "¡Copiado!"], no_copy: ["Nothing was copied yet.", "Nada copiado ainda.", "Todavía no hay nada copiado."], three: ["Choose three pieces or more to spread them.", "Selecione três peças ou mais para distribuir.", "Selecciona tres piezas o más para distribuir."],
+}
+let PALETTE = ["#000000", "#FFFFFF", "#6B6F8A", "#E8333A", "#FF8C1A", "#FFC93C", "#59C059", "#0BA89C", "#4C97FF", "#4B3FD8", "#9966FF", "#E0577E", "#FF8FB8", "#8B5A2B", "#F2C79F", "#C68B59"]
+let TOOLS = [["select", "select", "s"], ["brush", "brush", "b"], ["eraser", "ink_eraser", "e"], ["line", "pen_size_2", "l"], ["rect", "rectangle", "r"], ["oval", "circle", "o"], ["fill", "format_color_fill", "f"], ["text", "title", "t"], ["pick", "colorize", "i"]]
+let NEAREST = 0.25
+let CLOSEST = 16
+let CSS = r"""
+.ie-c{--r:#4B3FD8;--r2:#6E56CF;--line:#DDE0F0;--ink:#2B2D42;--soft:#6B6F8A;--card:#fff;--desk:#E9EBF5;--tint:#F7F8FC;--hov:#ECE8FF;--sel:#F2EFFF;--btn:#F4F5FB;--sq1:#f2f2f7;--sq2:#fff;--bad:#E8333A;color:var(--ink)}
+.cd[data-dark="1"] .ie-c{--r:#6E56CF;--r2:#7a63dc;--line:#3b3d52;--ink:#eceaf6;--soft:#a9abc4;--card:#23243a;--desk:#17182a;--tint:#1d1e31;--hov:#38345f;--sel:#2f2b52;--btn:#30314a}
+.ie-c [hidden]{display:none!important}.ie-c button{font:inherit;color:inherit;cursor:pointer}.ie-c input{font:inherit}
+.ie-shade{position:fixed;inset:0;z-index:150;background:rgba(20,18,50,.55);display:grid;place-items:center;padding:12px;font-size:14px;user-select:none;-webkit-user-select:none}
+.ie{width:min(1280px,100%);height:min(860px,100%);background:var(--card);border-radius:18px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.ie-top{display:flex;align-items:center;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}.ie-top b{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:800}.ie-top u{flex:1}
+.ie-top hr{width:1px;height:26px;background:var(--line);margin:0 4px;border:0}
+.ie-ib{border:0;background:var(--btn);width:30px;height:30px;border-radius:8px;display:inline-grid;place-items:center;padding:0;flex:none;font-weight:900!important;font-size:12px!important}.ie-ib:hover{background:var(--hov)}.ie-c .ie-red{color:#fff;background:var(--bad)}.ie-turned .cd-icon{transform:rotate(90deg)}
+.ie-b{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;font-weight:800!important;font-size:14px!important;display:inline-flex;align-items:center;justify-content:center;gap:6px}.ie-b:hover{background:var(--hov)}
+.ie-b.ie-main{background:var(--r2);border-color:var(--r2);color:#fff}.ie-b.ie-main:hover{background:var(--r)}.ie-b.ie-s{padding:4px 8px;font-size:12px!important;gap:4px}
+.ie-body{flex:1;min-height:0;display:grid;grid-template-columns:58px minmax(0,1fr) 210px}
+.ie-tools{display:flex;flex-direction:column;gap:4px;padding:8px;border-inline-end:1px solid var(--line);background:var(--tint);overflow:auto;scrollbar-width:none}
+.ie-tools button{width:42px;height:42px;border-radius:10px;border:1px solid transparent;background:none;display:grid;place-items:center;flex:none;padding:0}.ie-tools button:hover{background:var(--hov)}.ie-tools button.cd--on{background:var(--r2);color:#fff}.ie-tools hr{height:1px;width:100%;background:var(--line);margin:4px 0;border:0;flex:none}
+.ie-mid{position:relative;min-width:0;min-height:0;display:grid}
+.ie-room{position:relative;min-width:0;min-height:0;overflow:auto;display:grid;place-items:center;background:var(--desk);padding:12px 12px 60px;overscroll-behavior:contain}
+.ie-page{position:relative;background:repeating-conic-gradient(var(--sq1) 0 25%,var(--sq2) 0 50%) 0 0/20px 20px;box-shadow:0 2px 12px rgba(0,0,0,.15)}.ie-page{--sq1:#f2f2f7;--sq2:#fff}
+.ie-page canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}.ie-sharp canvas{image-rendering:pixelated}
+.ie-page:after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid rgba(224,87,126,.5);border-radius:50%;pointer-events:none}
+.ie-zoom{position:absolute;z-index:5;left:10px;bottom:10px;display:flex;align-items:center;gap:2px;padding:4px 8px;border-radius:12px;background:var(--card);box-shadow:0 4px 14px rgba(30,30,80,.18);font-weight:800;font-size:13px;height:40px}.ie-zoom input{width:110px;accent-color:var(--r2)}.ie-zoom .ie-ib{background:none}.ie-zoom .ie-ib:hover{background:var(--hov)}.ie-pc{min-width:48px;text-align:center;font-variant-numeric:tabular-nums}
+.ie-side{border-inline-start:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.ie-side>div:not(.ie-row):not(.ie-l),.ie-box{display:flex;flex-direction:column;gap:8px}.ie-side>.ie-row{font-weight:800;gap:8px}
+.ie-c input:focus-visible{outline:2px solid var(--r2);outline-offset:1px}.ie-c label input:focus-visible{outline-offset:0}
+.ie-l{font-size:12px;font-weight:900;color:var(--soft);text-transform:uppercase;letter-spacing:.04em;margin-top:6px;display:flex;align-items:center;gap:5px}
+.ie-p{margin:0;color:var(--soft);font-size:12px;line-height:1.4}
+.ie-color{display:flex;align-items:center;gap:8px}.ie-color input{width:46px;height:36px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--card)}.ie-color b{font-size:13px;color:var(--soft)}
+.ie-seen{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);flex:none;overflow:hidden;background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/10px 10px}.ie-seen i{display:block;width:100%;height:100%}
+.ie-side input[type=range]{width:100%;margin:0;accent-color:var(--r2)}
+.ie-pal{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;max-width:264px}.ie-pal button{aspect-ratio:1;border-radius:6px;border:1px solid rgba(0,0,0,.15);padding:0}
+.ie-seg{display:inline-flex;align-self:flex-start;border:1px solid var(--line);border-radius:99px;overflow:hidden;flex-wrap:wrap}.ie-seg button{border:0;background:var(--card);padding:4px 9px;font-size:13px}.ie-seg button.cd--on{background:var(--r2);color:#fff}.ie-seg.ie-four{border-radius:14px}
+.ie-sel{padding:8px;border-radius:10px;background:var(--sel);gap:6px}.ie-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.ie-al{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.ie-al .ie-ib{width:auto;height:32px;background:var(--card)}
+.ie-txt{gap:6px!important}.ie-txt input:not([type=color]):not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);user-select:text;-webkit-user-select:text}.ie-txt label{font-size:12px;display:flex;align-items:center;gap:4px;min-width:0}.ie-txt .ie-two{display:grid;grid-template-columns:1fr 1fr;gap:6px}.ie-txt .ie-two label.ie-up{flex-direction:column;align-items:stretch}.ie-txt input[type=color]{width:34px;height:26px;padding:1px;border:1px solid var(--line);border-radius:6px;background:var(--card)}.ie-txt .ie-three{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:6px}
+.ie-fname{flex:1;min-width:0;overflow:hidden}.ie-fname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ie-spot{display:grid;grid-template-columns:18px minmax(0,1fr) auto 28px;gap:4px;align-items:center;font-size:12px;color:var(--soft)}.ie-spot .cd-icon{color:var(--bad)}.ie-spot input{width:100%;min-width:0;box-sizing:border-box;padding:4px 6px;border:1px solid var(--line);border-radius:6px;font-weight:700;background:var(--card);color:var(--ink);user-select:text;-webkit-user-select:text}
+.ie-note{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:8px 10px 8px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-weight:700;max-width:90%}
+.ie-masking .ie-page{outline:4px solid #0BA89C}.ie-masking .ie-tools button:not([data-tool=brush]):not([data-tool=eraser]){opacity:.35}
+.ie-hand,.ie-hand canvas{cursor:grab!important}.ie-drag,.ie-drag canvas{cursor:grabbing!important}
+@media(max-width:760px){.ie-shade{padding:0}.ie{border-radius:0}.ie-body{grid-template-columns:52px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}.ie-tools{padding:5px}.ie-side{grid-column:1/-1;border-inline-start:0;border-top:1px solid var(--line);max-height:180px}.ie-zoom input{display:none}.ie-top{padding:7px 9px;gap:4px}}
+"""
+
+# what was copied goes from one costume to another
+let kept = {copy: nil}
+let same = (a, b) => Object.is(a, b)
+let inside = (o, x, y) => o != nil and x >= o.x and y >= o.y and x <= o.x + o.w and y <= o.y + o.h
+fn image_of(src) = new Promise(ok => {
+  let i = new window.Image()
+  i.onload = () => ok(i)
+  i.onerror = () => ok(nil)
+  i.src = src
+})
+fn copy_of(cv, w = nil, hh = nil) {
+  let c = new_canvas(w ?? cv.width, hh ?? cv.height)
+  c.getContext("2d").drawImage(cv, 0, 0, c.width, c.height)
+  return c
+}
+# Is this art still the picture that the painter left, so its layers can be used again?
+fn layers_of(art) {
+  let s = art?.shapes?.at(0)
+  if s?.k != "image" or art.shapes.length != 1 or s.edit?.at == nil { return nil }
+  let [x, y, w, hh] = s.edit.at
+  let plain = (s.rot ?? 0) == 0 and (s.sx ?? 1) == 1 and (s.sy ?? 1) == 1 and (s.alpha ?? 1) == 1
+  return plain and abs((s.x ?? 0) - x) < 0.01 and abs((s.y ?? 0) - y) < 0.01 and abs(s.w - w) < 0.01 and abs(s.h - hh) < 0.01 ? s.edit : nil
+}
+
+# The colors and buttons of the painter, also used by the page of costumes.
+pub fn painter_style() {
+  if document.getElementById("ie-css") != nil { return nil }
+  let s = document.createElement("style")
+  s.id = "ie-css"
+  s.textContent = CSS
+  document.head.append(s)
+}
+
+# Opens the painter. o: {root, lang, look (a costume or a scene, or nil), scene: true or false, size: of the stage}
+# Gives nil (canceled) or {art, fill}.
+pub fn open_painter(o) = new Promise(done => { Painter(o, done) })
+
+class Painter {
+  fn init(o, done) {
+    self.o = o
+    self.n = {en: 0, pt: 1, es: 2}[o.lang] ?? 0
+    self.finish = done
+    self.scene = o.scene == true
+    let art = o.look?.art
+    let [sw, sh] = o.size
+    if self.scene {
+      self.res = clamp(1920 / max(sw, sh), 0.5, 2)
+      self.W = round(sw * self.res)
+      self.H = round(sh * self.res)
+    } else {
+      # twice the usual stage, or more when the drawing is bigger than that
+      self.res = 2
+      let b = (art?.shapes ?? []).length > 0 ? art_box(art) : {x: 0, y: 0, w: 0, h: 0}
+      self.W = clamp(ceil(max(-b.x, b.x + b.w) + 4) * 4, 960, 2000)
+      self.H = clamp(ceil(max(-b.y, b.y + b.h) + 4) * 4, 720, 2000)
+    }
+    self.tool = "brush"
+    self.color = "#4B3FD8"
+    self.size = 10
+    self.filled = false
+    self.zoom = 1
+    self.alpha = 1
+    self.past = []
+    self.ahead = []
+    self.steps = 0
+    self.drag = nil
+    self.area = nil
+    self.piece = nil
+    self.loose = []
+    self.hot = -1
+    self.touch = {kind: "drawing", points: []}
+    self.spots = []
+    self.texts = []
+    self.text = nil
+    self.font = "Fredoka"
+    self.mask = nil
+    self.masking = false
+    self.wet = false
+    self.closed = false
+    self.build()
+    self.load()
+  }
+  fn w(k, a = nil, b = nil) = W[k][self.n].replace("#1", str(a)).replace("#2", str(b))
+
+  # ---------- the window ----------
+  fn build() {
+    painter_style()
+    let w = k => self.w(k)
+    let ib = (i, key, run, more = "") => {
+      let b = h("button", {type: "button", class: "ie-ib " + more, title: w(key), "aria-label": w(key)}, i == nil ? "1:1" : icon(i, 19))
+      b.dataset.do = key
+      b.addEventListener("click", run)
+      return b
+    }
+    let tb = (i, words, run, more = "ie-s") => {
+      let b = h("button", {type: "button", class: "ie-b " + more}, i == nil ? "" : icon(i, more == "ie-s" ? 15 : 18), words)
+      b.addEventListener("click", run)
+      return b
+    }
+    let label = (i, words, ...more) => h("div", {class: "ie-l"}, i == nil ? "" : icon(i, 15), words, ...more)
+    let slider = (lo, hi, v, name, run) => {
+      let i = h("input", {type: "range", min: str(lo), max: str(hi), value: str(v), "aria-label": name})
+      i.addEventListener("input", () => run(Number(i.value)))
+      return i
+    }
+    let title = w(self.scene ? "paint_scene" : "paint_costume")
+    let head = h("header", {class: "ie-top"}, h("b", {}, icon("brush", 20), title), h("u"), ib("undo", "undo", () => self.undo()), ib("redo", "redo", () => self.redo()), h("hr"),
+      ib("content_copy", "copy", () => self.note(w(self.copy() ? "copied" : "pick_first"))), ib("content_paste", "paste", () => { if kept.copy != nil { self.paste(kept.copy) } else { self.note(w("no_copy")) } }), h("hr"),
+      ib("flip", "flip_h", () => self.change((c, cv) => {
+        c.translate(self.W, 0)
+        c.scale(-1, 1)
+        c.drawImage(cv, 0, 0)
+      })), ib("flip", "flip_v", () => self.change((c, cv) => {
+        c.translate(0, self.H)
+        c.scale(1, -1)
+        c.drawImage(cv, 0, 0)
+      }), "ie-turned"), ib("rotate_right", "rotate", () => self.change((c, cv) => {
+        c.translate(self.W / 2, self.H / 2)
+        c.rotate(Math.PI / 2)
+        c.drawImage(cv, -self.W / 2, -self.H / 2)
+      })), ib("center_focus_strong", "mass", () => self.show_mass()), ib("add_photo_alternate", "bring", () => self.file.click()), ib("delete_sweep", "clear", () => {
+        self.texts = []
+        self.text = nil
+        self.change((c, cv) => { if self.scene { self.white(c) } })
+        self.fresh_text()
+      }), h("hr"), tb(nil, w("cancel"), () => self.close(nil), ""), tb("check", w("done"), () => self.close(self.result()), "ie-main ie-done"))
+    # tools at the left
+    self.tool_buttons = {}
+    let tools = h("nav", {class: "ie-tools", role: "toolbar"})
+    let extra = self.scene ? [] : [["touch", "select_all"], ["spots", "my_location"]]
+    for t in [...TOOLS, ...extra] {
+      if t[0] == "touch" { tools.append(h("hr")) }
+      let b = h("button", {type: "button", title: w(t[0]), "aria-label": w(t[0])}, icon(t[1], 24))
+      b.dataset.tool = t[0]
+      b.addEventListener("click", () => self.use_tool(t[0]))
+      self.tool_buttons[t[0]] = b
+      tools.append(b)
+    }
+    # the picture
+    self.show = new_canvas(self.W, self.H)
+    self.over = new_canvas(self.W, self.H)
+    self.c = self.show.getContext("2d", {willReadFrequently: true})
+    self.t = self.over.getContext("2d")
+    self.base = new_canvas(self.W, self.H)
+    self.b = self.base.getContext("2d", {willReadFrequently: true})
+    self.stroke = new_canvas(self.W, self.H)
+    self.s = self.stroke.getContext("2d")
+    self.page = h("div", {class: "ie-page"}, self.show, self.over)
+    self.room = h("div", {class: "ie-room"}, self.page)
+    self.slider = slider(0, 100, 40, "Zoom", v => self.zoom_to(NEAREST * (CLOSEST / NEAREST) ** (v / 100)))
+    self.percent = [h("span", {class: "ie-pc"}, "100%"), h("span", {class: "ie-pc"}, "100%")]
+    let fit = () => {
+      self.zoom = 1
+      self.fit()
+    }
+    let zoom = h("div", {class: "ie-zoom", role: "toolbar", "aria-label": "Zoom"}, ib("zoom_out", "zoom_out", () => self.zoom_to(self.zoom / 1.25)), self.slider, ib("zoom_in", "zoom_in", () => self.zoom_to(self.zoom * 1.25)), self.percent[0], ib("fit_screen", "fit", fit), ib(nil, "real", () => self.zoom_to(1 / self.whole())))
+    self.mid = h("div", {class: "ie-mid"}, self.room, zoom)
+    # options at the right: colors, shapes, selection, mask
+    self.color_in = h("input", {type: "color", value: self.color.toLowerCase(), "aria-label": w("color")})
+    self.color_in.addEventListener("input", () => self.set_color(self.color_in.value))
+    self.seen = h("i")
+    self.color_text = h("b")
+    self.alpha_text = h("b", {}, "100%")
+    self.alpha_in = slider(0, 100, 100, w("alpha"), v => self.set_alpha(v / 100))
+    self.size_text = h("b", {}, "10")
+    let thick = slider(1, 80, 10, w("size"), v => {
+      self.size = v
+      self.size_text.textContent = str(v)
+    })
+    let kinds = h("div", {class: "ie-seg"})
+    for k in ["outline", "filled"] {
+      let b = h("button", {type: "button", class: k == "outline" ? "on" : ""}, w(k))
+      b.addEventListener("click", () => {
+        self.filled = k == "filled"
+        for x in kinds.children { x.classList.toggle("cd--on", same(x, b)) }
+      })
+      kinds.append(b)
+    }
+    let al = (i, key, run) => ib(i, key, run)
+    self.align_box = h("div", {class: "ie-box", hidden: true}, label("align_horizontal_center", w("align")), h("div", {class: "ie-al"},
+      al("align_horizontal_left", "left", () => self.line(0, nil)), al("align_horizontal_center", "middle", () => self.line(0.5, nil)), al("align_horizontal_right", "right", () => self.line(1, nil)), al("align_vertical_top", "top", () => self.line(nil, 0)),
+      al("align_vertical_center", "center", () => self.line(nil, 0.5)), al("align_vertical_bottom", "bottom", () => self.line(nil, 1)), al("horizontal_distribute", "spread_x", () => self.spread("x")), al("vertical_distribute", "spread_y", () => self.spread("y"))), h("p", {class: "ie-p"}, w("align_tip")))
+    self.sel_box = h("div", {class: "ie-box ie-sel", hidden: true}, label(nil, w("selection")), h("div", {class: "ie-row"}, tb("zoom_in_map", "−10%", () => self.scale(1 / 1.1)), tb("zoom_out_map", "+10%", () => self.scale(1.1)), tb("rotate_right", "90°", () => self.turn()), tb("library_add", w("twice"), () => self.twice())), self.align_box, h("p", {class: "ie-p"}, w("sel_tip")), h("div", {class: "ie-row"}, tb("approval", w("stamp"), () => self.fix())))
+    self.mask_edit = tb(nil, w("mask_new"), () => self.mask_button())
+    self.mask_apply = tb(nil, w("apply"), () => {
+      self.masking = false
+      self.render()
+      self.b.clearRect(0, 0, self.W, self.H)
+      # the texts stay as texts
+      self.b.drawImage(self.masked(), 0, 0)
+      self.mask = nil
+      self.fresh_mask()
+      self.render()
+      self.keep()
+    })
+    self.mask_drop = tb(nil, w("remove"), () => {
+      self.masking = false
+      self.mask = nil
+      self.fresh_mask()
+      self.render()
+      self.keep()
+    })
+    let pal = h("div", {class: "ie-pal"}, ...PALETTE.map(k => {
+      let b = h("button", {type: "button", title: k, "aria-label": k})
+      b.style.background = k
+      b.addEventListener("click", () => self.set_color(k))
+      return b
+    }))
+    self.draw_box = h("div", {}, label(nil, w("color")), h("div", {class: "ie-color"}, self.color_in, h("span", {class: "ie-seen", title: w("seen")}, self.seen), self.color_text), label(nil, w("alpha"), self.alpha_text), self.alpha_in, pal, label(nil, w("size"), self.size_text), thick, label(nil, w("shapes")), kinds, self.sel_box, label("layers", w("mask")), h("div", {class: "ie-row"}, self.mask_edit, self.mask_apply, self.mask_drop), h("p", {class: "ie-p"}, w("mask_tip")))
+    # texts
+    self.build_text(ib, tb, label)
+    # named points
+    self.spot_list = h("div", {class: "ie-box"})
+    self.spot_box = h("div", {hidden: true}, label("my_location", w("spots_title")), h("p", {class: "ie-p"}, w("spots_tip")), self.spot_list)
+    # the area that touches
+    self.touch_kinds = h("div", {class: "ie-seg ie-four"})
+    for k in ["drawing", "box", "circle", "polygon"] {
+      let b = h("button", {type: "button"}, w("t_" + k))
+      b.dataset.kind = k
+      b.addEventListener("click", () => self.set_touch(k))
+      self.touch_kinds.append(b)
+    }
+    self.touch_box = h("div", {hidden: true}, label(nil, w("touch_title")), h("p", {class: "ie-p"}, w("touch_tip")), self.touch_kinds, h("div", {class: "ie-row"}, tb("wand_stars", w("t_fit"), () => self.set_touch("polygon"))))
+    let [sw, sh] = self.o.size
+    let side = h("aside", {class: "ie-side"}, self.draw_box, self.text_side, self.spot_box, self.touch_box, label(nil, "Zoom"), h("div", {class: "ie-row"}, ib("zoom_out", "zoom_out", () => self.zoom_to(self.zoom / 1.25)), self.percent[1], ib("zoom_in", "zoom_in", () => self.zoom_to(self.zoom * 1.25))), h("p", {class: "ie-p"}, self.scene ? self.w("tip_scene", sw, sh) : w("tip_costume")))
+    self.file = h("input", {type: "file", accept: "image/*", hidden: true})
+    self.file.addEventListener("change", () => {
+      if self.file.files[0] != nil { self.bring(self.file.files[0]) }
+      self.file.value = ""
+    })
+    self.root = h("div", {class: "ie-shade ie-c"}, h("div", {class: "ie", role: "dialog", "aria-modal": "true", "aria-label": title}, head, h("div", {class: "ie-body"}, tools, self.mid, side)), self.file)
+    self.o.root.append(self.root)
+    self.listen()
+    self.fit()
+    self.use_tool("brush")
+    self.set_alpha(1)
+    self.fresh_mask()
+    window.requestAnimationFrame(() => self.fit())
+  }
+  fn note(words, more = nil, run = nil) {
+    self.mid.querySelector(".ie-note")?.remove()
+    let x = h("button", {type: "button", class: "ie-ib", "aria-label": self.w("close")}, icon("close", 17))
+    let box = h("div", {class: "ie-note", role: "status"}, h("span", {}, words))
+    if more != nil {
+      let b = h("button", {type: "button", class: "ie-b ie-s ie-main"}, more)
+      b.addEventListener("click", () => {
+        box.remove()
+        run()
+      })
+      box.append(b)
+    } else { setTimeout(() => box.remove(), 4500) }
+    x.addEventListener("click", () => box.remove())
+    box.append(x)
+    self.mid.append(box)
+  }
+
+  # ---------- opening and closing ----------
+  async fn load() {
+    let art = self.o.look?.art
+    if self.scene { self.white(self.b) }
+    let old = layers_of(art)
+    let W = self.W
+    let H = self.H
+    if old != nil {
+      let [base, mask] = await Promise.all([image_of(old.base), old.mask == nil ? Promise.resolve(nil) : image_of(old.mask)])
+      let kx = W / old.w
+      let ky = H / old.h
+      let ox = (W - old.w) / 2 + (old.off?.at(0) ?? 0)
+      let oy = (H - old.h) / 2 + (old.off?.at(1) ?? 0)
+      if base != nil {
+        # a costume keeps its middle; a scene fills the stage
+        let put = (c, i) => {
+          c.clearRect(0, 0, W, H)
+          if self.scene { c.drawImage(i, 0, 0, W, H) } else { c.drawImage(i, ox, oy) }
+        }
+        put(self.b, base)
+        if mask != nil {
+          self.new_mask()
+          put(self.m, mask)
+        }
+        self.texts = (old.texts ?? []).map(x => self.scene ? {...x, x: x.x * kx, y: x.y * ky, size: x.size * kx, sel: false} : {...x, x: x.x + ox, y: x.y + oy, sel: false})
+        self.text = self.texts.at(-1)
+        await Promise.all(self.texts.map(x => load_font(x.font, () => self.render())))
+      }
+    } else if art != nil {
+      await load_pictures([art])
+      self.b.save()
+      if self.scene {
+        self.b.fillStyle = self.o.look.fill ?? "#ffffff"
+        self.b.fillRect(0, 0, W, H)
+      }
+      self.b.translate(W / 2, H / 2)
+      self.b.scale(self.res, self.res)
+      draw_art(self.b, art)
+      self.b.restore()
+    }
+    if not self.scene {
+      let on = p => [W / 2 + p[0] * self.res, H / 2 + p[1] * self.res]
+      if (art?.touch?.points ?? []).length >= 3 { self.touch = {kind: art.touch.kind, points: art.touch.points.map(on)} }
+      self.spots = (art?.spots ?? []).map(q => {
+        let [x, y] = on([q.x, q.y])
+        return {name: q.name, x: x, y: y}
+      })
+    }
+    self.render()
+    self.keep()
+    self.steps = 0
+    self.fresh_mask()
+    self.fresh_text()
+    self.root.dataset.ready = "1"
+  }
+  fn close(v) {
+    if self.closed { return nil }
+    self.closed = true
+    window.removeEventListener("keydown", self.on_key, true)
+    window.removeEventListener("keyup", self.on_key_up, true)
+    window.removeEventListener("resize", self.on_size)
+    self.root.remove()
+    self.finish(v)
+  }
+  fn result() {
+    self.fix()
+    self.masking = false
+    self.render()
+    let W = self.W
+    let H = self.H
+    let to = v => round(v / self.res, 2)
+    let art = {}
+    if self.touch.kind != "drawing" and self.touch.points.length >= 3 { art.touch = {kind: self.touch.kind, points: self.touch.points.map(p => [to(p[0] - W / 2), to(p[1] - H / 2)])} }
+    if self.spots.length > 0 { art.spots = self.spots.map(q => ({name: q.name, x: to(q.x - W / 2), y: to(q.y - H / 2)})) }
+    # nobody painted: the drawing stays as it was, made of shapes
+    if self.steps == 0 and self.o.look?.art != nil { return {art: {...art, shapes: self.o.look.art.shapes}, fill: self.o.look.fill} }
+    let texts = self.texts.filter(x => str(x.text ?? "").trim() != "").map(x => ({...x, sel: false}))
+    var edit = nil
+    if self.mask != nil or texts.length > 0 { edit = {base: self.base.toDataURL("image/png"), mask: self.mask?.toDataURL("image/png"), texts: texts, w: W, h: H} }
+    if self.scene {
+      let [sw, sh] = self.o.size
+      let webp = self.show.toDataURL("image/webp", 0.92)
+      let s = {k: "image", x: 0, y: 0, w: sw, h: sh, src: webp.startsWith("data:image/webp") ? webp : self.show.toDataURL("image/png")}
+      if edit != nil { s.edit = {...edit, at: [0, 0, sw, sh]} }
+      return {art: {...art, shapes: [s]}, fill: "#ffffff"}
+    }
+    let b = self.painted(8, 1)
+    if b == nil { return {art: {...art, shapes: []}} }
+    let x0 = max(0, b.x0 - 2)
+    let y0 = max(0, b.y0 - 2)
+    let w = min(W - 1, b.x1 + 2) - x0 + 1
+    let hh = min(H - 1, b.y1 + 2) - y0 + 1
+    let cv = new_canvas(w, hh)
+    cv.getContext("2d").drawImage(self.show, x0, y0, w, hh, 0, 0, w, hh)
+    let s = {k: "image", x: (x0 + w / 2 - W / 2) / self.res, y: (y0 + hh / 2 - H / 2) / self.res, w: w / self.res, h: hh / self.res, src: cv.toDataURL("image/png")}
+    if edit != nil { s.edit = {...edit, at: [s.x, s.y, s.w, s.h]} }
+    return {art: {...art, shapes: [s]}}
+  }
+
+  # ---------- layers ----------
+  fn white(c) {
+    c.fillStyle = "#ffffff"
+    c.fillRect(0, 0, self.W, self.H)
+  }
+  fn masked() {
+    let cv = copy_of(self.base)
+    if self.mask != nil {
+      let c = cv.getContext("2d")
+      c.globalCompositeOperation = "destination-in"
+      c.drawImage(self.mask, 0, 0)
+    }
+    return cv
+  }
+  fn render() {
+    let c = self.c
+    c.save()
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, self.W, self.H)
+    if self.mask != nil {
+      if self.masking {
+        c.globalAlpha = 0.22
+        c.drawImage(self.base, 0, 0)
+        c.globalAlpha = 1
+      }
+      c.drawImage(self.masked(), 0, 0)
+    } else { c.drawImage(self.base, 0, 0) }
+    for x in self.texts { draw_text(c, x) }
+    c.restore()
+  }
+  fn wipe() { self.t.clearRect(0, 0, self.W, self.H) }
+  fn new_mask() {
+    self.mask = new_canvas(self.W, self.H)
+    self.m = self.mask.getContext("2d", {willReadFrequently: true})
+    self.white(self.m)
+  }
+  fn fresh_mask() {
+    self.mask_edit.textContent = self.w(self.masking ? "mask_back" : (self.mask != nil ? "mask_edit" : "mask_new"))
+    self.mask_edit.classList.toggle("ie-main", self.masking)
+    self.mask_apply.hidden = self.mask == nil
+    self.mask_drop.hidden = self.mask == nil
+    self.root.classList.toggle("ie-masking", self.masking)
+  }
+  fn mask_button() {
+    self.fix()
+    if self.mask == nil {
+      self.new_mask()
+      self.keep()
+    }
+    self.masking = not self.masking
+    if self.masking and self.tool != "brush" and self.tool != "eraser" { self.use_tool("eraser") }
+    self.fresh_mask()
+    self.render()
+  }
+
+  # ---------- undo ----------
+  fn keep() {
+    let all = c => c.getImageData(0, 0, self.W, self.H)
+    self.past.push({b: all(self.b), m: self.mask == nil ? nil : all(self.m), t: self.texts.map(x => ({...x}))})
+    if self.past.length > 16 { self.past.shift() }
+    self.ahead = []
+    self.steps += 1
+  }
+  fn back_to(p) {
+    self.b.putImageData(p.b, 0, 0)
+    self.texts = p.t.map(x => ({...x}))
+    self.text = self.texts.at(-1)
+    if p.m != nil {
+      if self.mask == nil { self.new_mask() }
+      self.m.putImageData(p.m, 0, 0)
+    } else {
+      self.mask = nil
+      self.masking = false
+    }
+    self.fresh_mask()
+    self.fresh_text()
+    self.render()
+    self.marks()
+  }
+  fn undo() {
+    # loose pieces are fixed first, as one more step to undo
+    self.fix()
+    if self.past.length < 2 { return nil }
+    self.ahead.push(self.past.pop())
+    self.back_to(self.past.at(-1))
+  }
+  fn redo() {
+    if self.ahead.length == 0 { return nil }
+    let p = self.ahead.pop()
+    self.past.push(p)
+    self.back_to(p)
+  }
+  # Changes the whole picture (and its mask): run(c, copy of what was there)
+  fn change(run) {
+    self.fix()
+    for l in [[self.b, self.base], ...(self.mask == nil ? [] : [[self.m, self.mask]])] {
+      let old = copy_of(l[1])
+      l[0].save()
+      l[0].clearRect(0, 0, self.W, self.H)
+      run(l[0], old)
+      l[0].restore()
+    }
+    self.render()
+    self.keep()
+  }
+
+  # ---------- zoom ----------
+  fn whole() {
+    let k = min((self.room.clientWidth - 24) / self.W, (self.room.clientHeight - 72) / self.H)
+    return k > 0.02 ? k : 0.5
+  }
+  fn fit() {
+    let k = self.whole() * self.zoom
+    self.page.style.width = "{self.W * k}px"
+    self.page.style.height = "{self.H * k}px"
+    for p in self.percent { p.textContent = "{round(k * 100)}%" }
+    self.slider.value = str(round(Math.log(self.zoom / NEAREST) / Math.log(CLOSEST / NEAREST) * 100))
+    self.page.classList.toggle("ie-sharp", k >= 2)
+  }
+  # The point (x, y) of the screen stays where it is.
+  fn zoom_to(z, x = nil, y = nil) {
+    let r = self.room.getBoundingClientRect()
+    let cx = x ?? r.left + r.width / 2
+    let cy = y ?? r.top + r.height / 2
+    let a = self.page.getBoundingClientRect()
+    let fx = (cx - a.left) / max(1, a.width)
+    let fy = (cy - a.top) / max(1, a.height)
+    self.zoom = clamp(z, NEAREST, CLOSEST)
+    self.fit()
+    let b = self.page.getBoundingClientRect()
+    self.room.scrollLeft += b.left + fx * b.width - cx
+    self.room.scrollTop += b.top + fy * b.height - cy
+    self.marks()
+  }
+  # points of the picture for each point of the screen
+  fn grain() {
+    let w = self.show.getBoundingClientRect().width
+    return w > 0 ? self.W / w : 1
+  }
+  fn at(e) {
+    let r = self.show.getBoundingClientRect()
+    return [(e.clientX - r.left) / r.width * self.W, (e.clientY - r.top) / r.height * self.H]
+  }
+
+  # ---------- tools and colors ----------
+  fn use_tool(t) {
+    if t != "select" and t != "text" { self.fix() }
+    self.tool = t
+    for k, b in self.tool_buttons {
+      b.classList.toggle("cd--on", k == t)
+      b.setAttribute("aria-pressed", k == t ? "true" : "false")
+    }
+    self.over.style.cursor = t == "text" ? "text" : (t == "touch" or t == "spots" ? "default" : "crosshair")
+    self.draw_box.hidden = t == "touch" or t == "spots"
+    self.touch_box.hidden = t != "touch"
+    self.spot_box.hidden = t != "spots"
+    self.fresh_text()
+    if t == "touch" { self.fresh_touch() }
+    if t == "spots" { self.fresh_spots() }
+    self.marks()
+  }
+  # What is drawn over the picture for this tool.
+  fn marks(hot = -1) {
+    if self.tool == "select" { self.show_pieces() }
+    else if self.tool == "text" { self.show_texts() }
+    else if self.tool == "touch" { self.show_touch() }
+    else if self.tool == "spots" { self.show_spots(hot) }
+    else { self.wipe() }
+  }
+  fn set_color(c) {
+    self.color = c
+    self.color_in.value = c.toLowerCase()
+    self.show_color()
+  }
+  fn set_alpha(v) {
+    self.alpha = clamp(v, 0, 1)
+    self.alpha_in.value = str(round(self.alpha * 100))
+    self.alpha_text.textContent = "{round(self.alpha * 100)}%"
+    self.show_color()
+  }
+  fn show_color() {
+    let [r, g, b] = rgb_of(self.color)
+    self.seen.style.background = "rgba({r},{g},{b},{self.alpha})"
+    self.color_text.textContent = self.color.toUpperCase() + (self.alpha < 1 ? " · {round(self.alpha * 100)}%" : "")
+  }
+  fn pen(c, alpha = true) {
+    c.strokeStyle = self.color
+    c.fillStyle = self.color
+    c.lineWidth = self.size
+    c.globalAlpha = alpha ? self.alpha : 1
+    c.lineCap = "round"
+    c.lineJoin = "round"
+  }
+  fn shape(c, d, x, y, square) {
+    var x1 = x
+    var y1 = y
+    if square and self.tool != "line" {
+      let k = max(abs(x - d.x0), abs(y - d.y0))
+      x1 = d.x0 + (x < d.x0 ? -k : k)
+      y1 = d.y0 + (y < d.y0 ? -k : k)
+    }
+    c.save()
+    self.pen(c)
+    c.beginPath()
+    if self.tool == "line" {
+      c.moveTo(d.x0, d.y0)
+      c.lineTo(x1, y1)
+      c.stroke()
+    } else {
+      if self.tool == "rect" { c.rect(min(d.x0, x1), min(d.y0, y1), abs(x1 - d.x0), abs(y1 - d.y0)) }
+      else { c.ellipse((d.x0 + x1) / 2, (d.y0 + y1) / 2, max(0.5, abs(x1 - d.x0) / 2), max(0.5, abs(y1 - d.y0) / 2), 0, 0, Math.PI * 2) }
+      if self.filled { c.fill() } else { c.stroke() }
+    }
+    c.restore()
+  }
+  # A stretch of brush or eraser, on the drawing or on the mask.
+  fn trace(x0, y0, x1, y1, first) {
+    let go = c => {
+      c.beginPath()
+      if first {
+        c.arc(x0, y0, self.size / 2, 0, Math.PI * 2)
+        c.fill()
+      } else {
+        c.moveTo(x0, y0)
+        c.lineTo(x1, y1)
+        c.stroke()
+      }
+    }
+    if not self.masking and self.tool == "brush" and self.alpha < 1 {
+      # the whole stroke gets its transparency at the end, so it does not darken where it crosses itself
+      self.wet = true
+      self.s.save()
+      self.pen(self.s, false)
+      go(self.s)
+      self.s.restore()
+      self.wipe()
+      self.t.save()
+      self.t.globalAlpha = self.alpha
+      self.t.drawImage(self.stroke, 0, 0)
+      self.t.restore()
+      return nil
+    }
+    let c = self.masking ? self.m : self.b
+    let off = self.tool == "eraser"
+    c.save()
+    self.pen(c, not off and not self.masking)
+    if self.masking or (off and self.scene) {
+      c.strokeStyle = "#ffffff"
+      c.fillStyle = "#ffffff"
+    }
+    if off and (self.masking or not self.scene) { c.globalCompositeOperation = "destination-out" }
+    go(c)
+    c.restore()
+    self.render()
+  }
+  # The bucket: paints everything that touches this point and has almost the same color.
+  fn flood(px, py) {
+    let W = self.W
+    let H = self.H
+    let x0 = Math.floor(px)
+    let y0 = Math.floor(py)
+    if x0 < 0 or y0 < 0 or x0 >= W or y0 >= H { return nil }
+    let img = self.b.getImageData(0, 0, W, H)
+    let d = img.data
+    let k0 = y0 * W + x0
+    let r0 = d[k0 * 4]
+    let g0 = d[k0 * 4 + 1]
+    let b0 = d[k0 * 4 + 2]
+    let a0 = d[k0 * 4 + 3]
+    let [nr, ng, nb] = rgb_of(self.color)
+    let na = Math.round(self.alpha * 255)
+    if na == 0 { return nil }
+    if Math.abs(r0 - nr) < 3 and Math.abs(g0 - ng) < 3 and Math.abs(b0 - nb) < 3 and Math.abs(a0 - na) < 3 { return nil }
+    let n = W * H
+    let ok = new window.Uint8Array(n)
+    for k in 0..n {
+      let i = k * 4
+      if Math.abs(d[i] - r0) <= 48 and Math.abs(d[i + 1] - g0) <= 48 and Math.abs(d[i + 2] - b0) <= 48 and Math.abs(d[i + 3] - a0) <= 48 { ok[k] = 1 }
+    }
+    let todo = new window.Int32Array(n)
+    var top = 1
+    todo[0] = k0
+    ok[k0] = 2
+    let a = na / 255
+    while top > 0 {
+      top -= 1
+      let k = todo[top]
+      let i = k * 4
+      let x = k % W
+      if na == 255 {
+        d[i] = nr
+        d[i + 1] = ng
+        d[i + 2] = nb
+        d[i + 3] = 255
+      } else {
+        let ab = d[i + 3] / 255
+        let ao = a + ab * (1 - a)
+        d[i] = Math.round((nr * a + d[i] * ab * (1 - a)) / ao)
+        d[i + 1] = Math.round((ng * a + d[i + 1] * ab * (1 - a)) / ao)
+        d[i + 2] = Math.round((nb * a + d[i + 2] * ab * (1 - a)) / ao)
+        d[i + 3] = Math.round(ao * 255)
+      }
+      if x > 0 and ok[k - 1] == 1 {
+        ok[k - 1] = 2
+        todo[top] = k - 1
+        top += 1
+      }
+      if x < W - 1 and ok[k + 1] == 1 {
+        ok[k + 1] = 2
+        todo[top] = k + 1
+        top += 1
+      }
+      if k >= W and ok[k - W] == 1 {
+        ok[k - W] = 2
+        todo[top] = k - W
+        top += 1
+      }
+      if k < n - W and ok[k + W] == 1 {
+        ok[k + W] = 2
+        todo[top] = k + W
+        top += 1
+      }
+    }
+    self.b.putImageData(img, 0, 0)
+    self.render()
+    self.keep()
+  }
+  fn take_color(x, y) {
+    let d = self.c.getImageData(floor(x), floor(y), 1, 1).data
+    if d[3] > 10 {
+      self.set_color(hex_of(d[0], d[1], d[2]))
+      self.set_alpha(d[3] / 255)
+    }
+    self.use_tool("brush")
+  }
+
+  # ---------- loose pieces and texts that are chosen ----------
+  # Everything chosen, as boxes; a text comes as {text, x, y, w, h}.
+  fn chosen() {
+    let pieces = [...(self.piece == nil ? [] : [self.piece]), ...self.loose.filter(o => o.sel == true)]
+    let texts = self.texts.filter(x => x.sel == true or (same(x, self.text) and (pieces.length > 0 or self.tool == "text")))
+    return [...pieces, ...texts.map(x => ({text: x, ...text_box(self.c, x)}))]
+  }
+  fn many() = self.chosen().length >= 2
+  fn moved(o, dx, dy) {
+    let t = o.text ?? o
+    t.x = round(t.x + dx)
+    t.y = round(t.y + dy)
+  }
+  fn shift(list, by) {
+    for i, o in list { self.moved(o, by[i].dx, by[i].dy) }
+    self.render()
+    self.fresh_text()
+    self.marks()
+    if list.some(o => o.text != nil) { self.keep() }
+  }
+  fn line(x, y) {
+    let all = self.chosen()
+    if all.length > 1 { self.shift(all, line_up(all, x, y)) }
+  }
+  fn spread(way) {
+    let all = self.chosen()
+    if all.length < 3 { return self.note(self.w("three")) }
+    self.shift(all, spread(all, way))
+  }
+  fn corners(s) = [[s.x, s.y], [s.x + s.w, s.y], [s.x, s.y + s.h], [s.x + s.w, s.y + s.h]]
+  fn show_pieces() {
+    self.wipe()
+    let c = self.t
+    let p = self.piece
+    for o in [...self.loose, ...(p == nil ? [] : [p])] { c.drawImage(o.cv, o.x, o.y, o.w, o.h) }
+    let many = self.many()
+    self.sel_box.hidden = p == nil and self.loose.length == 0 and not many
+    self.align_box.hidden = not many
+    self.text_side.hidden = not self.texts.some(x => x.sel == true)
+    let k = self.grain()
+    c.save()
+    c.setLineDash([6 * k, 5 * k])
+    c.lineWidth = 1.5 * k
+    for o in self.loose {
+      c.strokeStyle = o.sel == true ? "#4B3FD8" : "rgba(107,111,138,.75)"
+      c.strokeRect(o.x, o.y, o.w, o.h)
+    }
+    c.restore()
+    for x in self.texts { self.text_mark(x, x.sel == true, k, many) }
+    let s = p ?? self.area
+    if s != nil {
+      c.save()
+      c.setLineDash([7 * k, 5 * k])
+      c.lineWidth = 2 * k
+      c.strokeStyle = "#4B3FD8"
+      c.strokeRect(s.x, s.y, s.w, s.h)
+      if p != nil and not many {
+        c.setLineDash([])
+        c.fillStyle = "#ffffff"
+        for q in self.corners(s) {
+          c.beginPath()
+          c.rect(q[0] - 6 * k, q[1] - 6 * k, 12 * k, 12 * k)
+          c.fill()
+          c.stroke()
+        }
+      }
+      c.restore()
+    }
+    if many { draw_points(c, box_of(self.chosen()), 7 * k, self.hot) }
+  }
+  fn corner_at(x, y) {
+    if self.piece == nil or self.many() { return -1 }
+    let r = 14 * self.grain()
+    return self.corners(self.piece).findIndex(q => abs(q[0] - x) <= r and abs(q[1] - y) <= r)
+  }
+  fn black_at(x, y) = self.many() ? point_at(box_of(self.chosen()), x, y, 14 * self.grain()) : -1
+  fn piece_at(x, y) = inside(self.piece, x, y) ? self.piece : self.loose.findLast(o => inside(o, x, y))
+  # The main piece becomes one more loose piece.
+  fn let_go(sel = false) {
+    if self.piece != nil {
+      self.piece.sel = sel
+      self.loose.push(self.piece)
+      self.piece = nil
+    }
+  }
+  fn nothing_chosen() {
+    self.let_go()
+    for o in [...self.loose, ...self.texts] { o.sel = false }
+  }
+  # This piece becomes the main one; more: the others stay chosen.
+  fn main(o, more) {
+    if same(o, self.piece) { return nil }
+    self.let_go(more)
+    if not more { for x in self.loose { x.sel = false } }
+    self.loose = self.loose.filter(x => not same(x, o))
+    o.sel = false
+    self.piece = o
+  }
+  fn toggle(o) {
+    if self.piece == nil { return self.main(o, true) }
+    if not same(o, self.piece) {
+      o.sel = o.sel != true
+      return nil
+    }
+    let next = self.loose.find(x => x.sel == true)
+    self.let_go()
+    if next != nil { self.main(next, true) }
+  }
+  fn has_paint(s) {
+    let x = clamp(floor(s.x), 0, self.W - 1)
+    let y = clamp(floor(s.y), 0, self.H - 1)
+    let w = min(self.W - x, round(s.w))
+    let hh = min(self.H - y, round(s.h))
+    if w < 2 or hh < 2 { return false }
+    let d = self.b.getImageData(x, y, w, hh).data
+    for i in 0..w * hh {
+      let k = i * 4
+      if d[k + 3] > 10 and (not self.scene or d[k] < 250 or d[k + 1] < 250 or d[k + 2] < 250) { return true }
+    }
+    return false
+  }
+  # What is inside the rectangle comes off the drawing and can be moved.
+  fn lift(more = false) {
+    let s = self.area
+    self.area = nil
+    if s == nil { return nil }
+    let x = max(0, round(s.x))
+    let y = max(0, round(s.y))
+    let w = min(self.W, round(s.x + s.w)) - x
+    let hh = min(self.H, round(s.y + s.h)) - y
+    if w < 2 or hh < 2 { return nil }
+    let cv = new_canvas(w, hh)
+    cv.getContext("2d").drawImage(self.base, x, y, w, hh, 0, 0, w, hh)
+    self.b.clearRect(x, y, w, hh)
+    if self.scene {
+      self.b.fillStyle = "#ffffff"
+      self.b.fillRect(x, y, w, hh)
+    }
+    self.main({cv: cv, x: x, y: y, w: w, h: hh}, more)
+    self.render()
+  }
+  # Loose pieces go back to the drawing.
+  fn fix() {
+    self.area = nil
+    if self.piece != nil or self.loose.length > 0 {
+      self.let_go()
+      for o in self.loose { self.b.drawImage(o.cv, o.x, o.y, o.w, o.h) }
+      self.loose = []
+      self.render()
+      self.keep()
+    }
+    self.sel_box.hidden = true
+    if self.tool == "select" { self.show_pieces() }
+  }
+  fn copy() {
+    if self.piece != nil { kept.copy = copy_of(self.piece.cv, round(self.piece.w), round(self.piece.h)) }
+    else if self.area != nil {
+      let s = self.area
+      let cv = new_canvas(round(s.w), round(s.h))
+      cv.getContext("2d").drawImage(self.show, s.x, s.y, s.w, s.h, 0, 0, cv.width, cv.height)
+      kept.copy = cv
+    } else { return false }
+    return true
+  }
+  fn paste(cv, off = 20) {
+    if self.tool != "select" { self.use_tool("select") }
+    self.area = nil
+    let n = self.loose.length + (self.piece == nil ? 0 : 1)
+    self.main({cv: copy_of(cv), x: round((self.W - cv.width) / 2) + off + n * 16, y: round((self.H - cv.height) / 2) + off + n * 16, w: cv.width, h: cv.height}, true)
+    self.show_pieces()
+  }
+  async fn bring(f) {
+    let url = URL.createObjectURL(f)
+    let i = await image_of(url)
+    if i == nil { return URL.revokeObjectURL(url) }
+    let k = min(1, self.W * 0.8 / i.width, self.H * 0.8 / i.height)
+    let cv = copy_of(i, round(i.width * k), round(i.height * k))
+    URL.revokeObjectURL(url)
+    self.paste(cv, 0)
+  }
+  fn scale(k) {
+    for o in self.chosen() {
+      if o.text != nil {
+        o.text.size = clamp(round(o.text.size * k), 10, 220)
+        continue
+      }
+      let cx = o.x + o.w / 2
+      let cy = o.y + o.h / 2
+      o.w = max(4, o.w * k)
+      o.h = max(4, o.h * k)
+      o.x = cx - o.w / 2
+      o.y = cy - o.h / 2
+    }
+    self.render()
+    self.fresh_text()
+    self.marks()
+  }
+  fn turn() {
+    for o in self.chosen() {
+      if o.text != nil {
+        o.text.turn = ((o.text.turn ?? 0) + 270) % 360 - 180
+        continue
+      }
+      let cv = new_canvas(round(o.h), round(o.w))
+      let c = cv.getContext("2d")
+      c.translate(cv.width / 2, cv.height / 2)
+      c.rotate(Math.PI / 2)
+      c.drawImage(o.cv, -o.w / 2, -o.h / 2, o.w, o.h)
+      o.x = round(o.x + o.w / 2 - cv.width / 2)
+      o.y = round(o.y + o.h / 2 - cv.height / 2)
+      o.w = cv.width
+      o.h = cv.height
+      o.cv = cv
+    }
+    self.render()
+    self.fresh_text()
+    self.marks()
+  }
+  fn twice() {
+    let all = self.chosen()
+    if all.length == 0 { return nil }
+    self.nothing_chosen()
+    for o in all {
+      if o.text != nil {
+        let t = {...o.text, id: "x" + str(Date.now() % 1000000) + str(self.texts.length), x: o.text.x + 24, y: o.text.y + 24, sel: true}
+        self.texts.push(t)
+        self.text = t
+      } else { self.main({cv: o.cv, x: o.x + 24, y: o.y + 24, w: o.w, h: o.h}, true) }
+    }
+    self.render()
+    self.fresh_text()
+    self.marks()
+  }
+  fn drop() {
+    if self.area != nil and self.piece == nil { self.lift() }
+    let all = self.chosen()
+    self.texts = self.texts.filter(x => not all.some(o => same(o.text, x)))
+    self.loose = self.loose.filter(x => not all.some(o => same(o, x)))
+    self.piece = nil
+    self.text = self.texts.at(-1)
+    self.render()
+    self.keep()
+    self.fresh_text()
+    self.marks()
+  }
+
+  # ---------- texts ----------
+  fn build_text(ib, tb, label) {
+    let w = k => self.w(k)
+    self.font_name = h("span", {}, self.font)
+    let fonts = tb("font_download", self.font_name, () => {
+      self.busy = true
+      font_window({root: self.root, lang: self.o.lang, now: self.text?.font ?? self.font, sample: self.text?.text ?? self.t_words.value, closed: () => { self.busy = false }, done: async id => {
+        self.font = id
+        self.font_name.textContent = id
+        await load_font(id, () => {
+          self.render()
+          self.marks()
+        })
+        if self.text != nil {
+          for x in self.mine() { x.font = id }
+          self.render()
+          self.marks()
+          self.keep()
+        }
+      }})
+    }, "ie-s ie-main ie-fname")
+    let number = (v, lo, hi, run) => {
+      let i = h("input", {type: "number", value: str(v), min: str(lo), max: str(hi)})
+      i.addEventListener("input", () => {
+        let n = Number(i.value)
+        if i.value != "" and Number.isFinite(n) { run(clamp(n, lo, hi)) }
+      })
+      i.addEventListener("change", () => self.keep_text())
+      return i
+    }
+    let color = (v, run) => {
+      let i = h("input", {type: "color", value: v})
+      i.addEventListener("input", () => run(i.value))
+      i.addEventListener("change", () => self.keep_text())
+      return i
+    }
+    self.t_words = h("input", {type: "text", maxlength: "140", placeholder: w("text_type"), "aria-label": w("text_word")})
+    self.t_words.addEventListener("input", () => {
+      if self.text == nil { self.new_text(self.W / 2, self.H / 2, self.t_words.value) } else { self.set_text("text", self.t_words.value, true) }
+    })
+    self.t_words.addEventListener("change", () => self.keep_text())
+    self.t_size = number(48, 10, 220, v => self.set_text("size", v))
+    self.t_turn = number(0, -180, 180, v => self.set_text("turn", v))
+    self.t_turn.step = "5"
+    self.t_color = color("#4b3fd8", v => self.set_text("color", v))
+    self.t_line = color("#1e1b4b", v => self.set_text("line", v))
+    self.t_line_w = number(4, 0, 24, v => self.set_text("line_w", v))
+    self.t_x = number(0, -4000, 4000, v => self.set_text("x", v, true))
+    self.t_y = number(0, -4000, 4000, v => self.set_text("y", v, true))
+    self.t_shadow = h("input", {type: "checkbox"})
+    self.t_shadow.checked = true
+    self.t_shadow.addEventListener("change", () => {
+      self.set_text("shadow", self.t_shadow.checked)
+      self.keep_text()
+    })
+    self.t_list = h("div", {class: "ie-row"})
+    self.text_side = h("div", {class: "ie-txt", hidden: true}, label("title", w("text_title")), h("div", {class: "ie-row", style: "flex-wrap:nowrap"}, fonts, ib("add", "text_new", () => self.new_text(self.W / 2, self.H / 2, w("text_first"))), ib("delete", "text_drop", () => {
+      if self.text == nil { return nil }
+      self.texts = self.texts.filter(x => not same(x, self.text))
+      self.text = self.texts.at(-1)
+      self.render()
+      self.fresh_text()
+      self.marks()
+      self.keep()
+    }, "ie-red")), self.t_words,
+      h("div", {class: "ie-two"}, h("label", {class: "ie-up"}, w("text_size"), self.t_size), h("label", {class: "ie-up"}, w("text_turn"), self.t_turn)),
+      h("div", {class: "ie-three"}, h("label", {}, w("color"), self.t_color), h("label", {}, w("text_line"), self.t_line), h("label", {title: w("size")}, self.t_line_w)),
+      h("div", {class: "ie-two"}, h("label", {}, "X", self.t_x), h("label", {}, "Y", self.t_y)), h("label", {}, self.t_shadow, w("text_shadow")), self.t_list, h("p", {class: "ie-p"}, w("text_tip")))
+  }
+  # the texts that the panel changes
+  fn mine() {
+    let all = self.texts.filter(x => x.sel == true)
+    return all.length > 0 ? all : (self.text == nil ? [] : [self.text])
+  }
+  fn set_text(k, v, one = false) {
+    if self.text == nil { return nil }
+    for x in one ? [self.text] : self.mine() { x[k] = v }
+    self.changing = true
+    self.render()
+    self.fresh_text()
+    self.marks()
+  }
+  fn keep_text() {
+    if self.changing != true { return nil }
+    self.changing = false
+    self.keep()
+  }
+  fn fresh_text() {
+    self.text_side.hidden = not (self.tool == "text" or (self.tool == "select" and self.texts.some(x => x.sel == true)))
+    self.t_list.replaceChildren(...self.texts.map(x => {
+      let b = h("button", {type: "button", class: "ie-b ie-s" + (same(x, self.text) or x.sel == true ? " ie-main" : "")}, icon("title", 13), (x.text == "" ? self.w("text_word") : x.text).slice(0, 14))
+      b.addEventListener("click", e => {
+        self.choose_text(x, e.shiftKey)
+        self.fresh_text()
+        self.marks()
+      })
+      return b
+    }))
+    let x = self.text
+    if x == nil { return nil }
+    self.font = x.font
+    self.font_name.textContent = x.font
+    let put = (i, v) => { if not same(document.activeElement, i) { i.value = str(v) } }
+    put(self.t_words, x.text)
+    put(self.t_size, round(x.size))
+    put(self.t_turn, round(x.turn ?? 0))
+    put(self.t_line_w, round(x.line_w ?? 0))
+    put(self.t_x, round(x.x))
+    put(self.t_y, round(x.y))
+    self.t_color.value = str(x.color).toLowerCase()
+    self.t_line.value = str(x.line).toLowerCase()
+    self.t_shadow.checked = x.shadow != false
+  }
+  fn choose_text(x, more) {
+    if more {
+      if self.text != nil and not same(x, self.text) { self.text.sel = true }
+      x.sel = x.sel != true or same(x, self.text)
+    } else { for k in self.texts { k.sel = same(k, x) } }
+    if x.sel { self.text = x }
+  }
+  fn new_text(x, y, words, more = false) {
+    if not more { for k in self.texts { k.sel = false } }
+    let num = (i, usual) => i.value == "" ? usual : Number(i.value)
+    let t = {
+      id: "x" + str(Date.now() % 1000000) + str(self.texts.length), text: words, x: round(x), y: round(y), font: self.font, size: clamp(num(self.t_size, 48), 10, 220),
+      color: self.t_color.value, line: self.t_line.value, line_w: num(self.t_line_w, 4), shadow: self.t_shadow.checked, turn: num(self.t_turn, 0), sel: true,
+    }
+    self.texts.push(t)
+    self.text = t
+    load_font(t.font, () => self.render()).then(() => {
+      if self.closed { return nil }
+      self.render()
+      self.marks()
+    })
+    self.render()
+    self.fresh_text()
+    self.marks()
+    self.keep()
+    if self.tool == "text" {
+      setTimeout(() => {
+        self.t_words.focus()
+        self.t_words.select()
+      }, 20)
+    }
+    return t
+  }
+  fn text_at(x, y) = self.texts.findLast(t => {
+    let r = -(t.turn ?? 0) * Math.PI / 180
+    let dx = x - t.x
+    let dy = y - t.y
+    return inside(text_box(self.c, t), t.x + dx * Math.cos(r) - dy * Math.sin(r), t.y + dx * Math.sin(r) + dy * Math.cos(r))
+  })
+  fn text_mark(x, on, k, many) {
+    let c = self.t
+    let b = text_box(self.c, x)
+    c.save()
+    c.translate(x.x, x.y)
+    c.rotate((x.turn ?? 0) * Math.PI / 180)
+    c.translate(-x.x, -x.y)
+    c.strokeStyle = on ? "#4B3FD8" : "rgba(107,111,138,.55)"
+    c.lineWidth = (on ? 2.5 : 1.5) * k
+    c.setLineDash([6 * k, 4 * k])
+    c.strokeRect(b.x, b.y, b.w, b.h)
+    if on and not many {
+      c.fillStyle = "#4B3FD8"
+      for q in self.corners(b) { c.fillRect(q[0] - 5 * k, q[1] - 5 * k, 10 * k, 10 * k) }
+    }
+    c.restore()
+  }
+  fn show_texts() {
+    self.wipe()
+    let k = self.grain()
+    let many = self.many()
+    for x in self.texts { self.text_mark(x, x.sel == true or same(x, self.text), k, many) }
+    self.sel_box.hidden = not many
+    self.align_box.hidden = not many
+    if many { draw_points(self.t, box_of(self.chosen()), 7 * k, self.hot) }
+  }
+
+  # ---------- center of mass ----------
+  fn show_mass() {
+    self.fix()
+    let W = self.W
+    let H = self.H
+    let d = self.c.getImageData(0, 0, W, H).data
+    var sx = 0
+    var sy = 0
+    var all = 0
+    var y = 0
+    while y < H {
+      var x = 0
+      while x < W {
+        let i = (y * W + x) * 4
+        let k = self.scene ? 255 - (d[i] + d[i + 1] + d[i + 2]) / 3 : d[i + 3]
+        if k > (self.scene ? 20 : 10) {
+          sx += x * k
+          sy += y * k
+          all += k
+        }
+        x += 2
+      }
+      y += 2
+    }
+    if all == 0 { return self.note(self.w("no_mass")) }
+    let cx = sx / all
+    let cy = sy / all
+    self.wipe()
+    let c = self.t
+    let g = self.grain()
+    let r = 16 * g
+    c.save()
+    c.strokeStyle = "#E8333A"
+    c.lineWidth = 3 * g
+    c.beginPath()
+    c.arc(cx, cy, r, 0, Math.PI * 2)
+    c.moveTo(cx - r * 1.8, cy)
+    c.lineTo(cx + r * 1.8, cy)
+    c.moveTo(cx, cy - r * 1.8)
+    c.lineTo(cx, cy + r * 1.8)
+    c.stroke()
+    c.restore()
+    let px = round((cx - W / 2) / self.res)
+    let py = round((H / 2 - cy) / self.res)
+    if self.scene { return self.note(self.w("mass_scene", px, py)) }
+    if px == 0 and py == 0 { return self.note(self.w("mass_same")) }
+    self.note(self.w("mass_at", px, py), self.w("mass_use"), () => {
+      let dx = round(W / 2 - cx)
+      let dy = round(H / 2 - cy)
+      for x in self.texts {
+        x.x += dx
+        x.y += dy
+      }
+      self.touch.points = self.touch.points.map(p => [p[0] + dx, p[1] + dy])
+      for q in self.spots {
+        q.x += dx
+        q.y += dy
+      }
+      self.change((c, cv) => c.drawImage(cv, dx, dy))
+      self.marks()
+      self.note(self.w("mass_ok"))
+    })
+  }
+
+  # ---------- the area that touches ----------
+  # The box of what is painted: {x0, y0, x1, y1} or nil.
+  fn painted(least, step) {
+    let W = self.W
+    let H = self.H
+    let d = self.c.getImageData(0, 0, W, H).data
+    var x0 = W
+    var y0 = H
+    var x1 = -1
+    var y1 = -1
+    var y = 0
+    while y < H {
+      var x = 0
+      while x < W {
+        if d[(y * W + x) * 4 + 3] > least {
+          if x < x0 { x0 = x }
+          if x > x1 { x1 = x }
+          if y < y0 { y0 = y }
+          y1 = y
+        }
+        x += step
+      }
+      y += step
+    }
+    return x1 < 0 ? nil : {x0: x0, y0: y0, x1: x1, y1: y1}
+  }
+  # A shape around the drawing (like a rubber band), with 14 points at most.
+  fn around() {
+    let W = self.W
+    let d = self.c.getImageData(0, 0, W, self.H).data
+    let pts = []
+    var y = 0
+    while y < self.H {
+      var a = -1
+      var b = -1
+      var x = 0
+      while x < W {
+        if d[(y * W + x) * 4 + 3] > 20 {
+          if a < 0 { a = x }
+          b = x
+        }
+        x += 2
+      }
+      if a >= 0 { pts.push([a, y], [b, y]) }
+      y += 4
+    }
+    return hull(pts, 14)
+  }
+  fn set_touch(kind) {
+    let b = kind == "drawing" ? nil : self.painted(8, 2)
+    if b == nil { self.touch = {kind: "drawing", points: []} }
+    else if kind == "box" { self.touch = {kind: kind, points: [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]} }
+    else if kind == "circle" {
+      let cx = (b.x0 + b.x1) / 2
+      let cy = (b.y0 + b.y1) / 2
+      self.touch = {kind: kind, points: [i for i in 0..16].map(i => [cx + Math.cos(i / 8 * Math.PI) * (b.x1 - b.x0) / 2, cy + Math.sin(i / 8 * Math.PI) * (b.y1 - b.y0) / 2])}
+    } else {
+      let pts = self.around()
+      self.touch = pts.length < 3 ? {kind: "drawing", points: []} : {kind: "polygon", points: pts}
+    }
+    self.fresh_touch()
+    self.marks()
+  }
+  fn fresh_touch() { for b in self.touch_kinds.children { b.classList.toggle("cd--on", b.dataset.kind == self.touch.kind) } }
+  fn show_touch() {
+    self.wipe()
+    let c = self.t
+    let g = self.grain()
+    c.save()
+    if self.touch.points.length < 3 {
+      c.drawImage(self.show, 0, 0)
+      c.globalCompositeOperation = "source-in"
+      c.fillStyle = "rgba(18,181,165,.35)"
+      c.fillRect(0, 0, self.W, self.H)
+      return c.restore()
+    }
+    c.fillStyle = "rgba(18,181,165,.22)"
+    c.strokeStyle = "#0BA89C"
+    c.lineWidth = 3 * g
+    c.beginPath()
+    for p in self.touch.points { c.lineTo(p[0], p[1]) }
+    c.closePath()
+    c.fill()
+    c.stroke()
+    c.fillStyle = "#ffffff"
+    for p in self.touch.points {
+      c.beginPath()
+      c.arc(p[0], p[1], 7 * g, 0, Math.PI * 2)
+      c.fill()
+      c.stroke()
+    }
+    c.restore()
+  }
+  fn touch_at(x, y) {
+    let r = 14 * self.grain()
+    return self.touch.points.findIndex(p => Math.hypot(p[0] - x, p[1] - y) <= r)
+  }
+  fn add_touch(x, y) {
+    let all = self.touch.points
+    var best = 1e12
+    var at = 0
+    for i in 0..all.length {
+      let a = all[i]
+      let b = all[(i + 1) % all.length]
+      let dx = b[0] - a[0]
+      let dy = b[1] - a[1]
+      let k = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / max(1, dx * dx + dy * dy), 0, 1)
+      let far = Math.hypot(a[0] + k * dx - x, a[1] + k * dy - y)
+      if far < best {
+        best = far
+        at = i + 1
+      }
+    }
+    all.splice(at, 0, [x, y])
+    self.touch.kind = "polygon"
+    self.fresh_touch()
+    self.show_touch()
+  }
+
+  # ---------- named points ----------
+  fn show_spots(hot = -1) {
+    self.wipe()
+    let c = self.t
+    let g = self.grain()
+    let mx = self.W / 2
+    let my = self.H / 2
+    c.save()
+    c.strokeStyle = "rgba(75,63,216,.5)"
+    c.lineWidth = 2 * g
+    c.setLineDash([6 * g, 5 * g])
+    c.beginPath()
+    c.moveTo(mx - 18 * g, my)
+    c.lineTo(mx + 18 * g, my)
+    c.moveTo(mx, my - 18 * g)
+    c.lineTo(mx, my + 18 * g)
+    c.stroke()
+    c.setLineDash([])
+    for i, q in self.spots {
+      c.fillStyle = i == hot ? "#FF2D95" : "#E8333A"
+      c.strokeStyle = "#ffffff"
+      c.lineWidth = 3 * g
+      c.beginPath()
+      c.arc(q.x, q.y, 9 * g, 0, Math.PI * 2)
+      c.fill()
+      c.stroke()
+      c.strokeStyle = "#111111"
+      c.lineWidth = 1.5 * g
+      c.beginPath()
+      c.moveTo(q.x - 15 * g, q.y)
+      c.lineTo(q.x + 15 * g, q.y)
+      c.moveTo(q.x, q.y - 15 * g)
+      c.lineTo(q.x, q.y + 15 * g)
+      c.stroke()
+      c.font = "800 {round(15 * g)}px system-ui, sans-serif"
+      let w = c.measureText(q.name).width
+      c.fillStyle = "rgba(255,255,255,.9)"
+      c.fillRect(q.x + 12 * g, q.y - 26 * g, w + 10 * g, 20 * g)
+      c.fillStyle = "#B91C1C"
+      c.fillText(q.name, q.x + 17 * g, q.y - 11 * g)
+    }
+    c.restore()
+  }
+  fn spot_at(x, y) {
+    let r = 14 * self.grain()
+    return self.spots.findIndex(q => Math.hypot(q.x - x, q.y - y) <= r)
+  }
+  fn free_name() {
+    var n = self.spots.length + 1
+    while self.spots.some(q => q.name == "{self.w("spot")}{n}") { n += 1 }
+    return "{self.w("spot")}{n}"
+  }
+  fn fresh_spots() {
+    self.spot_list.replaceChildren(...self.spots.map((q, i) => {
+      let name = h("input", {type: "text", value: q.name, maxlength: "20", "aria-label": self.w("spot")})
+      name.addEventListener("change", () => {
+        let v = name.value.trim().slice(0, 20)
+        if v == "" or self.spots.some((o, k) => k != i and o.name.toLowerCase() == v.toLowerCase()) {
+          name.value = q.name
+          return self.note(self.w("bad_name"))
+        }
+        q.name = v
+        self.marks()
+      })
+      let x = h("button", {type: "button", class: "ie-ib", title: self.w("drop"), "aria-label": self.w("drop") + ": " + q.name}, icon("delete", 16))
+      x.addEventListener("click", () => {
+        self.spots.splice(i, 1)
+        self.fresh_spots()
+        self.marks()
+      })
+      return h("div", {class: "ie-spot"}, icon("my_location", 17), name, h("span", {}, "{round((q.x - self.W / 2) / self.res)}, {round((self.H / 2 - q.y) / self.res)}"), x)
+    }))
+    if self.spots.length == 0 { self.spot_list.append(h("p", {class: "ie-p"}, self.w("spots_none"))) }
+  }
+
+  # ---------- the pointer ----------
+  fn listen() {
+    let o = self.over
+    o.addEventListener("contextmenu", e => { if self.tool == "touch" or self.tool == "spots" { e.preventDefault() } })
+    o.addEventListener("dblclick", e => {
+      if self.tool != "touch" or self.touch.points.length < 3 { return nil }
+      let [x, y] = self.at(e)
+      if self.touch_at(x, y) < 0 { self.add_touch(x, y) }
+    })
+    o.addEventListener("pointerdown", e => {
+      o.setPointerCapture(e.pointerId)
+      if document.activeElement?.tagName == "INPUT" { document.activeElement.blur() }
+      let [x, y] = self.at(e)
+      self.down(e, x, y)
+    })
+    o.addEventListener("pointermove", e => {
+      let [x, y] = self.at(e)
+      if self.drag == nil { self.look(x, y) } else { self.pull(e, x, y) }
+    })
+    let up = e => {
+      if self.drag == nil { return nil }
+      let [x, y] = self.at(e)
+      self.up(e, x, y)
+    }
+    o.addEventListener("pointerup", up)
+    o.addEventListener("pointercancel", up)
+    o.addEventListener("pointerleave", () => { if self.drag == nil and ["brush", "eraser"].includes(self.tool) { self.wipe() } })
+    self.page.addEventListener("dragover", e => e.preventDefault())
+    self.page.addEventListener("drop", e => {
+      e.preventDefault()
+      e.stopPropagation()
+      let f = [...(e.dataTransfer?.files ?? [])].find(f => f.type.startsWith("image/"))
+      if f != nil { self.bring(f) }
+    })
+    self.listen_room()
+    self.on_key = e => self.key(e)
+    self.on_key_up = e => {
+      if e.code == "Space" {
+        self.space = false
+        self.room.classList.remove("ie-hand")
+      }
+    }
+    self.on_size = () => self.fit()
+    window.addEventListener("keydown", self.on_key, true)
+    window.addEventListener("keyup", self.on_key_up, true)
+    window.addEventListener("resize", self.on_size)
+  }
+  # Zoom with the wheel or two fingers; space or the middle button moves the picture.
+  fn listen_room() {
+    let r = self.room
+    let fingers = new Map()
+    var pinch = nil
+    var pan = nil
+    r.addEventListener("wheel", e => {
+      if not e.ctrlKey and not e.metaKey { return nil }
+      e.preventDefault()
+      self.zoom_to(self.zoom * Math.exp(-e.deltaY * (e.deltaMode == 1 ? 0.05 : 0.0025)), e.clientX, e.clientY)
+    }, {passive: false})
+    let two = () => {
+      let [a, b] = [...fingers.values()]
+      return {far: max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2}
+    }
+    r.addEventListener("pointerdown", e => {
+      if e.pointerType == "touch" {
+        fingers.set(e.pointerId, [e.clientX, e.clientY])
+        if fingers.size == 2 {
+          pinch = {...two(), zoom: self.zoom}
+          # the line that the first finger began goes away
+          if self.drag != nil and ["brush", "eraser", "line", "rect", "oval"].includes(self.tool) {
+            self.s.clearRect(0, 0, self.W, self.H)
+            self.wet = false
+            self.back_to(self.past.at(-1))
+          }
+          self.drag = nil
+          e.stopPropagation()
+          return nil
+        }
+      }
+      if e.button == 1 or (e.button == 0 and self.space == true) {
+        e.preventDefault()
+        e.stopPropagation()
+        pan = {x: e.clientX, y: e.clientY, l: r.scrollLeft, t: r.scrollTop}
+        r.setPointerCapture(e.pointerId)
+        r.classList.add("ie-drag")
+      }
+    }, true)
+    r.addEventListener("pointermove", e => {
+      if fingers.has(e.pointerId) { fingers.set(e.pointerId, [e.clientX, e.clientY]) }
+      if pinch != nil {
+        e.stopPropagation()
+        if fingers.size < 2 { return nil }
+        let p = two()
+        self.zoom_to(pinch.zoom * p.far / pinch.far, p.x, p.y)
+        r.scrollLeft -= p.x - pinch.x
+        r.scrollTop -= p.y - pinch.y
+        pinch.x = p.x
+        pinch.y = p.y
+      } else if pan != nil {
+        e.stopPropagation()
+        r.scrollLeft = pan.l - (e.clientX - pan.x)
+        r.scrollTop = pan.t - (e.clientY - pan.y)
+      }
+    }, true)
+    let end = e => {
+      fingers.delete(e.pointerId)
+      if pinch != nil {
+        e.stopPropagation()
+        if fingers.size == 0 { pinch = nil }
+      } else if pan != nil {
+        e.stopPropagation()
+        pan = nil
+        r.classList.remove("ie-drag")
+      }
+    }
+    r.addEventListener("pointerup", end, true)
+    r.addEventListener("pointercancel", end, true)
+  }
+  fn start_move(x, y) { self.drag = {mode: "move", x0: x, y0: y, all: self.chosen().map(o => ({o: o.text ?? o, x: (o.text ?? o).x, y: (o.text ?? o).y, text: o.text != nil}))} }
+  fn down(e, x, y) {
+    let t = self.tool
+    if t == "spots" {
+      var i = self.spot_at(x, y)
+      if i >= 0 and (e.altKey or e.button == 2) {
+        self.spots.splice(i, 1)
+        self.fresh_spots()
+        return self.show_spots()
+      }
+      if e.button == 2 { return nil }
+      if i < 0 {
+        if self.spots.length >= 20 { return self.note(self.w("spots_max")) }
+        self.spots.push({name: self.free_name(), x: round(x), y: round(y)})
+        i = self.spots.length - 1
+        self.fresh_spots()
+        self.show_spots(i)
+      }
+      self.drag = {mode: "spot", i: i}
+      return nil
+    }
+    if t == "touch" {
+      let i = self.touch_at(x, y)
+      if i < 0 { return nil }
+      if e.altKey or e.button == 2 {
+        if self.touch.points.length > 3 {
+          self.touch.points.splice(i, 1)
+          self.touch.kind = "polygon"
+          self.fresh_touch()
+          self.show_touch()
+        }
+        return nil
+      }
+      self.drag = {mode: "touch", i: i}
+      return nil
+    }
+    if e.button == 2 { return nil }
+    if self.masking and t != "brush" and t != "eraser" { return self.use_tool("brush") }
+    if t == "fill" { return self.flood(x, y) }
+    if t == "pick" { return self.take_color(x, y) }
+    if t == "text" or t == "select" {
+      let k = self.black_at(x, y)
+      if k >= 0 {
+        let [ax, ay] = ways_of(k)
+        self.hot = -1
+        return self.line(ax, ay)
+      }
+      let c = t == "select" ? self.corner_at(x, y) : -1
+      if c >= 0 {
+        let p = self.piece
+        self.drag = {mode: "size", k: c, x: p.x, y: p.y, w: p.w, h: p.h}
+        return nil
+      }
+      var x_ = self.text_at(x, y)
+      if x_ == nil and t == "text" {
+        let typed = self.t_words.value.trim()
+        x_ = self.new_text(x, y, typed == "" or self.texts.length > 0 ? self.w("text_word") : typed, e.shiftKey)
+        return self.start_move(x, y)
+      }
+      if x_ != nil {
+        if e.shiftKey {
+          self.choose_text(x_, true)
+          self.fresh_text()
+          return self.marks()
+        }
+        if x_.sel != true { self.nothing_chosen() }
+        x_.sel = true
+        self.text = x_
+        self.fresh_text()
+        self.marks()
+        return self.start_move(x, y)
+      }
+      let p = self.piece_at(x, y)
+      if p != nil {
+        if e.shiftKey {
+          self.toggle(p)
+          return self.show_pieces()
+        }
+        if not same(p, self.piece) and p.sel != true {
+          for k in self.texts { k.sel = false }
+          self.main(p, false)
+        }
+        self.show_pieces()
+        return self.start_move(x, y)
+      }
+      if self.piece == nil and inside(self.area, x, y) {
+        self.lift(e.shiftKey)
+        self.show_pieces()
+        return self.start_move(x, y)
+      }
+      self.area = nil
+      self.drag = {mode: "area", x0: x, y0: y, more: e.shiftKey}
+      return self.show_pieces()
+    }
+    self.drag = {mode: "paint", x0: x, y0: y, x: x, y: y}
+    if t == "brush" or t == "eraser" { self.trace(x, y, x, y, true) }
+  }
+  # The pointer passes over the picture with no button pressed.
+  fn look(x, y) {
+    let t = self.tool
+    let cur = k => { self.over.style.cursor = k }
+    if t == "spots" {
+      let i = self.spot_at(x, y)
+      cur(i >= 0 ? "grab" : "copy")
+      self.show_spots(i)
+    } else if t == "touch" { cur(self.touch_at(x, y) >= 0 ? "grab" : "default") }
+    else if t == "brush" or t == "eraser" {
+      self.wipe()
+      let c = self.t
+      c.strokeStyle = t == "eraser" ? "#E0577E" : (self.masking ? "#0BA89C" : self.color)
+      c.lineWidth = 2
+      c.beginPath()
+      c.arc(x, y, self.size / 2, 0, Math.PI * 2)
+      c.stroke()
+    } else if t == "text" or t == "select" {
+      let k = self.black_at(x, y)
+      if k != self.hot {
+        self.hot = k
+        self.marks()
+      }
+      if k >= 0 { cur("pointer") }
+      else if self.text_at(x, y) != nil { cur("move") }
+      else if t == "text" { cur("text") }
+      else { cur(self.corner_at(x, y) >= 0 ? "nwse-resize" : (self.piece_at(x, y) != nil or inside(self.area, x, y) ? "move" : "crosshair")) }
+    }
+  }
+  fn pull(e, x, y) {
+    let d = self.drag
+    if d.mode == "paint" {
+      if self.tool == "brush" or self.tool == "eraser" {
+        self.trace(d.x, d.y, x, y, false)
+        d.x = x
+        d.y = y
+        if not self.wet { self.wipe() }
+      } else {
+        self.wipe()
+        self.shape(self.t, d, x, y, e.shiftKey)
+      }
+      return nil
+    }
+    if d.mode == "spot" {
+      let q = self.spots[d.i]
+      q.x = clamp(round(x), 0, self.W)
+      q.y = clamp(round(y), 0, self.H)
+      return self.show_spots(d.i)
+    }
+    if d.mode == "touch" {
+      self.touch.points[d.i] = [clamp(x, 0, self.W), clamp(y, 0, self.H)]
+      self.touch.kind = "polygon"
+      self.fresh_touch()
+      return self.show_touch()
+    }
+    if d.mode == "area" { self.area = {x: min(d.x0, x), y: min(d.y0, y), w: abs(x - d.x0), h: abs(y - d.y0)} }
+    else if d.mode == "size" {
+      let p = self.piece
+      let [fx, fy] = self.corners(d)[3 - d.k]
+      var w = max(4, abs(x - fx))
+      var hh = max(4, abs(y - fy))
+      if e.shiftKey { if w / hh > d.w / d.h { w = hh * d.w / d.h } else { hh = w * d.h / d.w } }
+      p.w = w
+      p.h = hh
+      p.x = x < fx ? fx - w : fx
+      p.y = y < fy ? fy - hh : fy
+    } else if d.mode == "move" {
+      for k in d.all {
+        k.o.x = round(k.x + x - d.x0)
+        k.o.y = round(k.y + y - d.y0)
+        if k.text {
+          k.o.x = clamp(k.o.x, 10, self.W - 10)
+          k.o.y = clamp(k.o.y, 10, self.H - 10)
+        }
+      }
+      d.moved = true
+      if d.all.some(k => k.text) {
+        self.render()
+        self.fresh_text()
+      }
+    }
+    self.marks()
+  }
+  fn up(e, x, y) {
+    let d = self.drag
+    self.drag = nil
+    if d.mode == "paint" {
+      if self.wet {
+        self.b.save()
+        self.b.globalAlpha = self.alpha
+        self.b.drawImage(self.stroke, 0, 0)
+        self.b.restore()
+        self.s.clearRect(0, 0, self.W, self.H)
+        self.wet = false
+      }
+      self.wipe()
+      if ["line", "rect", "oval"].includes(self.tool) { self.shape(self.b, d, x, y, e.shiftKey) }
+      self.render()
+      return self.keep()
+    }
+    if d.mode == "spot" { return self.fresh_spots() }
+    if d.mode == "move" { if d.moved == true and d.all.some(k => k.text) { self.keep() } }
+    if d.mode == "area" { self.caught(d) }
+  }
+  # A rectangle was drawn: choose the loose pieces and texts under it, or lift what is painted there.
+  fn caught(d) {
+    let s = self.area
+    if s == nil or (s.w < 4 and s.h < 4) {
+      if not d.more { self.nothing_chosen() }
+      self.area = nil
+      self.fresh_text()
+      return self.show_pieces()
+    }
+    let hit = o => o.x < s.x + s.w and o.x + o.w > s.x and o.y < s.y + s.h and o.y + o.h > s.y
+    let pieces = [...(self.piece == nil ? [] : [self.piece]), ...self.loose].filter(hit)
+    let texts = self.texts.filter(t => hit(text_box(self.c, t)))
+    let paint = self.has_paint(s)
+    if pieces.length + texts.length >= 2 or (texts.length >= 1 and not paint) {
+      if not d.more { self.nothing_chosen() }
+      for p in pieces { if self.piece == nil { self.main(p, true) } else if not same(p, self.piece) { p.sel = true } }
+      for t in texts {
+        t.sel = true
+        self.text = t
+      }
+      self.area = nil
+    } else if paint { self.lift(d.more or self.piece != nil or self.loose.length > 0 or self.texts.some(t => t.sel == true)) }
+    else {
+      if pieces.length == 1 { self.main(pieces[0], d.more) }
+      self.area = nil
+    }
+    self.fresh_text()
+    self.show_pieces()
+  }
+
+  # ---------- keyboard ----------
+  fn key(e) {
+    if self.busy == true { return nil }
+    let i = e.target
+    let typing = i.tagName == "INPUT" and not ["range", "color", "checkbox"].includes(i.type)
+    # what happens here stays here: the blocks behind have their own keys
+    e.stopPropagation()
+    if typing {
+      if e.key == "Escape" or e.key == "Enter" { i.blur() }
+      return nil
+    }
+    let k = e.key.toLowerCase()
+    let ctrl = e.ctrlKey or e.metaKey
+    var used = true
+    if ctrl and k == "z" { if e.shiftKey { self.redo() } else { self.undo() } }
+    else if ctrl and k == "y" { self.redo() }
+    else if ctrl and k == "c" { self.copy() }
+    else if ctrl and k == "v" { if kept.copy != nil { self.paste(kept.copy) } }
+    else if ctrl and k == "d" { self.twice() }
+    else if ctrl and k == "a" {
+      if self.tool != "text" { self.use_tool("select") }
+      if self.piece == nil and self.loose.length > 0 { self.main(self.loose.at(-1), true) }
+      for o in [...self.loose, ...self.texts] { o.sel = true }
+      if self.piece == nil and self.texts.length == 0 {
+        self.area = {x: 0, y: 0, w: self.W, h: self.H}
+        if self.has_paint(self.area) { self.lift() } else { self.area = nil }
+      }
+      self.fresh_text()
+      self.marks()
+    }
+    else if ctrl { used = k == "f" or k == "s" or k == "x" }
+    else if k == "escape" { self.fix() }
+    else if k.startsWith("arrow") and self.chosen().length > 0 {
+      let n = e.shiftKey ? 10 : 1
+      let [dx, dy] = {arrowleft: [-n, 0], arrowright: [n, 0], arrowup: [0, -n], arrowdown: [0, n]}[k]
+      for o in self.chosen() { self.moved(o, dx, dy) }
+      self.render()
+      self.fresh_text()
+      self.marks()
+    }
+    else if k == "delete" or k == "backspace" { if self.area != nil or self.chosen().length > 0 { self.drop() } }
+    else if e.code == "Space" and i.tagName != "BUTTON" {
+      if not e.repeat {
+        self.space = true
+        self.room.classList.add("ie-hand")
+      }
+    }
+    else if k == "+" or k == "=" { self.zoom_to(self.zoom * 1.25) }
+    else if k == "-" or k == "_" { self.zoom_to(self.zoom / 1.25) }
+    else if k == "0" {
+      self.zoom = 1
+      self.fit()
+      self.marks()
+    }
+    else if k == "1" { self.zoom_to(1 / self.whole()) }
+    else if (k == "c" or k == "p") and not self.scene { self.use_tool(k == "c" ? "touch" : "spots") }
+    else {
+      let t = TOOLS.find(t => t[2] == k)
+      if t != nil { self.use_tool(t[0]) } else { used = false }
+    }
+    if used { e.preventDefault() }
+  }
+}
+
+# The smallest shape without dents around some points, with the points that matter most.
+pub fn hull(points, most) {
+  if points.length < 3 { return [] }
+  let pts = [...points].sort((a, b) => a[0] == b[0] ? a[1] - b[1] : a[0] - b[0])
+  let side = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  let half = list => {
+    let out = []
+    for p in list {
+      while out.length >= 2 and side(out.at(-2), out.at(-1), p) <= 0 { out.pop() }
+      out.push(p)
+    }
+    return out.slice(0, -1)
+  }
+  let all = [...half(pts), ...half([...pts].reverse())]
+  while all.length > most {
+    # the point that changes the shape the least goes away
+    var least = 1e15
+    var at = 0
+    for i in 0..all.length {
+      let a = abs(side(all[(i + all.length - 1) % all.length], all[i], all[(i + 1) % all.length]))
+      if a < least {
+        least = a
+        at = i
+      }
+    }
+    all.splice(at, 1)
+  }
+  return all
+}

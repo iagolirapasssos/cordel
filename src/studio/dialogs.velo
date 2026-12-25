@@ -10,7 +10,7 @@ use "./library" { ACTORS, KINDS, SCENES, SOUNDS, SOUND_KINDS }
 use "./songbook" { SONGS, MOODS }
 use "./looks" { thumb, preview }
 use "./project" { new_project, scene_from, sound_from, song_from, tidy_name, var_key, unique, kept_projects, kept_project, drop_project }
-use "./games" { GAMES }
+use "./games" { GAMES, GAME_KINDS }
 use "./export" { export_window }
 
 let LANGS = [["en", "English"], ["pt", "Português"], ["es", "Español"]]
@@ -77,6 +77,10 @@ pub fn bar(app) {
   top.append(h("a", {class: "sd-brand", href: "index.html"}, logo, h("span", {}, "Cordel Studio")), title, tabs, saved, h("span", {class: "cd-grow"}), undo, redo, wide("sports_esports", say("examples"), () => examples(app)), wide("rocket_launch", say("app"), () => export_window(app), true), side, shelf, more)
   app.fresh_bar = () => {
     title.textContent = str(app.p.name ?? "") == "" ? say("untitled") : app.p.name
+    # costumes for an actor, scenes for the stage
+    let looks = say(app.on_stage() ? "tab_scenes" : "tab_costumes")
+    tab_buttons.drawings.title = looks
+    tab_buttons.drawings.replaceChildren(icon(app.on_stage() ? "wallpaper" : "palette", 18), h("span", {}, looks))
     saved.textContent = app.kept == true ? say("saved") : (app.kept == false ? say("not_saved") : "")
     tab_buttons.brains.hidden = not (app.p.ext ?? []).includes("brain") and (app.p.brains ?? []).length == 0 and app.tab != "brains"
     for k, b in tab_buttons {
@@ -264,6 +268,17 @@ pub fn picture_file(app, done, fill = false) {
     done(art, tidy_name(f.name.replace(RegExp("\\.[a-zA-Z0-9]+$"), ""), "1"))
   })
 }
+# Several pictures at once, ten at most: done([{name, art}]).
+pub fn picture_files(app, done, fill = false) {
+  app.pick_file("image/png,image/jpeg,image/webp,image/gif,image/svg+xml", async list => {
+    let out = []
+    for f in list.slice(0, 10) {
+      let art = await picture_art(app, f, fill)
+      if art == nil { app.ed.toast(app.say("bad_file"), "bad") } else { out.push({name: tidy_name(f.name.replace(RegExp("\\.[a-zA-Z0-9]+$"), ""), "1"), art: art}) }
+    }
+    done(out)
+  }, true)
+}
 pub async fn picture_art(app, f, fill = false) {
   let url = URL.createObjectURL(f)
   let img = new window.Image()
@@ -288,41 +303,80 @@ pub async fn picture_art(app, f, fill = false) {
   return {shapes: [{k: "image", x: 0, y: 0, w: round(iw * k, 1), h: round(ih * k, 1), src: cv.toDataURL(photo ? "image/jpeg" : "image/png", 0.86)}]}
 }
 
+# A search field with chips under it, that stays at the top of a big window.
+# kinds: [[id, label]]; draw(words, kind) runs when something changes.
+fn finder(app, hint, kinds, draw) {
+  let ask = h("input", {type: "search", class: "cd-line", placeholder: hint, "aria-label": hint, autocomplete: "off"})
+  let chips = h("div", {class: "sd-chips"})
+  let at = {kind: ""}
+  let go = () => {
+    for b in chips.children { b.classList.toggle("cd--on", b.dataset.kind == at.kind) }
+    draw(plain_text(ask.value.trim()).split(" ").filter(w => w != ""), at.kind)
+  }
+  for k in [["", app.say("all")], ...kinds] {
+    let b = h("button", {type: "button", class: "sd-chip"}, k[1])
+    b.dataset.kind = k[0]
+    b.addEventListener("click", () => {
+      at.kind = k[0]
+      go()
+    })
+    chips.append(b)
+  }
+  ask.addEventListener("input", go)
+  return {el: h("div", {class: "sd-find sd-seek"}, h("label", {}, icon("search", 19), ask), chips), go: go}
+}
+let every = (words, text) => words.every(w => text.includes(w))
+
 # ---------- extensions ----------
 pub fn extensions(app) {
   let grid = h("div", {class: "sd-ext"})
-  let draw = () => {
+  let blocks_of = id => values(app.kit.blocks).filter(b => b.group == id)
+  # people look for an extension by what it does, so the words of its blocks count too
+  let text_of = x => plain_text([pick(x.label, app.lang), pick(x.label, "en"), pick(x.about, app.lang), ...blocks_of(x.id).map(b => pick(b.say ?? "", app.lang))].join(" "))
+  let texts = {}
+  for x in EXTENSIONS { texts[x.id] = text_of(x) }
+  var last = [[], ""]
+  let draw = (words, kind) => {
+    last = [words, kind]
     let card = x => {
       let on = app.p.ext.includes(x.id)
-      let b = h("button", {type: "button", role: "switch", "aria-checked": on ? "true" : "false", class: "sd-ex" + (on ? " on" : "")}, icon(x.icon, 30), h("b", {}, pick(x.label, app.lang)), icon(on ? "check" : "add", 20), h("p", {}, pick(x.about, app.lang)))
+      let n = blocks_of(x.id).length
+      let b = h("button", {type: "button", role: "switch", "aria-checked": on ? "true" : "false", class: "sd-ex" + (on ? " on" : "")}, icon(x.icon, 30), h("b", {}, pick(x.label, app.lang)), icon(on ? "check" : "add", 20), h("p", {}, pick(x.about, app.lang)), h("small", {}, app.say("blocks_n", n)))
       b.dataset.ext = x.id
       b.style.setProperty("--c", x.color)
       b.addEventListener("click", () => {
         app.p.ext = on ? app.p.ext.filter(e => e != x.id) : [...app.p.ext, x.id]
         app.changed({names: true})
-        draw()
+        draw(...last)
         # keep the keyboard where it was
         grid.querySelector("[data-ext='{x.id}']")?.focus()
       })
       return b
     }
-    let part = (key, list) => [h("h3", {class: "sd-dh"}, app.say(key)), ...list.map(card)]
-    grid.replaceChildren(...part("ext_ai", EXTENSIONS.filter(x => x.ai == true)), ...part("ext_more", EXTENSIONS.filter(x => x.ai != true)))
+    let fits = EXTENSIONS.filter(x => every(words, texts[x.id]) and (kind != "on" or app.p.ext.includes(x.id)))
+    grid.replaceChildren()
+    for part in [["ai", "ext_ai", x => x.ai == true], ["3d", "ext_3d", x => x.deep == true], ["more", "ext_more", x => x.ai != true and x.deep != true]] {
+      let list = fits.filter(part[2])
+      if list.length > 0 and ["", "on", part[0]].includes(kind) { grid.append(h("h3", {class: "sd-dh"}, app.say(part[1])), ...list.map(card)) }
+    }
+    if grid.children.length == 0 { grid.append(h("p", {class: "cd-none", style: "grid-column:1/-1"}, app.say("nothing_here"))) }
     let mine = h("button", {type: "button", class: "sd-ex"}, icon("extension", 30), h("b", {}, app.say("pack")), icon("upload_file", 20), h("p", {}, app.say("pack_about")))
     mine.style.setProperty("--c", "#6b7280")
-    mine.addEventListener("click", () => app.pick_file(".json,application/json", f => f.text().then(text => {
+    mine.addEventListener("click", () => app.pick_file(".json,.velo,application/json,text/plain", f => f.text().then(text => {
       try {
         let pack = JSON.parse(text)
         app.kit.load(pack)
         app.p.packs.push(pack)
         app.changed({names: true})
         app.ed.toast("{pack.name ?? "OK"}")
+        draw(...last)
       } catch e { app.ed.toast(app.say("bad_pack"), "bad") }
     })))
-    grid.append(mine)
+    if words.length == 0 { grid.append(h("h3", {class: "sd-dh"}, app.say("ext_yours")), mine) }
   }
-  draw()
-  app.ed.dialog(app.say("extensions"), h("div", {}, h("p", {class: "sd-dh"}, app.say("ext_about")), grid), [{label: app.say("ok"), main: true}], {class: "wide"})
+  let find = finder(app, app.say("find_ext"), [["on", app.say("ext_on")], ["ai", app.say("ext_short_ai")], ...(EXTENSIONS.some(x => x.deep == true) ? [["3d", "3D"]] : []), ["more", app.say("ext_more")]], draw)
+  find.go()
+  app.ed.dialog(app.say("extensions"), h("div", {}, find.el, h("p", {class: "sd-dh"}, app.say("ext_about")), grid), [{label: app.say("ok"), main: true}], {class: "sd-max"})
 }
 
 # ---------- variables, lists, messages ----------
@@ -473,20 +527,32 @@ pub async fn projects(app) {
 }
 
 pub fn examples(app) {
-  let box = h("div")
-  let win = app.ed.dialog(app.say("examples"), box, [], {class: "wide"})
-  let shelf = {}
-  for k in ["arcade", "puzzle", "brain", "create"] {
-    shelf[k] = h("div", {class: "sd-lib sd-big"})
-    box.append(h("h3", {class: "sd-dh"}, app.say("games_" + k)), shelf[k])
+  let shelves = h("div")
+  let kinds = GAME_KINDS.filter(k => GAMES.some(g => g.kind == k))
+  let ext_words = g => (g.ext ?? []).map(id => EXTENSIONS.find(x => x.id == id)).filter(x => x != nil).map(x => pick(x.label, app.lang)).join(" ")
+  let all = GAMES.map(g => ({g: g, text: plain_text([pick(g.title, app.lang), pick(g.title, "en"), pick(g.about, app.lang), app.say("games_" + g.kind), ext_words(g)].join(" ")), card: nil}))
+  let win = {}
+  let card_of = a => {
+    if a.card == nil {
+      let g = a.g
+      let c = g.cover()
+      a.card = h("button", {type: "button", class: "sd-card sd-wide"}, thumb({id: "game-" + g.id, art: c.art, fill: c.fill}, {scene: true, w: 160, h: 120, size: c.size, later: true}), h("b", {}, pick(g.title, app.lang)), h("small", {}, pick(g.about, app.lang)))
+      a.card.addEventListener("click", () => {
+        win.close()
+        app.open_example(g.id)
+      })
+    }
+    return a.card
   }
-  for g in GAMES {
-    let c = g.cover()
-    let b = h("button", {type: "button", class: "sd-card sd-wide"}, thumb({id: "game-" + g.id, art: c.art, fill: c.fill}, {scene: true, w: 160, h: 120, size: c.size, later: true}), h("b", {}, pick(g.title, app.lang)), h("small", {}, pick(g.about, app.lang)))
-    b.addEventListener("click", () => {
-      win.close()
-      app.open_example(g.id)
-    })
-    shelf[g.kind].append(b)
-  }
+  let find = finder(app, app.say("find_game"), kinds.map(k => [k, app.say("games_" + k)]), (words, kind) => {
+    shelves.replaceChildren()
+    for k in kinds {
+      let mine = all.filter(a => a.g.kind == k and (kind == "" or kind == k) and every(words, a.text))
+      if mine.length > 0 { shelves.append(h("h3", {class: "sd-dh"}, app.say("games_" + k), h("span", {class: "sd-count"}, str(mine.length))), h("div", {class: "sd-lib sd-big"}, ...mine.map(card_of))) }
+    }
+    if shelves.children.length == 0 { shelves.append(h("p", {class: "cd-none"}, app.say("nothing_here"))) }
+  })
+  let w = app.ed.dialog(app.say("examples"), h("div", {}, find.el, shelves), [], {class: "sd-max"})
+  win.close = w.close
+  find.go()
 }

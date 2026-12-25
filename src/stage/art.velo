@@ -148,6 +148,7 @@ pub class Costume {
     self.box = art_box(art)
     self.pics = {}
     self.fx_pics = new Map()
+    self.area = nil
     self.measure()
   }
   fn measure() {
@@ -183,6 +184,34 @@ pub class Costume {
     }
     if pts.length == 0 { pts.push([0, 0]) }
     self.outline = pts
+    # an area drawn by hand counts as the part that touches, instead of what is painted
+    let area = self.art?.touch?.points ?? []
+    if area.length < 3 { return nil }
+    let xs = area.map(p => p[0])
+    let ys = area.map(p => p[1])
+    let l = floor(min(...xs))
+    let t = floor(min(...ys))
+    let w = max(1, ceil(max(...xs)) - l)
+    let hh = max(1, ceil(max(...ys)) - t)
+    let k = new_canvas(w, hh).getContext("2d", {willReadFrequently: true})
+    k.translate(-l, -t)
+    k.beginPath()
+    for p in area { k.lineTo(p[0], p[1]) }
+    k.closePath()
+    k.fill()
+    let a = k.getImageData(0, 0, w, hh).data
+    let area_mask = new window.Uint8Array(w * hh)
+    for i in 0..w * hh { if a[i * 4 + 3] > 120 { area_mask[i] = 1 } }
+    self.area = {x: l, y: t, w: w, h: hh, mask: area_mask}
+    self.outline = area
+  }
+  # Is this point of the drawing in the part that touches others?
+  fn touches(x, y) {
+    let a = self.area
+    if a == nil { return self.solid(x, y) }
+    let px = Math.floor(x - a.x)
+    let py = Math.floor(y - a.y)
+    return px >= 0 and py >= 0 and px < a.w and py < a.h and a.mask[py * a.w + px] == 1
   }
   # Is this point of the drawing painted?
   fn solid(x, y) {

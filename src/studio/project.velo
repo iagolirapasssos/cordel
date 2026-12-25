@@ -73,7 +73,25 @@ pub fn new_project(lang, size = [480, 360]) {
 }
 
 let is_words = x => is_str(x) and x.length < 200
-let clean_art = art => ({shapes: (is_list(art?.shapes) ? art.shapes : []).filter(s => is_map(s) and ["path", "rect", "oval", "text", "image"].includes(s.k) and (s.k != "image" or RegExp("^data:image/(png|jpeg|gif|webp|svg\\+xml);").test(str(s.src ?? ""))))})
+let is_number = n => Number.isFinite(n) and abs(n) < 100000
+let PICTURE = RegExp("^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]*$")
+# what the painter keeps to change a picture again: its layers and texts
+let clean_edit = e => {
+  if not is_map(e) or not PICTURE.test(str(e.base)) or not is_list(e.at) or e.at.length != 4 or not e.at.every(is_number) or not is_number(e.w) or not is_number(e.h) { return nil }
+  let n = (v, usual) => is_number(v) ? v : usual
+  let color = (v, usual) => RegExp("^#[0-9a-fA-F]\{6\}$").test(str(v)) ? v : usual
+  let texts = (is_list(e.texts) ? e.texts : []).filter(is_map).slice(0, 60).map(x => ({id: str(x.id ?? uid("x")).slice(0, 30), text: str(x.text ?? "").slice(0, 140), x: n(x.x, 0), y: n(x.y, 0), font: str(x.font ?? "Nunito").slice(0, 40), size: clamp(n(x.size, 48), 8, 240), color: color(x.color, "#4B3FD8"), line: color(x.line, "#1E1B4B"), line_w: clamp(n(x.line_w, 0), 0, 24), shadow: x.shadow != false, turn: n(x.turn, 0), sel: false}))
+  return {base: e.base, mask: PICTURE.test(str(e.mask ?? "")) ? e.mask : nil, texts: texts, w: e.w, h: e.h, at: e.at, off: is_list(e.off) and e.off.length == 2 and e.off.every(is_number) ? e.off : nil}
+}
+let clean_marks = art => {
+  let out = {}
+  let points = (is_list(art?.touch?.points) ? art.touch.points : []).filter(p => is_list(p) and p.length == 2 and p.every(is_number)).slice(0, 200)
+  if points.length >= 3 { out.touch = {kind: ["box", "circle", "polygon"].includes(art.touch.kind) ? art.touch.kind : "polygon", points: points} }
+  let spots = (is_list(art?.spots) ? art.spots : []).filter(q => is_str(q?.name) and is_number(q.x) and is_number(q.y)).slice(0, 20).map(q => ({name: q.name.slice(0, 20), x: q.x, y: q.y}))
+  if spots.length > 0 { out.spots = spots }
+  return out
+}
+let clean_art = art => ({...clean_marks(art), shapes: (is_list(art?.shapes) ? art.shapes : []).filter(s => is_map(s) and ["path", "rect", "oval", "text", "image"].includes(s.k) and (s.k != "image" or RegExp("^data:image/(png|jpeg|gif|webp|svg\\+xml);").test(str(s.src ?? "")))).map(s => s.edit == nil ? s : {...s, edit: clean_edit(s.edit)})})
 let clean_look = c => ({...c, id: is_words(c?.id) ? c.id : uid("c"), rev: 0, name: tidy_name(c?.name, "1"), art: clean_art(c?.art)})
 let clean_sound = s => ({...s, song: is_map(s?.song) and is_map(s.song.parts) ? s.song : nil, id: is_words(s?.id) ? s.id : uid("z"), name: tidy_name(s?.name, "1")})
 let clean_item = it => ({...it, id: is_words(it?.id) ? it.id : uid("i"), kind: ITEM_KINDS.includes(it?.kind) ? it.kind : "text", text: str(it?.text ?? "").slice(0, 600), act: is_map(it?.act) and ACTIONS.includes(it.act.do) ? {do: it.act.do, to: str(it.act.to ?? "")} : nil,
@@ -107,13 +125,15 @@ fn menu_icons(menus) {
   for m in menus { for it in m.items { if it.icon != nil and is_str(ICONS[it.icon]) { out[it.icon] = ICONS[it.icon] } } }
   return out
 }
+# The layers of the painter stay in the project.
+let light = c => (c.art?.shapes ?? []).some(s => s.edit != nil) ? {...c, art: {...c.art, shapes: c.art.shapes.map(s => ({...s, edit: nil}))}} : c
 # Only what a game needs to run: the blocks stay in the project.
 pub fn for_player(p) = {
-  id: p.id, name: p.name, lang: p.lang, size: p.size, vars: p.vars, scenes: p.scenes, scene: p.scene, around: p.around,
+  id: p.id, name: p.name, lang: p.lang, size: p.size, vars: p.vars, scenes: p.scenes.map(light), scene: p.scene, around: p.around,
   menus: p.menus ?? [], messages: p.messages, pause_button: p.pause_button, icons: menu_icons(p.menus ?? []),
   # the examples stay in the Studio: the game only needs what was learned
   brains: (p.brains ?? []).map(b => ({id: b.id, name: b.name, kind: b.kind, classes: b.classes.map(c => ({name: c.name})), model: b.model})),
-  stage: {sounds: p.stage.sounds}, actors: p.actors.map(a => ({...a, doc: nil})),
+  stage: {sounds: p.stage.sounds}, actors: p.actors.map(a => ({...a, doc: nil, costumes: a.costumes.map(light)})),
 }
 
 # ---------- projects kept in this browser ----------

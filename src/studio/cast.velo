@@ -3,6 +3,8 @@ use "../cordel/view/el" { h, icon, icon_button }
 use "./looks" { thumb }
 use "./dialogs" as dialogs
 use "../site/common" { remember, recall }
+use "./wardrobe" { new_looks }
+use "./library" { SCENES }
 use "./project" { blank_actor, unique, tidy_name }
 
 # Shows, with a soft edge, that a list goes on above or below.
@@ -116,15 +118,16 @@ pub fn stage_panel(app, el) {
   }
   let add_actor = h("button", {type: "button", class: "sd-round", "aria-label": say("add_actor")}, icon("add", 26))
   add_actor.title = say("add_actor")
-  add_actor.addEventListener("click", () => app.ed.menu(add_actor, [
-    {label: say("from_library"), icon: "smart_toy", run: () => dialogs.library(app, "actor")},
-    {label: say("draw_new"), icon: "draw", run: () => {
-      app.add_actor(blank_actor(say("an_actor")))
-      app.open_tab("drawings")
-    }},
-    {label: say("from_file"), icon: "image", run: () => dialogs.picture_file(app, (art, name) => app.add_actor(blank_actor(name, art)))},
-    {label: say("surprise"), icon: "casino", run: () => dialogs.surprise(app)},
-  ]))
+  # The five ways to add: library, paint, surprise, from the computer and photo.
+  let ways = (stage, run) => [{title: say(stage ? "new_scene" : "new_actor")}, ...[["library", "photo_library"], ["paint", "brush"], ["surprise", "casino"], ["send", "upload_file"], ["photo", "photo_camera"]].map(k => ({label: say("add_" + k[0]), icon: k[1], run: () => run(k[0])}))]
+  let bring = async (how, stage) => {
+    if how == "library" { return dialogs.library(app, stage ? "scene" : "actor") }
+    if how == "surprise" { return stage ? app.add_scene(dialogs.new_scene(app, SCENES[floor(Math.random() * SCENES.length)].id)) : dialogs.surprise(app) }
+    for l in await new_looks(app, how, stage) {
+      if stage { app.add_scene({...dialogs.new_scene(app, "white"), ...l}) } else { app.add_actor(blank_actor(how == "paint" ? say("an_actor") : l.name, l.art)) }
+    }
+  }
+  add_actor.addEventListener("click", () => app.ed.menu(add_actor, ways(false, how => bring(how, false))))
   # an empty scene at once, and below the button that brings a picture or one from the library
   let new_scene = h("button", {type: "button", class: "sd-new"}, icon("add", 15), h("span", {}, say("scene")))
   new_scene.title = say("empty_scene")
@@ -132,14 +135,7 @@ pub fn stage_panel(app, el) {
   let add_scene = h("button", {type: "button", class: "sd-round sd-round2"}, icon("add_photo_alternate", 21))
   add_scene.title = say("add_scene")
   add_scene.setAttribute("aria-label", say("add_scene"))
-  add_scene.addEventListener("click", () => app.ed.menu(add_scene, [
-    {label: say("from_library"), icon: "landscape", run: () => dialogs.library(app, "scene")},
-    {label: say("draw_new"), icon: "draw", run: () => {
-      app.add_scene(dialogs.new_scene(app, "white"))
-      app.open_tab("drawings")
-    }},
-    {label: say("from_file"), icon: "image", run: () => dialogs.picture_file(app, (art, name) => app.add_scene({...dialogs.new_scene(app, "white"), name: name, art: art}), true)},
-  ]))
+  add_scene.addEventListener("click", () => app.ed.menu(add_scene, ways(true, how => bring(how, true))))
   screen.append(xy)
   let actors_box = h("section", {class: "sd-who", "aria-label": say("cast")}, props, h("div", {class: "sd-area"}, cast, add_actor))
   let scenes_box = h("section", {class: "sd-where", "aria-label": say("scenes"), title: say("drop_scenes")}, h("div", {class: "sd-h"}, say("scenes")), new_scene, scenes, add_scene)
@@ -242,7 +238,13 @@ pub fn stage_panel(app, el) {
       ])
     })
     in_.title = say("appears_in")
-    props.replaceChildren(h("label", {class: "sd-wname"}, say("an_actor"), name), number("x", a.x, v => { a.x = v }), number("y", a.y, v => { a.y = v }), eye, number(say("size"), a.size, v => { a.size = v }, {min: 1, max: 2000}), number(say("direction"), a.dir, v => { a.dir = v }, {step: 15, min: -360, max: 360}), ...(app.p.scenes.length > 1 ? [in_] : []))
+    let wall = h("button", {type: "button", class: "sd-wall" + (a.barrier == true ? " on" : ""), title: say("barrier_tip"), "aria-pressed": a.barrier == true ? "true" : "false"}, icon("fence", 16), say("barrier"))
+    wall.addEventListener("click", () => {
+      a.barrier = a.barrier != true
+      app.changed()
+      app.ed.toast(say(a.barrier ? "barrier_on" : "barrier_off", a.name))
+    })
+    props.replaceChildren(h("label", {class: "sd-wname"}, say("an_actor"), name), number("x", a.x, v => { a.x = v }), number("y", a.y, v => { a.y = v }), eye, number(say("size"), a.size, v => { a.size = v }, {min: 1, max: 2000}), number(say("direction"), a.dir, v => { a.dir = v }, {step: 15, min: -360, max: 360}), wall, ...(app.p.scenes.length > 1 ? [in_] : []))
   }
   # o: {copy, drop, move: (from, to) -> nil, i, list}
   let card = (img, name, on, click, items, wide, o) => {
@@ -301,26 +303,27 @@ pub fn stage_panel(app, el) {
     show_props()
     cast.replaceChildren(...app.p.actors.map((a, i) => {
       let c = card(thumb(a.costumes.at(a.costume) ?? a.costumes[0]), a.name, app.at == a.id, () => app.show_actor(a.id), () => [
-        {label: say("copy"), icon: "content_copy", run: () => app.copy_actor(a)},
+        {title: a.name}, {label: say("copy_actor"), icon: "content_copy", run: () => app.copy_actor(a)},
         {label: say("save_actor"), icon: "download", run: () => {
           app.commit()
           app.ed.download(tidy_name(a.name).replace(RegExp("\\s+", "g"), "-") + ".cordel", JSON.stringify({format: "cordel-actor", actor: a, vars: app.p.vars.filter(v => v.of == a.id or v.of == nil).map(v => ({...v, of: v.of == nil ? nil : a.id})).filter(v => v.of != nil), messages: app.p.messages}), "application/json")
         }},
         {line: true},
-        {label: say("remove"), icon: "delete", danger: true, run: () => app.drop_actor(a)},
+        {label: say("drop_actor"), icon: "delete", danger: true, run: () => app.drop_actor(a)},
       ], false, {i: i, list: "actor", copy: () => app.copy_actor(a), drop: () => app.drop_actor(a), move: (from, to) => {
         let [x] = app.p.actors.splice(from, 1)
         app.p.actors.splice(to, 0, x)
         app.changed({names: true})
       }})
       if a.visible == false { c.classList.add("cd--off") }
+      if a.barrier == true { c.append(h("i", {class: "sd-fence"}, icon("fence", 15))) }
       return c
     }))
     if app.p.actors.length == 0 { cast.replaceChildren(h("p", {class: "cd-none"}, say("no_actor"))) }
     scenes.replaceChildren(...app.p.scenes.map((s, i) => card(thumb(s, {scene: true, size: app.p.size}), s.name, app.at == "stage" and app.p.scene == i, () => app.show_scene(i), () => [
-      {label: say("copy"), icon: "content_copy", run: () => app.add_scene(dialogs.copy_scene(s))},
+      {title: s.name}, {label: say("copy_scene"), icon: "content_copy", run: () => app.add_scene(dialogs.copy_scene(s))},
       {line: true},
-      {label: say("remove"), icon: "delete", danger: true, off: app.p.scenes.length < 2, run: () => app.drop_scene(s)},
+      {label: say("drop_scene"), icon: "delete", danger: true, off: app.p.scenes.length < 2, run: () => app.drop_scene(s)},
     ], true, {i: i, list: "scene", copy: () => app.add_scene(dialogs.copy_scene(s)), drop: app.p.scenes.length < 2 ? nil : () => app.drop_scene(s), move: (from, to) => {
       let open = app.p.scenes[app.p.scene]
       let [x] = app.p.scenes.splice(from, 1)

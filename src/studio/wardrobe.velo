@@ -1,0 +1,291 @@
+# The costumes of an actor, or the scenes of the stage: the list at the left and the chosen one, big,
+# at the right. Its buttons open the painter (point by point) or the drawing room (made of shapes).
+use "../cordel/view/el" { h, icon, icon_button }
+use "../cordel/core/util" { uid, clone, pick }
+use "../stage/art" { draw_art, art_box, load_pictures, new_canvas }
+use "./looks" { thumb }
+use "./dialogs" as dialogs
+use "./project" { unique, tidy_name }
+use "./image_editor" { open_painter, painter_style }
+
+let W = {
+  library: ["Library", "Biblioteca", "Biblioteca"], paint: ["Paint", "Pintar", "Pintar"], send: ["Upload", "Enviar", "Subir"], photo: ["Photo", "Foto", "Foto"],
+  costume: ["Costume", "Fantasia", "Disfraz"], scene: ["Scene", "Cenário", "Escenario"], open: ["Edit in the painter", "Editar no pintor", "Editar en el pintor"], shapes: ["Edit the shapes", "Editar formas", "Editar formas"],
+  shapes_tip: ["Opens the drawing made of shapes, which is never blurry", "Abre o desenho feito de formas, que nunca fica borrado", "Abre el dibujo hecho de formas, que nunca se ve borroso"],
+  tip_costume: ["Click on the picture to choose the center of rotation (the point that the actor turns around).", "Clique na imagem para escolher o centro de rotação (o ponto em volta do qual o ator gira).", "Haz clic en la imagen para elegir el centro de rotación (el punto alrededor del cual gira el actor)."],
+  tip_scene: ["The scene stays behind every actor. The stage has #1 × #2 steps.", "O cenário fica atrás de todos os atores. O palco tem #1 × #2 passos.", "El escenario queda detrás de todos los actores. Tiene #1 × #2 pasos."], bad: ["This name is empty or already exists.", "Esse nome está vazio ou já existe.", "Ese nombre está vacío o ya existe."],
+  take: ["Take a photo", "Tirar foto", "Tomar foto"], photo_costume: ["The photo becomes a costume. It is kept only in your project.", "A foto vira uma fantasia. Ela fica salva apenas no seu projeto.", "La foto se convierte en un disfraz. Se guarda solo en tu proyecto."], photo_scene: ["The photo becomes a scene. It is kept only in your project.", "A foto vira um cenário. Ela fica salva apenas no seu projeto.", "La foto se convierte en un escenario. Se guarda solo en tu proyecto."], a_photo: ["photo", "foto", "foto"],
+}
+let CSS = r"""
+.wd{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:200px minmax(0,1fr)}
+.wd-list{border-inline-end:1px solid var(--line);overflow:auto;background:var(--tint);padding:10px;display:flex;flex-direction:column;gap:8px}
+.wd-add{display:grid;grid-template-columns:1fr 1fr;gap:6px}.wd-add button{border:1px dashed #BDB5FF;background:var(--card);border-radius:10px;padding:8px 4px;font-size:12px;font-weight:800!important;color:var(--r);display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0}.wd-add button:hover{background:var(--hov)}.cd[data-dark="1"] .wd-add button{color:#b9acff;border-color:#6d62b5}
+.wd-card{position:relative;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:6px;display:grid;grid-template-columns:22px 1fr;align-items:center;gap:6px;cursor:pointer;flex:none}
+.wd-card>b{font-weight:900;color:var(--soft);font-size:12px;text-align:center}.wd-card img{width:100%;height:70px;object-fit:contain;background:repeating-conic-gradient(#f2f2f7 0 25%,#fff 0 50%) 0 0/14px 14px;border-radius:8px;pointer-events:none}.wd-card.wd-wide img{object-fit:cover;background:#fff}
+.wd-card>span{grid-column:1/-1;font-size:12px;font-weight:800;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wd-card.cd--on{border-color:var(--r2);box-shadow:0 0 0 3px color-mix(in srgb,var(--r2) 25%,transparent)}.wd-card.sd-into{outline:2.5px dashed var(--r2)}
+.wd-acts{position:absolute;top:-8px;right:-6px;display:none;gap:3px}.wd-card.cd--on .wd-acts,.wd-card:focus-within .wd-acts{display:flex}@media(hover:hover){.wd-card:hover .wd-acts{display:flex}}.wd-acts button{width:24px;height:24px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;background:var(--card);box-shadow:0 2px 6px rgba(0,0,0,.2)}.wd-acts .wd-del{background:var(--bad);color:#fff}
+.wd-main{padding:16px;overflow:auto;display:flex;flex-direction:column;gap:12px;align-items:flex-start;background:var(--card)}
+.wd-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:700;color:var(--soft)}.wd-row label{display:flex;align-items:center;gap:8px}.wd-row input{width:150px;border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-weight:700;outline:none;background:var(--tint);color:var(--ink)}.wd-row input:focus{border-color:var(--r2)}
+.wd-see{position:relative;width:min(100%,480px);aspect-ratio:var(--r-see,4/3);border-radius:12px;border:1px solid var(--line);background:repeating-conic-gradient(#f2f2f7 0 25%,#fff 0 50%) 0 0/20px 20px;cursor:crosshair;overflow:hidden;flex:none}.wd-see canvas{width:100%;height:100%;display:block}.wd-see.wd-still{cursor:default}
+.wd-tip{margin:0;color:var(--soft);font-size:13px;display:flex;gap:5px;align-items:center}
+.wd-cam{width:min(560px,80vw);border-radius:12px;background:#1d1b2e;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);display:block}
+@media(max-width:760px){.wd{grid-template-columns:128px minmax(0,1fr)}.wd-add{grid-template-columns:1fr}}
+"""
+fn words(app, k) = W[k][{en: 0, pt: 1, es: 2}[app.lang] ?? 0]
+
+# Opens the painter. look: a costume or a scene to change, or nil. Gives {art, fill} or nil.
+pub fn paint(app, stage, look = nil) = open_painter({root: app.ed.root, lang: app.lang, look: look, scene: stage, size: app.p.size})
+
+# A photo from the camera of the device, as a drawing. Gives nil if the person gives up.
+pub fn take_photo(app, stage) = new Promise(done => {
+  let w = k => words(app, k)
+  let v = h("video", {class: "wd-cam", autoplay: true, playsinline: true})
+  v.muted = true
+  style()
+  var stream = nil
+  var out = nil
+  let win = app.ed.dialog(w("take"), h("div", {}, v, h("p", {class: "cd-none", style: "margin:8px 0 0"}, w(stage ? "photo_scene" : "photo_costume"))), [{label: app.say("cancel")}, {label: w("take"), main: true, run: () => {
+    if v.videoWidth == 0 { return false }
+    let cv = new_canvas(v.videoWidth, v.videoHeight)
+    let c = cv.getContext("2d")
+    c.translate(cv.width, 0)
+    c.scale(-1, 1)
+    c.drawImage(v, 0, 0)
+    let [sw, sh] = app.p.size
+    let k = stage ? max(sw / cv.width, sh / cv.height) : min(240 / cv.width, 180 / cv.height)
+    out = {shapes: [{k: "image", x: 0, y: 0, w: round(cv.width * k, 1), h: round(cv.height * k, 1), src: cv.toDataURL("image/jpeg", 0.88)}]}
+  }}], {closed: () => {
+    for t in stream?.getTracks() ?? [] { t.stop() }
+    done(out)
+  }})
+  let start = async () => {
+    try {
+      stream = await window.navigator.mediaDevices.getUserMedia({video: {facingMode: "user", width: 640, height: 480}})
+      v.srcObject = stream
+      v.play()
+      if not v.isConnected { for t in stream.getTracks() { t.stop() } }
+    } catch e {
+      app.ed.toast(app.say("no_camera"), "bad")
+      win.close()
+    }
+  }
+  start()
+})
+fn style() {
+  painter_style()
+  if document.getElementById("wd-css") != nil { return nil }
+  let s = document.createElement("style")
+  s.id = "wd-css"
+  s.textContent = CSS
+  document.head.append(s)
+}
+
+# Asks for new drawings in one of the four ways: library, paint, send or photo. Gives a list of {name, art, fill}.
+pub async fn new_looks(app, how, stage) {
+  let w = k => words(app, k)
+  if how == "paint" {
+    let r = await paint(app, stage)
+    return r == nil ? [] : [{name: w(stage ? "scene" : "costume").toLowerCase(), ...r}]
+  }
+  if how == "photo" {
+    let art = await take_photo(app, stage)
+    return art == nil ? [] : [{name: w("a_photo"), art: art}]
+  }
+  return await new Promise(done => dialogs.picture_files(app, done, stage))
+}
+
+pub class Wardrobe {
+  # room: the drawing room, which keeps the history of changes
+  fn init(app, room) {
+    self.app = app
+    self.room = room
+    style()
+    self.list = h("div", {class: "wd-list"})
+    self.main = h("div", {class: "wd-main"})
+    self.root = h("div", {class: "wd ie-c"}, self.list, self.main)
+  }
+  fn w(k) = words(self.app, k)
+  fn draw() {
+    self.draw_list()
+    self.draw_main()
+  }
+  async fn add(how) {
+    let app = self.app
+    let stage = app.on_stage()
+    let who = app.now()
+    if how == "library" {
+      return dialogs.library(app, stage ? "scene" : "costume", x => {
+        if stage { return self.room.add(dialogs.new_scene(app, x.id)) }
+        let looks = x.costumes()
+        for c in looks { self.room.add({...c, id: uid("c"), rev: 0, name: pick(looks.length == 1 ? x.name : c.name, app.lang)}) }
+      })
+    }
+    let looks = await new_looks(app, how, stage)
+    # somebody can choose another actor while the camera is open
+    if not Object.is(who, app.now()) { return nil }
+    for l in looks { self.room.add(stage ? {...dialogs.new_scene(app, "white"), ...l} : {id: uid("c"), rev: 0, name: l.name, art: l.art}) }
+  }
+  fn draw_list() {
+    let app = self.app
+    let stage = app.on_stage()
+    let looks = self.room.looks()
+    let adds = h("div", {class: "wd-add"}, ...[["library", "photo_library"], ["paint", "brush"], ["send", "upload_file"], ["photo", "photo_camera"]].map(k => {
+      let b = h("button", {type: "button"}, icon(k[1], 16), self.w(k[0]))
+      b.dataset.add = k[0]
+      b.addEventListener("click", () => self.add(k[0]))
+      return b
+    }))
+    let mark = "text/x-cordel-look"
+    let cards = looks.map((l, i) => {
+      let on = i == self.room.at()
+      let act = (i_, label, cls, run) => {
+        let b = h("button", {type: "button", class: cls, title: label, "aria-label": label + ": " + l.name}, icon(i_, 14))
+        b.addEventListener("click", e => {
+          e.stopPropagation()
+          run()
+        })
+        return b
+      }
+      let acts = h("div", {class: "wd-acts"}, act("content_copy", app.say("copy"), "", () => self.room.copy(l)), ...(looks.length > 1 ? [act("close", app.say("remove"), "wd-del", () => self.room.remove(l))] : []))
+      let b = h("div", {class: "wd-card" + (on ? " on" : "") + (stage ? " wd-wide" : ""), role: "button", tabindex: "0", title: l.name, "aria-pressed": on ? "true" : "false"}, h("b", {}, str(i + 1)), thumb(l, stage ? {scene: true, size: app.p.size, w: 150, h: 112} : {w: 150, h: 72}), h("span", {}, l.name), acts)
+      b.addEventListener("click", () => self.room.choose(i))
+      b.addEventListener("dblclick", () => self.open())
+      b.addEventListener("keydown", e => { if e.key == "Enter" and Object.is(e.target, b) { self.room.choose(i) } })
+      b.addEventListener("contextmenu", e => {
+        e.preventDefault()
+        e.stopPropagation()
+        app.ed.menu(b, self.room.card_menu(l, i))
+      })
+      b.draggable = true
+      b.addEventListener("dragstart", e => {
+        e.dataTransfer.setData(mark, str(i))
+        e.dataTransfer.effectAllowed = "move"
+      })
+      b.addEventListener("dragover", e => {
+        if [...e.dataTransfer.types].includes(mark) {
+          e.preventDefault()
+          b.classList.add("sd-into")
+        }
+      })
+      b.addEventListener("dragleave", () => b.classList.remove("sd-into"))
+      b.addEventListener("drop", e => {
+        if not [...e.dataTransfer.types].includes(mark) { return nil }
+        e.preventDefault()
+        self.room.move(Number(e.dataTransfer.getData(mark)), i)
+      })
+      return b
+    })
+    let top = self.list.scrollTop
+    self.list.replaceChildren(adds, ...cards)
+    self.list.scrollTop = top
+    if self.seen != self.room.look().id {
+      self.seen = self.room.look().id
+      self.list.querySelector(".cd--on")?.scrollIntoView({block: "nearest"})
+    }
+  }
+  async fn open() {
+    let l = self.room.look()
+    let stage = self.app.on_stage()
+    let r = await paint(self.app, stage, l)
+    if r == nil { return nil }
+    l.art = r.art
+    if stage { l.fill = r.fill }
+    self.room.done()
+  }
+  fn draw_main() {
+    let app = self.app
+    let l = self.room.look()
+    let stage = app.on_stage()
+    let looks = self.room.looks()
+    let name = h("input", {type: "text", value: l.name, maxlength: "40", "aria-label": app.say("name")})
+    name.addEventListener("change", () => {
+      let v = name.value.trim()
+      if v == "" or looks.some(x => not Object.is(x, l) and x.name == v) {
+        name.value = l.name
+        return app.ed.toast(self.w("bad"), "bad")
+      }
+      l.name = unique(tidy_name(v, l.name), looks.filter(x => not Object.is(x, l)).map(x => x.name))
+      name.value = l.name
+      self.draw_list()
+      app.changed({names: true})
+    })
+    let edit = h("button", {type: "button", class: "ie-b ie-main wd-open"}, icon("edit", 18), self.w("open"))
+    edit.addEventListener("click", () => self.open())
+    let shapes = h("button", {type: "button", class: "ie-b wd-shapes", title: self.w("shapes_tip")}, icon("category", 18), self.w("shapes"))
+    shapes.addEventListener("click", () => self.room.show_shapes(true))
+    let [sw, sh] = app.p.size
+    let cv = new_canvas(960, stage ? round(960 * sh / sw) : 720)
+    let see = h("div", {class: "wd-see" + (stage ? " wd-still" : "")}, cv)
+    see.style.setProperty("--r-see", "{cv.width}/{cv.height}")
+    let size = h("span")
+    let turn = () => {
+      let c = cv.getContext("2d")
+      c.clearRect(0, 0, cv.width, cv.height)
+      c.save()
+      if stage {
+        size.textContent = "{sw} × {sh} px"
+        c.fillStyle = l.fill ?? "#ffffff"
+        c.fillRect(0, 0, cv.width, cv.height)
+        c.translate(cv.width / 2, cv.height / 2)
+        c.scale(cv.width / sw, cv.width / sw)
+        draw_art(c, l.art)
+        return c.restore()
+      }
+      let b = art_box(l.art)
+      size.textContent = b.empty == true ? "" : "{round(b.w)} × {round(b.h)} px"
+      let bw = b.empty == true ? 100 : b.w
+      let bh = b.empty == true ? 100 : b.h
+      # small drawings show bigger, up to three times
+      let k = min(6, 900 / bw, 660 / bh)
+      let g = {k: k, x: 480 - (b.x + bw / 2) * k, y: 360 - (b.y + bh / 2) * k}
+      if b.empty == true {
+        g.x = 480
+        g.y = 360
+      }
+      self.place = g
+      c.translate(g.x, g.y)
+      c.scale(k, k)
+      draw_art(c, l.art)
+      c.restore()
+      c.strokeStyle = "#E0577E"
+      c.lineWidth = 3
+      c.beginPath()
+      c.moveTo(g.x - 18, g.y)
+      c.lineTo(g.x + 18, g.y)
+      c.moveTo(g.x, g.y - 18)
+      c.lineTo(g.x, g.y + 18)
+      c.moveTo(g.x + 7, g.y)
+      c.arc(g.x, g.y, 7, 0, Math.PI * 2)
+      c.stroke()
+    }
+    load_pictures([l.art]).then(turn)
+    if not stage {
+      see.addEventListener("click", e => {
+        let r = see.getBoundingClientRect()
+        let g = self.place
+        if g == nil or l.art.shapes.length == 0 { return nil }
+        # the place that was clicked becomes the new zero of the drawing
+        move_art(l.art, -((e.clientX - r.left) / r.width * 960 - g.x) / g.k, -((e.clientY - r.top) / r.height * 720 - g.y) / g.k)
+        self.room.done()
+      })
+    }
+    let tip = stage ? self.w("tip_scene").replace("#1", str(sw)).replace("#2", str(sh)) : self.w("tip_costume")
+    self.main.replaceChildren(h("div", {class: "wd-row"}, h("label", {}, self.w(stage ? "scene" : "costume"), name), size, edit, shapes), see, h("p", {class: "wd-tip"}, stage ? "" : icon("my_location", 16), tip))
+  }
+}
+# Moves a whole drawing, with its contact area and its named points.
+pub fn move_art(art, dx, dy) {
+  let x = round(dx * 2) / 2
+  let y = round(dy * 2) / 2
+  for s in art.shapes {
+    s.x = (s.x ?? 0) + x
+    s.y = (s.y ?? 0) + y
+    if s.edit?.at != nil {
+      let [ax, ay, aw, ah] = s.edit.at
+      s.edit = {...s.edit, at: [ax + x, ay + y, aw, ah], off: [(s.edit.off?.at(0) ?? 0) + x * 2, (s.edit.off?.at(1) ?? 0) + y * 2]}
+    }
+  }
+  if art.touch != nil { art.touch.points = art.touch.points.map(p => [p[0] + x, p[1] + y]) }
+  if art.spots != nil { art.spots = art.spots.map(q => ({...q, x: q.x + x, y: q.y + y})) }
+}

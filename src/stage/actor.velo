@@ -37,6 +37,7 @@ pub class Actor {
     self.pen = {on: false, color: "#1f6feb", size: 3, ...(s.pen ?? {})}
     self.drags = s.drags ?? (d.drag == true)
     self.pinned = s.pinned ?? false
+    self.barrier = s.barrier ?? (d.barrier == true)
     self.body = s.body ?? "none"
     self.bouncy = s.bouncy ?? 0
     self.vx = s.vx ?? 0
@@ -89,6 +90,73 @@ pub class Actor {
     self.y = Math.min(1e6, Math.max(-1e6, y))
     if self.pen.on and not self.game.moving { self.game.line(self, x0, y0) }
     self.touched()
+  }
+  # A step that stops at the barriers. It slides along them: first across, then up or down.
+  fn walk(dx, dy) {
+    let walls = self.barrier or self.is_stage or (dx == 0 and dy == 0) ? [] : self.game.barriers(self)
+    if walls.length == 0 { return self.go(self.x + dx, self.y + dy) }
+    let hits = () => walls.some(b => self.meets(b))
+    let x0 = self.x
+    let y0 = self.y
+    let end = () => {
+      let x = self.x
+      let y = self.y
+      self.x = x0
+      self.y = y0
+      self.go(x, y)
+    }
+    if hits() {
+      # it began inside a wall (a bigger costume, for example): the closest way out, or go freely
+      var out = false
+      for k in 1..15 {
+        for w in [[0, k], [-k, 0], [k, 0], [0, -k]] {
+          self.x = x0 + w[0]
+          self.y = y0 + w[1]
+          if not hits() {
+            out = true
+            break
+          }
+        }
+        if out { break }
+      }
+      if not out {
+        self.x = x0
+        self.y = y0
+        return self.go(x0 + dx, y0 + dy)
+      }
+    }
+    let n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 6)
+    let part = (way, v) => {
+      if v == 0 { return nil }
+      let from = self[way]
+      self[way] = from + v
+      if not hits() { return nil }
+      # how much of this part fits
+      var lo = 0
+      var hi = 1
+      for _ in 0..7 {
+        let m = (lo + hi) / 2
+        self[way] = from + v * m
+        if hits() { hi = m } else { lo = m }
+      }
+      self[way] = from + v * lo
+    }
+    for _ in 0..n {
+      part("x", dx / n)
+      part("y", dy / n)
+    }
+    end()
+  }
+  # Where a named point of the costume is on the stage: {x, y}, or nil.
+  fn spot(name) {
+    let all = self.def.costumes ?? []
+    let has = c => (c?.art?.spots ?? []).find(q => q.name == name)
+    let q = has(all.at(self.costume)) ?? has(all.find(c => has(c) != nil))
+    if q == nil { return nil }
+    let k = self.size / 100
+    let a = self.angle()
+    let px = q.x * self.flip()
+    return {x: self.x + (px * Math.cos(a) - q.y * Math.sin(a)) * k, y: self.y - (px * Math.sin(a) + q.y * Math.cos(a)) * k}
   }
   fn face(d) {
     self.dir = norm(d)
@@ -181,8 +249,8 @@ pub class Actor {
   }
   # Is this point of the stage painted by this actor?
   fn covers(x, y) = self.probe()(x, y)
-  # A quick function to ask about many points.
-  fn probe() {
+  # A quick function to ask about many points. contact: only the part that touches others.
+  fn probe(contact = false) {
     let look = self.look()
     if look == nil { return (x, y) => false }
     let k = self.size / 100
@@ -195,7 +263,9 @@ pub class Actor {
     return (x, y) => {
       let dx = x - ox
       let dy = oy - y
-      return look.solid((dx * c + dy * s) * f, dy * c - dx * s)
+      let px = (dx * c + dy * s) * f
+      let py = dy * c - dx * s
+      return contact ? look.touches(px, py) : look.solid(px, py)
     }
   }
   fn meets(other) {
@@ -207,8 +277,8 @@ pub class Actor {
     let lo = Math.floor(Math.max(a.b, b.b))
     let hi = Math.ceil(Math.min(a.t, b.t))
     if l >= r or lo >= hi { return false }
-    let mine = self.probe()
-    let theirs = other.probe()
+    let mine = self.probe(true)
+    let theirs = other.probe(true)
     # small shapes: every point. Big ones: every second or third point is enough.
     let step = (r - l) * (hi - lo) > 16000 ? 3 : ((r - l) * (hi - lo) > 4000 ? 2 : 1)
     var y = lo + 0.5

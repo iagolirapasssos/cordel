@@ -51,9 +51,24 @@ Los bloques de **empezar el juego**, **pausar**, **seguir**, **terminar** y **ce
 
 El ejemplo **El caballero y el dragón** tiene menú de inicio, pausa, ajustes, ayuda y dos finales.
 
-## Dibujos
+## Disfraces y escenarios
 
-Cada actor tiene disfraces, y cada escena es un dibujo. En **Dibujos** hay herramientas para dibujar a mano, líneas, rectángulos, círculos, triángulos, estrellas y texto. Cada forma se puede mover, girar, estirar y pintar de nuevo después. También puedes poner una imagen de tu computadora. La crucecita es el punto alrededor del cual gira el actor. El zoom llega a 1600%: usa el control, `Ctrl` con la rueda o dos dedos, y mantén la barra espaciadora para mover el dibujo.
+La segunda pestaña muestra los **Disfraces** del actor, o los **Escenarios** cuando hay una escena elegida. A la izquierda está la lista, con cuatro formas de añadir: **Biblioteca**, **Pintar**, **Subir** y **Foto** (de la cámara). A la derecha está el elegido: cambia su nombre, o haz clic en la imagen para elegir el centro de rotación, el punto alrededor del cual gira el actor.
+
+**Editar en el pintor** abre el pintor, que trabaja punto por punto:
+
+| Herramienta | Qué hace |
+|---|---|
+| Seleccionar (`S`) | Levanta una parte del dibujo para moverla, estirarla, girarla y copiarla. Con `Shift` eliges varias piezas sueltas y las alineas por los puntos negros |
+| Pincel, borrador, línea, rectángulo, elipse, rellenar, cuentagotas (`B` `E` `L` `R` `O` `F` `I`) | Pintan con cualquier color, grosor y opacidad |
+| Texto (`T`) | Textos con 44 fuentes para juegos, borde y sombra. Se pueden cambiar incluso después de cerrar el pintor |
+| Máscara | Oculta partes del dibujo sin borrarlas |
+| Área de contacto (`C`) | La parte del actor que cuenta como tocar: el dibujo, una caja, un círculo o un polígono |
+| Puntos de imagen (`P`) | Puntos con nombre, como la punta de un cañón. El cajón Mover tiene bloques que van hasta ellos |
+
+`Ctrl` con la rueda acerca la imagen, y la barra espaciadora la mueve. Las fuentes vienen de internet la primera vez que las usas.
+
+**Editar formas** abre la sala de dibujo, donde todo está hecho de formas y nunca se ve borroso. Tiene herramientas para dibujar a mano, líneas, rectángulos, círculos, triángulos, estrellas y texto. Cada forma se puede mover, girar, estirar y pintar de nuevo después. También puedes poner una imagen de tu computadora. La crucecita es el punto alrededor del cual gira el actor. El zoom llega a 1600%: usa el control, `Ctrl` con la rueda o dos dedos, y mantén la barra espaciadora para mover el dibujo.
 
 ## Animaciones
 

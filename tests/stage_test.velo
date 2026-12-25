@@ -170,7 +170,7 @@ test.run("a song has the right length, is not silent and does not break the spea
   test.ok(points.some(v => abs(v) > 0.1) and points.every(v => abs(v) < 0.97))
 })
 use "../src/cordel/core/to_blocks" { code_to_doc }
-use "../src/studio/project" { new_project }
+use "../src/studio/project" { new_project, read_project, for_player }
 let SAMPLE = """
 use random
 let game = window.game
@@ -303,4 +303,49 @@ test.run("the code of an actor opens as blocks, and comes back the same", () => 
   # the order of the pieces is the order on the canvas
   let parts = t => t.split("\n\n").map(x => x.trim()).sort()
   test.equal(parts(back), parts(SAMPLE))
+})
+use "../src/studio/align" { box_of, ways_of, line_up, spread, point_at }
+use "../src/studio/image_editor" { hull }
+test.run("pieces line up, spread and get a shape around them", () => {
+  let b = [{x: 0, y: 0, w: 10, h: 10}, {x: 50, y: 20, w: 30, h: 10}, {x: 12, y: 60, w: 10, h: 20}]
+  test.equal(box_of(b), {x: 0, y: 0, w: 80, h: 80})
+  test.equal(line_up(b, 1, nil).map(d => d.dx), [70, 0, 58])
+  test.equal(line_up(b, nil, 0.5).map(d => d.dy), [35, 15, -30])
+  test.equal(spread(b, "x").map(d => d.dx), [0, 0, 13])
+  test.equal([ways_of(0), ways_of(1), ways_of(3), ways_of(4)], [[0, 0], [nil, 0], [0, nil], [0.5, 0.5]])
+  test.equal([point_at(box_of(b), 41, 39, 5), point_at(box_of(b), 20, 20, 5)], [4, -1])
+  let round_ = [i for i in 0..60].map(i => [Math.cos(i / 30 * Math.PI) * 50, Math.sin(i / 30 * Math.PI) * 50])
+  test.equal(hull([...round_, [0, 0], [10, 5]], 14).length, 14)
+  test.equal(hull([[0, 0], [10, 0], [10, 10], [0, 10], [5, 5]], 14).length, 4)
+})
+test.run("a barrier stops who walks, with a slide along the wall; a jump goes over it", () => {
+  let box = {solid: (x, y) => abs(x) <= 10 and abs(y) <= 10, touches: (x, y) => abs(x) <= 10 and abs(y) <= 10, outline: [[-10, -10], [10, -10], [10, 10], [-10, 10]]}
+  let game = {dirty: false, w: 480, h: 360, actors: [], costume: d => box}
+  game.barriers = me => game.actors.filter(b => b.barrier and not Object.is(b, me))
+  let make_ = (x, wall) => {
+    let a = Actor(game, {def: {x: x, y: 0, barrier: wall, costumes: [{name: "1", art: {shapes: [], spots: [{name: "tip", x: 10, y: -4}]}}]}, data: {}})
+    game.actors.push(a)
+    return a
+  }
+  let a = make_(0, false)
+  make_(60, true)
+  a.walk(100, 6)
+  test.ok(a.x > 38 and a.x <= 41 and abs(a.y - 6) < 0.01)
+  a.go(100, 0)
+  test.equal(a.x, 100)
+  a.size = 200
+  a.face(180)
+  let p = a.spot("tip")
+  test.equal([round(p.x, 3), round(p.y, 3)], [108, -20])
+  test.equal(a.spot("other"), nil)
+})
+test.run("a painted costume keeps its layers in the project, and the game gets only the picture", () => {
+  let p = new_project("en")
+  let src = "data:image/png;base64,AAAA"
+  p.actors[0].costumes[0].art = {touch: {kind: "box", points: [[0, 0], [9, 0], [9, 9]]}, spots: [{name: "tip", x: 1, y: 2}, {name: 3}], shapes: [{k: "image", x: 0, y: 0, w: 10, h: 10, src: src, edit: {base: src, mask: "x", texts: [{text: "Hi", x: 1, y: 2, size: 9999, color: "red"}], w: 960, h: 720, at: [0, 0, 10, 10]}}]}
+  let art = read_project(JSON.stringify(p)).actors[0].costumes[0].art
+  test.equal([art.touch.points.length, art.spots, art.shapes[0].edit.mask, art.shapes[0].edit.texts[0].size, art.shapes[0].edit.texts[0].color], [3, [{name: "tip", x: 1, y: 2}], nil, 240, "#4B3FD8"])
+  let seen = for_player(p).actors[0].costumes[0].art
+  test.equal([seen.shapes[0].edit, seen.shapes[0].src, seen.touch.kind], [nil, src, "box"])
+  test.ok(p.actors[0].costumes[0].art.shapes[0].edit != nil)
 })

@@ -83,21 +83,39 @@ pub class Me {
 
   # ---------- moving ----------
   fn get_x() = self.a.x
-  fn set_x(v) { self.a.go(num_(v), self.a.y) }
+  # small changes are steps, which stop at barriers; big ones are jumps
+  fn set_x(v) {
+    let d = num_(v) - self.a.x
+    if Math.abs(d) <= 40 { self.a.walk(d, 0) } else { self.a.go(num_(v), self.a.y) }
+  }
   fn get_y() = self.a.y
-  fn set_y(v) { self.a.go(self.a.x, num_(v)) }
+  fn set_y(v) {
+    let d = num_(v) - self.a.y
+    if Math.abs(d) <= 40 { self.a.walk(0, d) } else { self.a.go(self.a.x, num_(v)) }
+  }
   fn get_dir() = self.a.dir
   fn set_dir(v) { self.a.face(num_(v)) }
   fn move(steps) {
     let d = self.a.dir * DEG
     let n = num_(steps)
-    self.a.go(self.a.x + Math.sin(d) * n, self.a.y + Math.cos(d) * n)
+    self.a.walk(Math.sin(d) * n, Math.cos(d) * n)
   }
   fn turn(by) { self.a.face(self.a.dir + num_(by)) }
   fn go(x, y) { self.a.go(num_(x), num_(y)) }
   fn go_to(target) {
     let p = self.game.place_of(target, self.a)
     if p != nil { self.a.go(p.x, p.y) }
+  }
+  # The named points of a costume, made in the painter.
+  fn go_to_spot(name, who = "me") {
+    let p = (who == "me" ? self.a : self.game.find(who))?.spot(str(name))
+    if p != nil { self.a.go(p.x, p.y) }
+  }
+  fn spot_x(name, who = "me") = round((who == "me" ? self.a : self.game.find(who))?.spot(str(name))?.x ?? 0, 2)
+  fn spot_y(name, who = "me") = round((who == "me" ? self.a : self.game.find(who))?.spot(str(name))?.y ?? 0, 2)
+  fn barrier(on) {
+    self.a.barrier = on == true
+    self.a.touched()
   }
   fn point_to(target) {
     let p = self.game.place_of(target, self.a)

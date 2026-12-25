@@ -381,6 +381,8 @@ pub class Game {
     if who == "stage" or who == "Stage" { return self.stage }
     return self.actors.find(a => a.def.name == who and not a.is_copy) ?? self.actors.find(a => a.def.id == who)
   }
+  # Actors that others cannot cross.
+  fn barriers(me) = self.actors.filter(b => b.barrier and b.seen() and not Object.is(b, me))
   fn place_of(target, me) {
     if target == "mouse" { return self.mouse }
     if target == "random" { return {x: Math.round((Math.random() - 0.5) * self.w), y: Math.round((Math.random() - 0.5) * self.h)} }
@@ -516,7 +518,7 @@ pub class Game {
 
   # ---------- physics ----------
   fn physics() {
-    let solids = self.actors.filter(a => a.body == "solid" and a.seen())
+    let solids = self.actors.filter(a => (a.body == "solid" or a.barrier) and a.seen())
     for a in self.actors {
       if a.body == "moves" and a.here {
         # goes by itself and carries nobody: a platform or an enemy

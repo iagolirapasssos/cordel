@@ -55,6 +55,7 @@ pub fn stage_kit(ctx) {
     costume: () => (on_stage() ? project().scenes : actor().costumes ?? []).map(c => [c.id, c.name]),
     scene: () => project().scenes.map(c => [c.id, c.name]),
     animation: () => keys(animations(actor().costumes)).map(n => [n, n]),
+    spot: () => [...set((project().actors ?? []).flatMap(a => a.costumes ?? []).flatMap(c => (c.art?.spots ?? []).map(q => q.name)))].map(n => [n, n]),
     sound: () => [...(actor().sounds ?? []), ...(on_stage() ? [] : project().stage?.sounds ?? [])].map(c => [c.id, c.name]),
     music: () => songs().map(c => [c.id, c.name]),
     brain: () => (project().brains ?? []).map(b => [b.id, b.name]),
@@ -66,7 +67,7 @@ pub fn stage_kit(ctx) {
     list: () => seen_vars("list").map(v => [v.id, v.name]),
   }
   let no_menu = t("(no menu yet)", "(nenhum menu ainda)", "(ningún menú todavía)")
-  let empty = {brain: t("(no AI yet)", "(nenhuma IA ainda)", "(ninguna IA todavía)"), menu: no_menu, menu_item: no_menu, menu_button: no_menu, actor: t("(no other actor)", "(nenhum outro ator)", "(ningún otro actor)"), costume: "?", scene: "?", animation: "?", sound: t("(no sound)", "(nenhum som)", "(ningún sonido)"), music: t("(no music)", "(nenhuma música)", "(ninguna música)"), message: t("(new message)", "(nova mensagem)", "(nuevo mensaje)"), value: t("(new variable)", "(nova variável)", "(nueva variable)"), list: t("(new list)", "(nova lista)", "(nueva lista)")}
+  let empty = {spot: t("(no point yet)", "(nenhum ponto ainda)", "(ningún punto todavía)"), brain: t("(no AI yet)", "(nenhuma IA ainda)", "(ninguna IA todavía)"), menu: no_menu, menu_item: no_menu, menu_button: no_menu, actor: t("(no other actor)", "(nenhum outro ator)", "(ningún otro actor)"), costume: "?", scene: "?", animation: "?", sound: t("(no sound)", "(nenhum som)", "(ningún sonido)"), music: t("(no music)", "(nenhuma música)", "(ninguna música)"), message: t("(new message)", "(nova mensagem)", "(nuevo mensaje)"), value: t("(new variable)", "(nova variável)", "(nueva variable)"), list: t("(new list)", "(nova lista)", "(nueva lista)")}
   let make_words = {brain: t("Train a new AI...", "Treinar uma IA nova...", "Entrenar una IA nueva..."), menu: t("Make a menu...", "Criar um menu...", "Crear un menú..."), music: t("Choose a song...", "Escolher uma música...", "Elegir una música..."), message: t("New message...", "Nova mensagem...", "Nuevo mensaje..."), value: t("New variable...", "Nova variável...", "Nueva variable..."), list: t("New list...", "Nova lista...", "Nueva lista...")}
   let options = (kind, extra) => (b, doc) => {
     let all = [...(extra ?? []), ...lists[kind]()]
@@ -81,7 +82,7 @@ pub fn stage_kit(ctx) {
   let pick_ = (kind, extra = nil) => ({field: "choice", ref: kind, options: options(kind, extra), more: more_of(kind)})
   # What the code calls it: the name, for people to read.
   let name_of = (kind, id) => {
-    let all = {actor: project().actors, costume: on_stage() ? project().scenes : actor().costumes, scene: project().scenes, animation: lists.animation().map(x => ({id: x[0], name: x[1]})), sound: [...(actor().sounds ?? []), ...(project().stage?.sounds ?? [])], music: songs(), message: project().messages, menu: project().menus, brain: project().brains, menu_item: lists.menu_item().map(x => ({id: x[0], name: x[1]})), menu_button: lists.menu_item().map(x => ({id: x[0], name: x[1]}))}[kind] ?? []
+    let all = {actor: project().actors, costume: on_stage() ? project().scenes : actor().costumes, scene: project().scenes, animation: lists.animation().map(x => ({id: x[0], name: x[1]})), spot: lists.spot().map(x => ({id: x[0], name: x[1]})), sound: [...(actor().sounds ?? []), ...(project().stage?.sounds ?? [])], music: songs(), message: project().messages, menu: project().menus, brain: project().brains, menu_item: lists.menu_item().map(x => ({id: x[0], name: x[1]})), menu_button: lists.menu_item().map(x => ({id: x[0], name: x[1]}))}[kind] ?? []
     let it = all.find(x => x.id == id)
     if it != nil { return it.name }
     let first = lists[kind]().at(0)
@@ -186,6 +187,8 @@ pub fn stage_kit(ctx) {
   step("move.point_to", t("point to (who)", "apontar para (who)", "apuntar hacia (who)"), {who: menu("actor", mouse)}, "me.point_to($~who)", only)
   step("move.go", t("go to x (x) y (y)", "ir para x (x) y (y)", "ir a x (x) y (y)"), {x: number(0), y: number(0)}, "me.go($~x, $~y)", only)
   step("move.go_to", t("go to (who)", "ir até (who)", "ir hasta (who)"), {who: menu("actor", places)}, "me.go_to($~who)", only)
+  let myself = [["me", t("me", "mim", "mí")]]
+  step("move.go_to_spot", t("go to the point (p) of (who)", "ir até o ponto (p) de (who)", "ir al punto (p) de (who)"), {p: menu("spot"), who: menu("actor")}, "me.go_to_spot($~p, $~who)", {...only, tip: t("Points are made in the painter, like the tip of a cannon.", "Os pontos são criados no pintor, como a ponta de um cano.", "Los puntos se crean en el pintor, como la punta de un cañón.")})
   step("move.glide", t("glide for (s) seconds to x (x) y (y), [how]", "deslizar por (s) segundos até x (x) y (y), [how]", "deslizar (s) segundos hasta x (x) y (y), [how]"), {s: number(1), x: number(0), y: number(0), how: choice("soft", HOW)}, "await me.glide($~s, $~x, $~y, \"$how\")", only)
   step("move.glide_to", t("glide for (s) seconds to (who), [how]", "deslizar por (s) segundos até (who), [how]", "deslizar (s) segundos hasta (who), [how]"), {s: number(1), who: menu("actor", places), how: choice("soft", HOW)}, "await me.glide_to($~s, $~who, \"$how\")", only)
   let axis = choice("x", [["x", "x"], ["y", "y"]])
@@ -194,6 +197,9 @@ pub fn stage_kit(ctx) {
   step("move.bounce", t("bounce if on the edge", "voltar se tocar na borda", "rebotar si toca el borde"), {}, "me.bounce()", only)
   step("move.spin", t("when turning, [how]", "ao virar, [how]", "al girar, [how]"), {how: choice("around", [["around", t("spin all around", "girar por inteiro", "girar por completo")], ["flip", t("only flip left and right", "só espelhar para os lados", "solo reflejar a los lados")], ["none", t("keep the drawing still", "não mexer no desenho", "no mover el dibujo")]])}, "me.spin(\"$how\")", only)
   value("move.where", "number", t("my [what]", "meu [what]", "mi [what]"), {what: choice("x", [["x", "x"], ["y", "y"], ["dir", t("direction", "ângulo", "ángulo")]])}, "me.$what", {...only, label: t("my x / y / direction", "meu x / y / ângulo", "mi x / y / ángulo")})
+
+  value("move.spot", "number", t("[a] of the point (p) of (who)", "[a] do ponto (p) de (who)", "[a] del punto (p) de (who)"), {a: axis, p: menu("spot"), who: menu("actor", myself)}, "me.spot_$a($~p, $~who)", {...only, label: t("x / y of a point", "x / y de um ponto", "x / y de un punto")})
+  step("move.barrier", t("be a barrier [on]", "ser uma barreira [on]", "ser una barrera [on]"), {on: {field: "switch", value: true}}, "me.barrier($on)", {...only, tip: t("Nobody walks through a barrier: walls, ground and platforms.", "Ninguém atravessa uma barreira: paredes, chão e plataformas.", "Nadie atraviesa una barrera: paredes, suelo y plataformas.")})
 
   # ---------- looks ----------
   let mouth = choice("say", [["say", t("say", "dizer", "decir")], ["think", t("think", "pensar", "pensar")]])

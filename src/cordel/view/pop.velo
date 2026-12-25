@@ -50,6 +50,10 @@ pub fn install(ed) {
       rows.splice(0, rows.length)
       let q = find == nil ? "" : plain(find.value)
       for it in items {
+        if it.title != nil {
+          if q == "" { list.append(h("div", {class: "cd-mt"}, it.title)) }
+          continue
+        }
         if it.line == true {
           if q == "" { list.append(h("hr")) }
           continue

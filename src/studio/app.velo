@@ -598,12 +598,14 @@ pub class Studio {
     }
   }
   fn pick_picture(done) { dialogs.picture_file(self, done) }
-  fn pick_file(accept, done) {
+  # many: done gets a list of files
+  fn pick_file(accept, done, many = false) {
     let i = h("input", {type: "file", accept: accept, hidden: true})
+    i.multiple = many
     i.addEventListener("change", () => {
-      let f = i.files[0]
+      let all = [...i.files]
       i.remove()
-      if f != nil { done(f) }
+      if all.length > 0 { done(many ? all : all[0]) }
     })
     self.ed.root.append(i)
     i.click()

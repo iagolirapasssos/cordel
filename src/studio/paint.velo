@@ -6,6 +6,7 @@ use "../stage/art" { FONTS, art_box }
 use "./looks" { thumb }
 use "./dialogs" as dialogs
 use "./project" { unique, tidy_name, scene_from }
+use "./wardrobe" { Wardrobe }
 
 let SVG = "http://www.w3.org/2000/svg"
 let W = {
@@ -52,6 +53,7 @@ pub class Paint {
     self.zoom = 1
     self.pan = {x: 0, y: 0}
     self.root = nil
+    self.shapes_on = false
     self.clip = []
     window.addEventListener("keydown", e => { if self.shown { self.key(e) } })
   }
@@ -66,7 +68,7 @@ pub class Paint {
     if self.hist[id] == nil { self.hist[id] = {back: [], ahead: [], now: self.snap()} }
     return self.hist[id]
   }
-  fn snap() = JSON.stringify([self.look().art.shapes, self.look().fill])
+  fn snap() = JSON.stringify([self.look().art, self.look().fill])
   fn can_undo() = self.shown == true and self.past().back.length > 0
   fn can_redo() = self.shown == true and self.past().ahead.length > 0
 
@@ -77,20 +79,38 @@ pub class Paint {
       s.textContent = CSS
       document.head.append(s)
       self.build()
+      self.wardrobe = Wardrobe(self.app, self)
     }
-    if not Object.is(self.root.parentElement, room) { room.replaceChildren(self.root) }
+    self.home = room
+    let root = self.shapes_on ? self.root : self.wardrobe.root
+    if not Object.is(root.parentElement, room) { room.replaceChildren(root) }
     if self.seen != self.look().id {
       self.seen = self.look().id
       self.sel = []
       self.fit()
     }
     self.past()
+    self.draw_all()
+  }
+  # The list with the chosen costume is the first page; the drawing room of shapes is the second.
+  fn show_shapes(on) {
+    self.shapes_on = on
+    self.seen = nil
+    self.open(self.home)
+    self.app.fresh_bar()
+  }
+  fn draw_all() {
+    if not self.shapes_on { return self.wardrobe.draw() }
     self.draw_list()
     self.draw_bar()
     self.draw()
   }
   fn close() {
-    if self.shown == true and self.root != nil { self.root.remove() }
+    if self.shown == true and self.root != nil {
+      self.root.remove()
+      self.wardrobe.root.remove()
+    }
+    self.shapes_on = false
     self.shown = false
   }
   fn build() {
@@ -645,12 +665,14 @@ pub class Paint {
   fn after() {
     let l = self.look()
     l.rev = (l.rev ?? 0) + 1
-    self.draw()
-    self.draw_bar()
+    if self.shapes_on {
+      self.draw()
+      self.draw_bar()
+    } else { self.wardrobe.draw() }
     # the small pictures and the stage follow a moment later
     if self.timer != nil { clearTimeout(self.timer) }
     self.timer = setTimeout(() => {
-      if self.shown { self.draw_list() }
+      if self.shown and self.shapes_on { self.draw_list() }
       self.app.changed()
     }, 160)
     self.app.fresh_bar()
@@ -662,7 +684,7 @@ pub class Paint {
     p.now = p[from].pop()
     p.tag = nil
     let d = JSON.parse(p.now)
-    self.look().art.shapes = d[0]
+    self.look().art = d[0]
     if d[1] != nil { self.look().fill = d[1] }
     self.sel = []
     self.after()
@@ -728,6 +750,14 @@ pub class Paint {
   }
   fn key(e) {
     if e.target.closest?.("input:not([type=range]), textarea, select, .cd-shade, .cd-pop") != nil { return nil }
+    if not self.shapes_on {
+      let c = (e.ctrlKey or e.metaKey) ? e.key.toLowerCase() : ""
+      if c == "z" or c == "y" {
+        e.preventDefault()
+        if c == "y" or e.shiftKey { self.redo() } else { self.undo() }
+      }
+      return nil
+    }
     if e.key == " " and e.target.closest?.("button, [role=button]") == nil {
       e.preventDefault()
       return self.hand(true)
@@ -804,7 +834,9 @@ pub class Paint {
       i.addEventListener("change", () => { if self.sel.length > 0 { self.done() } })
       return h("label", {}, label, i)
     }
-    let parts = [name, color("fill", self.w("fill_color")), color("stroke", self.w("line_color")), slide("width", self.w("width"), 0, 30, 1), slide("alpha", self.w("alpha"), 0.05, 1, 0.05)]
+    let back = h("button", {type: "button", class: "cd-btn small pt-back"}, icon("check", 17), self.app.say("ok_done"))
+    back.addEventListener("click", () => self.show_shapes(false))
+    let parts = [back, name, color("fill", self.w("fill_color")), color("stroke", self.w("line_color")), slide("width", self.w("width"), 0, 30, 1), slide("alpha", self.w("alpha"), 0.05, 1, 0.05)]
     if self.on_stage() {
       let b = h("button", {type: "button", class: "pt-sw", title: self.w("paper"), "aria-label": self.w("paper")})
       b.style.background = l.fill ?? "#fff"
@@ -855,23 +887,7 @@ pub class Paint {
       let menu = e => {
         e.preventDefault()
         e.stopPropagation()
-        app.ed.menu(dots, [
-          {label: app.say("copy"), icon: "content_copy", run: () => self.add({...clone(l), id: uid(stage ? "s" : "c")})},
-          {label: "↑", icon: "move_up", off: i == 0, run: () => self.swap(i, i - 1)}, {label: "↓", icon: "move_down", off: i == list.length - 1, run: () => self.swap(i, i + 1)},
-          {line: true},
-          {label: app.say("remove"), icon: "delete", danger: true, off: list.length < 2, run: () => {
-            if stage { return app.drop_scene(l) }
-            list.splice(i, 1)
-            app.now().costume = clamp(app.now().costume, 0, list.length - 1)
-            app.changed({names: true})
-            app.fresh_room()
-            app.offer(app.say("removed", l.name), () => {
-              list.splice(min(i, list.length), 0, l)
-              app.changed({names: true})
-              app.fresh_room()
-            })
-          }},
-        ])
+        app.ed.menu(dots, self.card_menu(l, i))
       }
       dots.addEventListener("click", menu)
       b.addEventListener("contextmenu", menu)
@@ -890,12 +906,49 @@ pub class Paint {
     ]))
     self.list.replaceChildren(...cards, add)
   }
-  fn swap(i, j) {
+  fn card_menu(l, i) {
+    let app = self.app
+    let n = self.looks().length
+    return [
+      {title: l.name}, {label: app.say("copy"), icon: "content_copy", run: () => self.copy(l)},
+      {label: app.say("up"), icon: "move_up", off: i == 0, run: () => self.move(i, i - 1)}, {label: app.say("down"), icon: "move_down", off: i == n - 1, run: () => self.move(i, i + 1)},
+      {line: true}, {label: app.say("remove"), icon: "delete", danger: true, off: n < 2, run: () => self.remove(l)},
+    ]
+  }
+  # The copy stays right after the first one.
+  fn copy(l) {
+    let list = self.looks()
+    let x = {...clone(l), id: uid(self.on_stage() ? "s" : "c")}
+    x.name = unique(x.name, list.map(k => k.name))
+    let i = list.indexOf(l) + 1
+    list.splice(i, 0, x)
+    self.choose(i)
+    self.app.changed({names: true})
+  }
+  fn remove(l) {
+    let app = self.app
+    let list = self.looks()
+    if list.length < 2 { return nil }
+    if self.on_stage() { return app.drop_scene(l) }
+    let who = app.now()
+    let i = list.indexOf(l)
+    list.splice(i, 1)
+    if who.costume > i or who.costume >= list.length { who.costume = max(0, who.costume - 1) }
+    app.changed({names: true})
+    app.fresh_room()
+    app.offer(app.say("removed", l.name), () => {
+      list.splice(min(i, list.length), 0, l)
+      app.changed({names: true})
+      app.fresh_room()
+    })
+  }
+  fn move(i, j) {
     let l = self.looks()
-    let a = l[i]
-    l[i] = l[j]
-    l[j] = a
-    self.choose(j)
+    if i == j or l[i] == nil { return nil }
+    let open = self.look()
+    let [a] = l.splice(i, 1)
+    l.splice(j, 0, a)
+    self.choose(l.findIndex(x => Object.is(x, open)))
     self.app.changed({names: true})
   }
 }

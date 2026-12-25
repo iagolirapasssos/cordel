@@ -1,0 +1,223 @@
+# Letters for games: 44 fonts of Google Fonts (all of them free, with the Open Font License).
+# They come from the internet the first time they are used. Without internet the text uses the letters
+# of the computer. What was drawn is kept as a picture, so a game never needs to load them.
+use "../cordel/view/el" { h, icon }
+
+pub let FONT_KINDS = [["all", ["All", "Todas", "Todas"]], ["pixel", ["Pixel and arcade", "Pixel e Arcade", "Píxel y arcade"]], ["action", ["Action and racing", "Ação e Corrida", "Acción y carreras"]], ["cartoon", ["Cartoon and platform", "Cartoon e Plataforma", "Dibujos y plataformas"]], ["fantasy", ["RPG and fantasy", "RPG e Fantasia", "RPG y fantasía"]], ["scary", ["Scary and adventure", "Terror e Aventura", "Terror y aventura"]], ["score", ["Score and sci-fi", "Placar e Sci-Fi", "Marcador y ciencia ficción"]]]
+pub let GAME_FONTS = [
+  {id: "Nunito", note: ["Usual", "Padrão", "Usual"], kind: "cartoon", weight: 900, other: "sans-serif", sample: ["SUPER GAME 123", "SUPER JOGO 123", "SÚPER JUEGO 123"]},
+  {id: "Bangers", note: ["Comics", "Quadrinhos", "Cómics"], kind: "cartoon", weight: 400, other: "cursive, sans-serif", sample: ["POW! VICTORY!", "POW! VITÓRIA!", "¡POW! ¡VICTORIA!"]},
+  {id: "Luckiest Guy", note: ["Platform", "Plataforma", "Plataformas"], kind: "cartoon", weight: 400, other: "Impact, sans-serif", sample: ["LEVEL 1 - JUMP!", "FASE 1 - PULAR!", "FASE 1 - ¡SALTA!"]},
+  {id: "Fredoka", note: ["Rounded", "Arredondada", "Redondeada"], kind: "cartoon", weight: 700, other: "sans-serif", sample: ["Coins: 99", "Moedas: 99", "Monedas: 99"]},
+  {id: "Titan One", note: ["Cartoon block", "Bloco Cartoon", "Bloque de dibujos"], kind: "cartoon", weight: 400, other: "Impact, sans-serif", sample: ["MEGA JUMP!", "MEGA PULO!", "¡MEGA SALTO!"]},
+  {id: "Boogaloo", note: ["Fun", "Divertida", "Divertida"], kind: "cartoon", weight: 400, other: "sans-serif", sample: ["2D Adventure", "Aventura 2D", "Aventura 2D"]},
+  {id: "Bubblegum Sans", kind: "cartoon", weight: 400, other: "sans-serif", sample: ["Sweet Victory!", "Doce Vitória!", "¡Dulce Victoria!"]},
+  {id: "Chewy", note: ["Stretchy", "Elástica", "Elástica"], kind: "cartoon", weight: 400, other: "cursive, sans-serif", sample: ["Jumping Slime", "Slime Pulando", "Slime Saltarín"]},
+  {id: "Lilita One", note: ["Bold title", "Destaque", "Destacada"], kind: "cartoon", weight: 400, other: "sans-serif", sample: ["NEW RECORD!", "NOVO RECORDE!", "¡NUEVO RÉCORD!"]},
+  {id: "Carter One", note: ["Strong", "Forte", "Fuerte"], kind: "cartoon", weight: 400, other: "sans-serif", sample: ["Epic Battle", "Batalha Épica", "Batalla Épica"]},
+  {id: "Rubik Bubbles", note: ["Bubbles", "Bolhas", "Burbujas"], kind: "cartoon", weight: 400, other: "sans-serif", sample: ["BUBBLES!", "BOLHAS!", "¡BURBUJAS!"]},
+  {id: "Londrina Solid", note: ["Poster", "Poster", "Póster"], kind: "cartoon", weight: 900, other: "sans-serif", sample: ["PLAY NOW", "JOGAR AGORA", "JUGAR AHORA"]},
+  {id: "Press Start 2P", note: ["8-bit arcade", "Arcade 8-bit", "Arcade de 8 bits"], kind: "pixel", weight: 400, other: "monospace", sample: "INSERT COIN 1UP"},
+  {id: "Silkscreen", note: ["Sharp pixels", "Pixel Nítida", "Píxeles nítidos"], kind: "pixel", weight: 700, other: "monospace", sample: "SCORE: 04580"},
+  {id: "VT323", note: ["Old terminal", "Terminal Retrô", "Terminal retro"], kind: "pixel", weight: 400, other: "monospace", sample: "LEVEL UP +100"},
+  {id: "Pixelify Sans", note: ["Pixel RPG", "Pixel RPG", "Píxel RPG"], kind: "pixel", weight: 700, other: "monospace", sample: "Craft & Mine"},
+  {id: "DotGothic16", note: ["LED matrix", "Matriz LED", "Matriz LED"], kind: "pixel", weight: 400, other: "monospace", sample: "GAME OVER"},
+  {id: "Rubik Pixels", note: ["Blocks", "Blocos", "Bloques"], kind: "pixel", weight: 400, other: "monospace", sample: ["3D BLOCKS", "BLOCOS 3D", "BLOQUES 3D"]},
+  {id: "Russo One", note: ["Military action", "Ação Militar", "Acción militar"], kind: "action", weight: 400, other: "Impact, sans-serif", sample: ["MISSION COMPLETE", "MISSÃO COMPLETA", "MISIÓN COMPLETA"]},
+  {id: "Black Ops One", note: ["Stencil", "Estêncil", "Esténcil"], kind: "action", weight: 400, other: "Impact, sans-serif", sample: ["TANK No. 01", "TANQUE Nº 01", "TANQUE Nº 01"]},
+  {id: "Racing Sans One", note: ["Racing", "Corrida", "Carreras"], kind: "action", weight: 400, other: "sans-serif", sample: "TURBO 320 KM/H"},
+  {id: "Faster One", note: ["Speed", "Velocidade", "Velocidad"], kind: "action", weight: 400, other: "sans-serif", sample: "MOTOCROSS"},
+  {id: "Bungee", note: ["Street sign", "Placa Urbana", "Letrero urbano"], kind: "action", weight: 400, other: "Impact, sans-serif", sample: ["FINISH!", "CHEGADA!", "¡META!"]},
+  {id: "Teko", note: ["Sports", "Esportes / Copa", "Deportes"], kind: "action", weight: 700, other: "sans-serif", sample: ["GOAL! 3 x 2", "GOOOL! 3 x 2", "¡GOOOL! 3 x 2"]},
+  {id: "Anton", note: ["Full impact", "Impacto Total", "Impacto total"], kind: "action", weight: 400, other: "Impact, sans-serif", sample: ["CHAMPION!", "CAMPEÃO!", "¡CAMPEÓN!"]},
+  {id: "Righteous", note: ["Future", "Futurista", "Futurista"], kind: "action", weight: 400, other: "sans-serif", sample: "ARENA 3000"},
+  {id: "Orbitron", note: ["Space", "Sci-Fi / Espacial", "Espacial"], kind: "score", weight: 800, other: "sans-serif", sample: ["SHIELD: 100%", "ESCUDO: 100%", "ESCUDO: 100%"]},
+  {id: "Chakra Petch", note: ["Cyber panel", "Cyber HUD", "Panel ciber"], kind: "score", weight: 700, other: "sans-serif", sample: ["ENERGY: MAX", "ENERGIA: MÁX", "ENERGÍA: MÁX"]},
+  {id: "Audiowide", note: ["Neon and rhythm", "Neon / Ritmo", "Neón y ritmo"], kind: "score", weight: 400, other: "sans-serif", sample: "COMBO x16"},
+  {id: "Exo 2", note: ["Modern panel", "Interface Moderna", "Panel moderno"], kind: "score", weight: 800, other: "sans-serif", sample: "CHECKPOINT 2/3"},
+  {id: "Bungee Shade", note: ["3D with shade", "3D Sombreada", "3D con sombra"], kind: "score", weight: 400, other: "sans-serif", sample: ["CORDEL", "CORDEL", "CORDEL"]},
+  {id: "Monoton", note: ["Neon lines", "Linhas Neon", "Líneas de neón"], kind: "score", weight: 400, other: "sans-serif", sample: "ARCADE"},
+  {id: "Share Tech Mono", note: ["Digital score", "Placar Digital", "Marcador digital"], kind: "score", weight: 400, other: "monospace", sample: "00:42.85"},
+  {id: "Cinzel Decorative", note: ["Epic", "Épico", "Épico"], kind: "fantasy", weight: 700, other: "serif", sample: ["Lost Kingdom", "Reino Perdido", "Reino Perdido"]},
+  {id: "MedievalSharp", note: ["Medieval", "Medieval", "Medieval"], kind: "fantasy", weight: 400, other: "serif", sample: ["Golden Sword", "Espada de Ouro", "Espada de Oro"]},
+  {id: "Uncial Antiqua", note: ["Magic", "Magia", "Magia"], kind: "fantasy", weight: 400, other: "serif", sample: ["Arcane Grimoire", "Grimório Arcano", "Grimorio Arcano"]},
+  {id: "Pirata One", note: ["Pirate treasure", "Tesouro Pirata", "Tesoro pirata"], kind: "fantasy", weight: 400, other: "serif", sample: ["Treasure Island", "Ilha do Tesouro", "Isla del Tesoro"]},
+  {id: "Metamorphous", note: ["Runes", "Runas", "Runas"], kind: "fantasy", weight: 400, other: "serif", sample: ["Old Portal", "Portal Antigo", "Portal Antiguo"]},
+  {id: "Almendra Display", note: ["Parchment", "Pergaminho", "Pergamino"], kind: "fantasy", weight: 400, other: "serif", sample: ["Chapter I", "Capítulo I", "Capítulo I"]},
+  {id: "Creepster", note: ["Zombies", "Zumbi / Terror", "Zombis"], kind: "scary", weight: 400, other: "cursive, sans-serif", sample: ["NIGHT OF THE ZOMBIES", "NOITE DOS ZUMBIS", "NOCHE DE LOS ZOMBIS"]},
+  {id: "Nosifer", note: ["Danger and lava", "Perigo / Lava", "Peligro y lava"], kind: "scary", weight: 400, other: "cursive, sans-serif", sample: ["BEWARE!", "CUIDADO!", "¡CUIDADO!"]},
+  {id: "Special Elite", note: ["Typewriter", "Máquina / Mistério", "Máquina de escribir"], kind: "scary", weight: 400, other: "monospace", sample: ["Secret Clue #4", "Pista Secreta #4", "Pista Secreta #4"]},
+  {id: "Permanent Marker", note: ["Marker", "Pincel", "Rotulador"], kind: "scary", weight: 400, other: "cursive, sans-serif", sample: ["Do not trust the door!", "Não confie na porta!", "¡No confíes en la puerta!"]},
+  {id: "Rubik Wet Paint", note: ["Wet paint", "Tinta", "Pintura"], kind: "scary", weight: 400, other: "sans-serif", sample: ["TRAP!", "ARMADILHA!", "¡TRAMPA!"]},
+]
+let W = {
+  title: ["Fonts for games", "Biblioteca de fontes para jogos", "Biblioteca de fuentes para juegos"], close: ["Close", "Fechar", "Cerrar"], find: ["Find a font (pixel, racing, scary, cartoon)...", "Procurar fonte (ex.: pixel, corrida, terror, cartoon)…", "Buscar una fuente (píxel, carreras, terror)..."],
+  try_: ["Text to try", "Texto de teste", "Texto de prueba"], try_hint: ["Type to try it in the fonts...", "Digite para testar nas fontes…", "Escribe para probar en las fuentes..."], none: ["No font found.", "Nenhuma fonte encontrada.", "No se encontró ninguna fuente."],
+}
+let CSS = r"""
+.gf{position:fixed;inset:0;z-index:160;background:rgba(15,23,42,.62);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
+.gf-box{background:var(--card);color:var(--ink);width:min(880px,96vw);max-height:88vh;border-radius:18px;box-shadow:0 22px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden}
+.gf-top{display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line)}.gf-top b{flex:1;font-size:17px}.gf-top small{color:var(--soft);font-weight:700}
+.gf-ask{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 18px 8px}.gf-ask label{display:flex;align-items:center;gap:8px;background:var(--tint);border:1.5px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--soft);font-size:13px;white-space:nowrap}.gf-ask input{border:0;background:none;width:100%;min-width:0;font-weight:600;font-size:13px;outline:none!important;color:var(--ink)}.gf-ask label:focus-within{border-color:var(--r2)}
+.gf-kinds{display:flex;flex-wrap:wrap;gap:6px;padding:4px 18px 10px;border-bottom:1px solid var(--line)}.gf-kinds button{border:1px solid var(--line);background:var(--tint);border-radius:999px;padding:5px 12px;font-weight:700;font-size:12px}.gf-kinds button.cd--on{background:var(--r2);border-color:var(--r2);color:#fff}
+.gf-list{padding:14px 18px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;flex:1;align-content:start}
+.gf-card{border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;text-align:start;display:flex;flex-direction:column;gap:6px;min-width:0}.gf-card:hover{border-color:var(--r2);box-shadow:0 4px 12px rgba(110,86,207,.18)}.gf-card.cd--on{border-color:var(--r2);background:var(--sel);box-shadow:0 0 0 2px rgba(110,86,207,.25)}
+.gf-card span{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;font-weight:700}.gf-card i{font-style:normal;font-size:10px;padding:2px 7px;border-radius:999px;background:var(--sel);color:var(--r2);white-space:nowrap}
+.gf-card em{font-style:normal;font-size:22px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 0}
+.gf-list p{grid-column:1/-1;text-align:center;color:var(--soft)}
+@media(max-width:560px){.gf-ask{grid-template-columns:1fr}}
+"""
+
+pub fn font_info(id) = GAME_FONTS.find(f => f.id == id) ?? GAME_FONTS[0]
+let asked = {}
+let ready = {}
+fn ask_for(fams) {
+  let l = h("link", {rel: "stylesheet", href: "https://fonts.googleapis.com/css2?" + fams + "&display=swap"})
+  let done = new Promise(ok => {
+    l.onload = () => ok(true)
+    l.onerror = () => ok(false)
+  })
+  document.head.append(l)
+  return done
+}
+let family = f => "family=" + window.encodeURIComponent(f.id) + (f.weight == 400 ? "" : ":wght@{f.weight}")
+# Brings a font. The promise never waits more than a moment; late() runs if the font arrives after that.
+pub async fn load_font(id, late = nil) {
+  let f = font_info(id)
+  if ready[f.id] == true { return f }
+  if asked[f.id] == nil { asked[f.id] = ask_for(family(f)) }
+  var waited = false
+  let come = async () => {
+    try {
+      await asked[f.id]
+      await document.fonts.load("{f.weight} 24px \"{f.id}\"")
+      ready[f.id] = true
+    } catch e { nil }
+    if waited and late != nil { late() }
+  }
+  await Promise.race([come(), new Promise(ok => setTimeout(() => ok(true), 700))])
+  waited = true
+  return f
+}
+fn load_all() {
+  let left = GAME_FONTS.filter(f => asked[f.id] == nil)
+  var i = 0
+  while i < left.length {
+    let part = left.slice(i, i + 10)
+    let come = ask_for(part.map(family).join("&"))
+    for f in part { asked[f.id] = come }
+    i += 10
+  }
+}
+pub fn font_css(id, size) {
+  let f = font_info(id)
+  return "{f.weight} {max(8, round(size))}px \"{f.id}\", {f.other}"
+}
+
+# ---------- a text on a picture ----------
+# {text, x, y, font, size, color, line, line_w, shadow, turn}: x and y are its middle.
+let LINE = 1.22
+pub fn text_box(c, o) {
+  let size = clamp(o.size ?? 28, 8, 240)
+  let lines = str(o.text ?? "").split("\n")
+  c.save()
+  c.font = font_css(o.font, size)
+  var w = 16
+  for l in lines { w = Math.max(w, c.measureText(l == "" ? " " : l).width) }
+  c.restore()
+  let hh = max(size, lines.length * size * LINE)
+  let pad = ceil((o.line_w ?? 0) + 6)
+  return {x: o.x - w / 2 - pad, y: o.y - hh / 2 - pad, w: w + pad * 2, h: hh + pad * 2}
+}
+pub fn draw_text(c, o) {
+  let text = str(o.text ?? "")
+  if text.trim() == "" { return nil }
+  let size = clamp(o.size ?? 28, 8, 240)
+  let lines = text.split("\n")
+  c.save()
+  if (o.turn ?? 0) != 0 {
+    c.translate(o.x, o.y)
+    c.rotate(o.turn * Math.PI / 180)
+    c.translate(-o.x, -o.y)
+  }
+  c.font = font_css(o.font, size)
+  c.textBaseline = "middle"
+  c.textAlign = "center"
+  let y0 = o.y - (lines.length - 1) * size * LINE / 2
+  if o.shadow != false {
+    c.shadowColor = "rgba(0,0,0,.65)"
+    c.shadowBlur = max(2, round(size * 0.14))
+    c.shadowOffsetX = max(1, round(size * 0.08))
+    c.shadowOffsetY = max(1, round(size * 0.1))
+  }
+  if (o.line_w ?? 0) > 0 and o.line != nil {
+    c.lineJoin = "round"
+    c.miterLimit = 2
+    c.strokeStyle = o.line
+    c.lineWidth = o.line_w * 2
+    for i, l in lines { c.strokeText(l, o.x, y0 + i * size * LINE) }
+  }
+  c.fillStyle = o.color ?? "#ffffff"
+  for i, l in lines { c.fillText(l, o.x, y0 + i * size * LINE) }
+  c.restore()
+}
+
+# ---------- the window to choose one ----------
+# o: {root, lang, now, sample, done, closed}
+pub fn font_window(o) {
+  let n = {en: 0, pt: 1, es: 2}[o.lang] ?? 0
+  let w = k => W[k][n]
+  if document.getElementById("gf-css") == nil {
+    let s = document.createElement("style")
+    s.id = "gf-css"
+    s.textContent = CSS
+    document.head.append(s)
+  }
+  load_all()
+  var kind = "all"
+  let ask = h("input", {type: "search", placeholder: w("find"), "aria-label": w("find"), autocomplete: "off"})
+  let sample = h("input", {type: "text", value: o.sample ?? "", maxlength: "40", placeholder: w("try_hint"), "aria-label": w("try_")})
+  let list = h("div", {class: "gf-list"})
+  let kinds = h("div", {class: "gf-kinds"})
+  let x = h("button", {type: "button", class: "ie-ib", title: w("close"), "aria-label": w("close")}, icon("close", 20))
+  let box = h("div", {class: "gf-box", role: "dialog", "aria-modal": "true", "aria-label": w("title")}, h("div", {class: "gf-top"}, icon("font_download", 21), h("b", {}, w("title") + " ", h("small", {}, "({GAME_FONTS.length})")), x), h("div", {class: "gf-ask"}, h("label", {}, icon("search", 17), ask), h("label", {}, w("try_") + ":", sample)), kinds, list)
+  let root = h("div", {class: "gf"}, box)
+  let close = () => {
+    root.remove()
+    o.closed?.()
+  }
+  let plain = s => str(s).toLowerCase().normalize("NFD").replace(RegExp("[\\u0300-\\u036f]", "g"), "")
+  let draw = () => {
+    let q = plain(ask.value.trim())
+    let mine = GAME_FONTS.filter(f => (kind == "all" or f.kind == kind) and plain("{f.id} {f.note?.at(n) ?? ""} {FONT_KINDS.find(k => k[0] == f.kind)[1][n]}").includes(q))
+    list.replaceChildren(...mine.map(f => {
+      let show = h("em", {}, sample.value.trim() != "" ? sample.value.trim() : (is_str(f.sample) ? f.sample : f.sample[n]))
+      show.style.fontFamily = "\"{f.id}\", {f.other}"
+      show.style.fontWeight = str(f.weight)
+      let b = h("button", {type: "button", class: "gf-card" + (f.id == o.now ? " on" : "")}, h("span", {}, f.id + (f.note == nil ? "" : " ({f.note[n]})"), h("i", {}, FONT_KINDS.find(k => k[0] == f.kind)[1][n])), show)
+      b.dataset.font = f.id
+      b.addEventListener("click", () => {
+        close()
+        o.done(f.id)
+      })
+      return b
+    }))
+    if mine.length == 0 { list.append(h("p", {}, w("none"))) }
+    kinds.replaceChildren(...FONT_KINDS.map(k => {
+      let b = h("button", {type: "button", class: k[0] == kind ? "on" : ""}, k[1][n])
+      b.addEventListener("click", () => {
+        kind = k[0]
+        draw()
+      })
+      return b
+    }))
+  }
+  ask.addEventListener("input", draw)
+  sample.addEventListener("input", draw)
+  x.addEventListener("click", close)
+  root.addEventListener("pointerdown", e => { if Object.is(e.target, root) { close() } })
+  root.addEventListener("keydown", e => { if e.key == "Escape" { close() } })
+  o.root.append(root)
+  draw()
+  ask.focus()
+}

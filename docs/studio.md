@@ -51,9 +51,24 @@ The blocks **start the game**, **pause**, **go on**, **end the game** and **clos
 
 The example **The knight and the dragon** has a start menu, pause, settings, help and two endings.
 
-## Drawings
+## Costumes and scenes
 
-Each actor has costumes, and each scene is a drawing. In **Drawings** there are tools to draw by hand, lines, rectangles, circles, triangles, stars and text. Every shape can be moved, turned, stretched and painted again later. You can also put a picture from your computer. The little cross is the point around which the actor turns. Zoom goes up to 1600%: use the slider, `Ctrl` with the wheel or two fingers, and hold the space bar to move the drawing.
+The second tab shows the **Costumes** of the actor, or the **Scenes** when a scene is chosen. At the left there is the list, with four ways to add: **Library**, **Paint**, **Upload** and **Photo** (from the camera). At the right there is the chosen one: change its name, or click on the picture to choose the center of rotation, the point that the actor turns around.
+
+**Edit in the painter** opens the painter, which works point by point:
+
+| Tool | What it does |
+|---|---|
+| Select (`S`) | Lifts a part of the drawing, so you can move, stretch, turn and copy it. With `Shift` you choose several loose pieces and line them up by the black points |
+| Brush, eraser, line, rectangle, ellipse, fill, color picker (`B` `E` `L` `R` `O` `F` `I`) | Paint with any color, thickness and opacity |
+| Text (`T`) | Texts with 44 fonts for games, border and shadow. They can be changed even after you close the painter |
+| Mask | Hides parts of the drawing without erasing them |
+| Contact area (`C`) | The part of the actor that counts as touching: the drawing, a box, a circle or a polygon |
+| Image points (`P`) | Points with a name, like the tip of a cannon. The Move drawer has blocks that go to them |
+
+`Ctrl` with the wheel brings the picture closer, and the space bar moves it. The fonts come from the internet the first time you use them.
+
+**Edit the shapes** opens the drawing room, where everything is made of shapes and is never blurry. It has tools to draw by hand, lines, rectangles, circles, triangles, stars and text. Every shape can be moved, turned, stretched and painted again later. You can also put a picture from your computer. The little cross is the point around which the actor turns. Zoom goes up to 1600%: use the slider, `Ctrl` with the wheel or two fingers, and hold the space bar to move the drawing.
 
 ## Animations
 

@@ -51,9 +51,24 @@ Os blocos de **iniciar o jogo**, **pausar**, **continuar**, **terminar** e **fec
 
 O exemplo **O cavaleiro e o dragão** tem menu de início, pausa, ajustes, ajuda e dois finais.
 
-## Desenhos
+## Fantasias e cenários
 
-Cada ator tem fantasias, e cada cena é um desenho. Em **Desenhos** há ferramentas para desenhar à mão, linhas, retângulos, círculos, triângulos, estrelas e texto. Cada forma pode ser movida, girada, esticada e pintada de novo depois. Você também pode pôr uma imagem do computador. A cruzinha é o ponto em volta do qual o ator gira. O zoom vai até 1600%: use o controle, `Ctrl` com a rodinha ou dois dedos, e segure a barra de espaço para mover o desenho.
+A segunda aba mostra as **Fantasias** do ator, ou os **Cenários** quando uma cena está escolhida. À esquerda fica a lista, com quatro jeitos de adicionar: **Biblioteca**, **Pintar**, **Enviar** e **Foto** (da câmera). À direita fica a escolhida: mude o nome, ou clique na imagem para escolher o centro de rotação, o ponto em volta do qual o ator gira.
+
+**Editar no pintor** abre o pintor, que trabalha ponto por ponto:
+
+| Ferramenta | O que faz |
+|---|---|
+| Selecionar (`S`) | Levanta uma parte do desenho para mover, esticar, girar e copiar. Com `Shift` você escolhe várias peças soltas e alinha todas pelos pontos pretos |
+| Pincel, borracha, linha, retângulo, elipse, preencher, conta-gotas (`B` `E` `L` `R` `O` `F` `I`) | Pintam com qualquer cor, espessura e opacidade |
+| Texto (`T`) | Textos com 44 fontes para jogos, borda e sombra. Dá para mudar mesmo depois de fechar o pintor |
+| Máscara | Esconde partes do desenho sem apagar |
+| Área de contato (`C`) | A parte do ator que conta como encostar: o desenho, uma caixa, um círculo ou um polígono |
+| Pontos de imagem (`P`) | Pontos com nome, como a ponta de um cano. A gaveta Mover tem blocos que vão até eles |
+
+`Ctrl` com a rodinha aproxima a imagem, e a barra de espaço move. As fontes vêm da internet na primeira vez que você usa.
+
+**Editar formas** abre a sala de desenho, onde tudo é feito de formas e nunca fica borrado. Ela tem ferramentas para desenhar à mão, linhas, retângulos, círculos, triângulos, estrelas e texto. Cada forma pode ser movida, girada, esticada e pintada de novo depois. Você também pode pôr uma imagem do computador. A cruzinha é o ponto em volta do qual o ator gira. O zoom vai até 1600%: use o controle, `Ctrl` com a rodinha ou dois dedos, e segure a barra de espaço para mover o desenho.
 
 ## Animações
 
