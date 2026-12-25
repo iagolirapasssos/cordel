@@ -2,6 +2,17 @@
 use "./me" { norm }
 let DEG = Math.PI / 180
 
+# The animations of a list of costumes: "walk 1", "walk 2" and "walk 3" are the animation "walk".
+pub fn animations(costumes) {
+  let out = {}
+  (costumes ?? []).forEach((c, i) => {
+    let m = RegExp("^(.*[^0-9 ]) *([0-9]+)$").exec(str(c.name))
+    if m == nil { return nil }
+    if out[m[1]] == nil { out[m[1]] = [] }
+    out[m[1]].push(i)
+  })
+  return out
+}
 pub class Actor {
   fn init(game, role, from = nil) {
     let d = role.def
@@ -32,6 +43,7 @@ pub class Actor {
     self.vy = s.vy ?? 0
     self.grounded = false
     self.free = nil
+    self.anim = s.anim == nil ? nil : {...s.anim}
     self.bubble = nil
     self.waits = {}
     self.here = true
@@ -67,7 +79,34 @@ pub class Actor {
     self.dir = norm(d)
     self.changed()
   }
+  # Plays the costumes of an animation, over and over or once. Asking again for the one that is
+  # already playing does not start it again, so it can be inside a loop.
+  fn animate(name, speed, once = false) {
+    let k = "{name}/{speed}/{once}"
+    if self.anim?.key == k and not once { return self.anim }
+    let all = self.def.costumes ?? []
+    let one = all.findIndex(c => c.name == name)
+    let list = name == "every" ? all.map((c, i) => i) : (animations(all)[name] ?? (one >= 0 ? [one] : []))
+    if list.length == 0 or self.is_stage { return nil }
+    self.anim = {key: k, list: list, speed: clamp(speed, 0.1, 60), from: self.game.time, once: once}
+    self.show_frame()
+    return self.anim
+  }
+  fn show_frame() {
+    let a = self.anim
+    var n = Math.floor((self.game.time - a.from) * a.speed + 0.01)
+    if a.once and n >= a.list.length {
+      self.anim = nil
+      return nil
+    }
+    let i = a.list[n % a.list.length]
+    if i != self.costume {
+      self.costume = i
+      self.changed()
+    }
+  }
   fn set_costume(i) {
+    self.anim = nil
     let n = (self.def.costumes ?? []).length
     if n == 0 { return nil }
     if self.is_stage { return self.game.set_scene(i) }

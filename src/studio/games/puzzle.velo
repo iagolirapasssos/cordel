@@ -11,7 +11,7 @@ fn tile(n) = [{k: "rect", x: 0, y: 0, w: 74, h: 74, r: 12, fill: ["#ffd8a8", "#f
 let CELL = {k: "rect", x: 0, y: 0, w: 84, h: 84, r: 8, fill: "#ffffff", stroke: "#8fb2dd", width: 2}
 
 pub let PUZZLE = [
-  {id: "memory", title: ["Memory cards", "Jogo da memória", "Juego de memoria"], about: ["Find the six pairs in as few tries as you can.", "Ache os seis pares com o mínimo de tentativas.", "Encuentra los seis pares con los menos intentos."],
+  {id: "memory", music: "snow", title: ["Memory cards", "Jogo da memória", "Juego de memoria"], about: ["Find the six pairs in as few tries as you can.", "Ache os seis pares com o mínimo de tentativas.", "Encuentra los seis pares con los menos intentos."],
     vars: {tries: {}, pairs: {}, open_cards: {kind: "list", show: false}, deck: {kind: "list", show: false}, busy: {show: false}}, scenes: ["sea"],
     actors: [
       {name: ["Card", "Carta", "Carta"], key: "card", x: -160, y: 60, looks: [CARD_BACK, ...CARD_FACES], turns: "none", sounds: ["pop", "coin", "win", "click"], code: r"""
@@ -94,7 +94,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "tictac", title: ["Tic-tac-toe", "Jogo da velha", "Tres en línea"], about: ["You are the star. Bip plays with the moons, and thinks.", "Você é a estrela. O Bip joga com as luas, e pensa.", "Tú eres la estrella. Bip juega con las lunas, y piensa."],
+  {id: "tictac", music: "thinking", title: ["Tic-tac-toe", "Jogo da velha", "Tres en línea"], about: ["You are the star. Bip plays with the moons, and thinks.", "Você é a estrela. O Bip joga com as luas, e pensa.", "Tú eres la estrella. Bip juega con las lunas, y piensa."],
     vars: {board: {kind: "list", show: false}, turn: {show: false}, winner: {show: false}, lines: {kind: "list", show: false, value: ["123", "456", "789", "147", "258", "369", "159", "357"]}, choice: {show: false}}, scenes: ["paper"],
     actors: [
       {name: ["Cell", "Casa", "Casilla"], key: "cell", x: -50, y: 90, looks: [[CELL], [CELL, {k: "path", d: "M0 -28L8 -9 28 -8 12 6 18 26 0 15 -18 26 -12 6 -28 -8 -8 -9Z", fill: "#ffd43b", stroke: INK, width: 3}], [CELL, {k: "path", d: "M10 -27A27 27 0 1 0 10 27A33 33 0 0 1 10 -27Z", fill: "#b197fc", stroke: INK, width: 3}]], turns: "none", sounds: ["pop", "click"], code: r"""
@@ -200,7 +200,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "snake", title: ["Fruit snake", "Cobrinha das frutas", "Viborita de frutas"], about: ["Eat and grow without biting yourself.", "Coma e cresça sem se morder.", "Come y crece sin morderte."],
+  {id: "snake", music: "sertao", title: ["Fruit snake", "Cobrinha das frutas", "Viborita de frutas"], about: ["Eat and grow without biting yourself.", "Coma e cresça sem se morder.", "Come y crece sin morderte."],
     vars: {score: {}, length: {show: false}}, scenes: ["dark"],
     actors: [
       {as: "apple", x: 100, y: 0, size: 32, sounds: ["bubble"], code: r"""
@@ -284,7 +284,7 @@ actor.on_key("right", async fn(me) {
 """},
     ]},
 
-  {id: "maze", title: ["Ghost maze", "Labirinto do fantasma", "Laberinto del fantasma"], about: ["Take the key to the door. The ghost goes through walls.", "Leve a chave até a porta. O fantasma atravessa paredes.", "Lleva la llave a la puerta. El fantasma atraviesa paredes."],
+  {id: "maze", music: "cave", title: ["Ghost maze", "Labirinto do fantasma", "Laberinto del fantasma"], about: ["Take the key to the door. The ghost goes through walls.", "Leve a chave até a porta. O fantasma atravessa paredes.", "Lleva la llave a la puerta. El fantasma atraviesa paredes."],
     vars: {key: {show: false}}, scenes: [{key: "maze", name: ["Maze", "Labirinto", "Laberinto"], fill: "#241f3a", shapes: [{k: "path", d: "M-225 -165H225V165H-225ZM-150 -165V-99M-150 -99V-33M-150 -33V33M-75 -99V-33M0 -99V-33M0 -33V33M75 -33V33M150 33V99M-225 99H-150M-150 33H-75M-150 99H-75M-75 -99H0M-75 33H0M0 99H75M75 -33H150M75 99H150M150 -33H225", stroke: "#e64980", width: 9, cap: "square"}]}],
     actors: [
       {as: "door", x: 188, y: -132, size: 48, sounds: ["win"], code: r"""
@@ -366,7 +366,7 @@ actor.on_message("[[won|venceu|ganó]]", async fn(me) {
 """},
     ]},
 
-  {id: "slide", title: ["Sliding numbers", "Números deslizantes", "Números deslizantes"], about: ["Put the numbers in order. Click a tile beside the gap.", "Ponha os números em ordem. Clique em uma peça ao lado do vazio.", "Ordena los números. Haz clic en una ficha junto al hueco."],
+  {id: "slide", music: "detective", title: ["Sliding numbers", "Números deslizantes", "Números deslizantes"], about: ["Put the numbers in order. Click a tile beside the gap.", "Ponha os números em ordem. Clique em uma peça ao lado do vazio.", "Ordena los números. Haz clic en una ficha junto al hueco."],
     vars: {moves: {}, gap: {show: false}, right: {show: false}, ready: {show: false}}, scenes: ["blue"],
     actors: [
       {name: ["Tile", "Peça", "Ficha"], key: "tile", x: -80, y: 80, looks: [tile(1), tile(2), tile(3), tile(4), tile(5), tile(6), tile(7), tile(8)], turns: "none", sounds: ["click", "win"], code: r"""
@@ -435,7 +435,7 @@ actor.on_message("[[count|contar|contar]]", async fn(me) {
 """},
     ]},
 
-  {id: "quiz", title: ["Lightning quiz", "Quiz relâmpago", "Quiz relámpago"], about: ["Five questions. Add your own to the lists.", "Cinco perguntas. Ponha as suas nas listas.", "Cinco preguntas. Añade las tuyas a las listas."],
+  {id: "quiz", music: "circus", title: ["Lightning quiz", "Quiz relâmpago", "Quiz relámpago"], about: ["Five questions. Add your own to the lists.", "Cinco perguntas. Ponha as suas nas listas.", "Cinco preguntas. Añade las tuyas a las listas."],
     vars: {score: {}, questions: {kind: "list", show: false, value: ["[[How many legs does a spider have?|Quantas patas tem uma aranha?|¿Cuántas patas tiene una araña?]]", "[[Which planet is closest to the Sun?|Qual planeta fica mais perto do Sol?|¿Qué planeta está más cerca del Sol?]]", "[[What is 7 x 8?|Quanto é 7 x 8?|¿Cuánto es 7 x 8?]]", "[[Which animal is the largest in the world: elephant or blue whale?|Qual é o maior animal do mundo: elefante ou baleia azul?|¿Cuál es el animal más grande del mundo: elefante o ballena azul?]]", "[[How many minutes are in two hours?|Quantos minutos há em duas horas?|¿Cuántos minutos hay en dos horas?]]"]}, answers: {kind: "list", show: false, value: [8, "[[mercury|mercúrio|mercurio]]", 56, "[[blue whale|baleia azul|ballena azul]]", 120]}}, scenes: ["theater"],
     actors: [
       {as: "robot", x: 0, y: -40, size: 120, turns: "none", sounds: ["win", "lose", "power"], code: r"""
@@ -463,7 +463,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "times", title: ["Rocket math", "Tabuada a jato", "Tablas a chorro"], about: ["Each right answer lifts the rocket. Reach the top in time.", "Cada resposta certa sobe o foguete. Chegue ao topo a tempo.", "Cada respuesta correcta sube el cohete. Llega arriba a tiempo."],
+  {id: "times", music: "race", title: ["Rocket math", "Tabuada a jato", "Tablas a chorro"], about: ["Each right answer lifts the rocket. Reach the top in time.", "Cada resposta certa sobe o foguete. Chegue ao topo a tempo.", "Cada respuesta correcta sube el cohete. Llega arriba a tiempo."],
     vars: {time: {look: "bar", range: [0, 60]}, a: {show: false}, b: {show: false}}, scenes: ["city"],
     actors: [
       {as: "rocket", x: 150, y: -120, size: 75, sounds: ["win", "lose", "power", "hit"], code: r"""
@@ -501,7 +501,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "word", title: ["Guess the word", "Adivinhe a palavra", "Adivina la palabra"], about: ["One letter at a time, with seven chances.", "Uma letra por vez, com sete chances.", "Una letra a la vez, con siete oportunidades."],
+  {id: "word", music: "detective", title: ["Guess the word", "Adivinhe a palavra", "Adivina la palabra"], about: ["One letter at a time, with seven chances.", "Uma letra por vez, com sete chances.", "Una letra a la vez, con siete oportunidades."],
     vars: {words: {kind: "list", show: false, value: ["[[rocket|foguete|cohete]]", "[[butterfly|borboleta|mariposa]]", "[[island|ilha|isla]]", "[[thunder|trovão|trueno]]", "[[guitar|viola|guitarra]]", "[[forest|floresta|bosque]]"]}, secret: {show: false}, shown: {look: "big"}, used: {}, lives: {}}, scenes: ["beach"],
     actors: [
       {as: "crab", x: 0, y: -90, size: 95, sounds: ["win", "lose", "coin", "hit"], code: r"""
@@ -551,7 +551,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "letters", title: ["Letter rain", "Chuva de letras", "Lluvia de letras"], about: ["Type each letter before it lands.", "Digite cada letra antes que ela caia.", "Escribe cada letra antes de que caiga."],
+  {id: "letters", music: "ninja", title: ["Letter rain", "Chuva de letras", "Lluvia de letras"], about: ["Type each letter before it lands.", "Digite cada letra antes que ela caia.", "Escribe cada letra antes de que caiga."],
     vars: {score: {}, lives: {}}, scenes: ["dark"],
     actors: [
       {name: ["Letter", "Letra", "Letra"], key: "letter", looks: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(c => [{k: "oval", x: 0, y: 0, w: 48, h: 48, fill: "#ffd43b", stroke: "#fff3bf", width: 4}, {k: "text", x: 0, y: 1, text: c, size: 30, fill: "#2b2140"}]), turns: "none", sounds: ["pop", "hit", "lose"], code: r"""
@@ -664,7 +664,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "number", title: ["Hot or cold", "Quente ou frio", "Caliente o frío"], about: ["Guess the number from 1 to 100.", "Adivinhe o número de 1 a 100.", "Adivina el número del 1 al 100."],
+  {id: "number", music: "beach", title: ["Hot or cold", "Quente ou frio", "Caliente o frío"], about: ["Guess the number from 1 to 100.", "Adivinhe o número de 1 a 100.", "Adivina el número del 1 al 100."],
     vars: {tries: {}, secret: {show: false}}, scenes: ["cave"],
     actors: [
       {as: "cat", x: 0, y: -40, size: 130, turns: "none", sounds: ["meow", "win"], code: r"""
@@ -703,7 +703,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "patterns", title: ["Balance the scale", "Balança do mercado", "Balanza del mercado"], about: ["Click the weights to reach the exact total.", "Clique nos pesos para chegar ao total exato.", "Haz clic en los pesos para llegar al total exacto."],
+  {id: "patterns", music: "farm", title: ["Balance the scale", "Balança do mercado", "Balanza del mercado"], about: ["Click the weights to reach the exact total.", "Clique nos pesos para chegar ao total exato.", "Haz clic en los pesos para llegar al total exacto."],
     vars: {target: {look: "big"}, total: {}, level: {}}, scenes: ["blue"],
     actors: [
       {name: ["Weight", "Peso", "Peso"], key: "weight", x: 0, y: -60, looks: [1, 2, 5, 10].map(n => [{k: "path", d: "M-26 26L-18 -16H18L26 26Z", fill: "#868e96", stroke: INK, width: 3}, {k: "oval", x: 0, y: -22, w: 20, h: 16, stroke: INK, width: 5}, {k: "text", x: 0, y: 8, text: str(n), size: 22, fill: "#ffffff"}]), turns: "none", sounds: ["click"], code: r"""

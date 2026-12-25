@@ -1,3 +1,11 @@
+**New in 1.1**
+
+- Finished games run at 30 steps a second on any screen, also on slow computers without a graphics card. Export your games again to get this.
+- 24 original songs, blocks to play music, a mixer for each song and a button that invents new ones. 75 sound effects.
+- 40 new characters that walk, jump, fly and attack, 48 new things and places, 15 new scenes, and blocks that play animations.
+- The whole stage is always in view: 4:3, 16:9, 9:16, 4:5 or square; big, small or minimized.
+- Music in the example games, and three new games: The knight and the dragon, Sky frog and Dance floor.
+
 Cordel Studio for your computer, working without internet. It opens in its own window, with the browser that is already installed (Edge, Chrome, Chromium, Brave; other browsers open it in a tab).
 
 | Computer | File |

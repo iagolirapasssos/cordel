@@ -110,9 +110,9 @@ pub fn new_canvas(w, hh) {
 # The box around what an art really paints: {x, y, w, h}. Measured in pixels, so lines, texts and
 # curves all count. LIMIT is how far from the middle a drawing can go.
 let LIMIT = 500
-pub fn art_box(art) {
-  let half = 2
-  let side = LIMIT * 2 / half
+# half: how many units each measured point has (bigger is faster and less exact).
+pub fn art_box(art, half = 2) {
+  let side = ceil(LIMIT * 2 / half)
   let cv = new_canvas(side, side)
   let c = cv.getContext("2d", {willReadFrequently: true})
   c.translate(side / 2, side / 2)

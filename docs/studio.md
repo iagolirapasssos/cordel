@@ -10,16 +10,18 @@ In Cordel Studio you make games and stories with blocks. Everything stays in you
 4. Click **Add an actor** and choose somebody from the library. Each actor has its own blocks.
 5. Give the project a name at the top. It is saved in this browser while you work.
 
-The button **Examples** has 37 complete games. Open one, play it, and change the numbers to see what happens. It is the fastest way to learn.
+The button **Examples** has 40 complete games. Open one, play it, and change the numbers to see what happens. It is the fastest way to learn.
 
 ## The stage
 
-The middle of the stage is x 0, y 0. In the classic shape, x goes from -240 to 240 and y from -180 to 180. In the menu you can choose a wide, a phone or a square stage.
+The middle of the stage is x 0, y 0. In the classic shape, x goes from -240 to 240 and y from -180 to 180.
 
 - Drag an actor on the stage to change its place. Its place, size and direction are in the boxes below.
 - The eye shows or hides the actor when the game starts.
 - **Every scene** says in which scenes the actor appears.
 - Click a scene to see the blocks of the stage itself.
+- The button with **4:3** changes the shape of the stage: 4:3, 16:9 (television), 9:16 (phone), 4:5 and square. The scenes and the actors go along.
+- The three buttons beside it make the stage big, small or minimized, to leave more room for the blocks. Playing brings it back.
 
 ## Blocks that start things
 
@@ -34,11 +36,21 @@ A program needs a card with a round top to begin: when the game starts, when a k
 
 Each actor has costumes, and each scene is a drawing. In **Drawings** there are tools to draw by hand, lines, rectangles, circles, triangles, stars and text. Every shape can be moved, turned, stretched and painted again later. You can also put a picture from your computer. The little cross is the point around which the actor turns.
 
+## Animations
+
+Many actors of the library come with several drawings: the ones with a number in the corner move when you point at them. The costumes **walk 1**, **walk 2**, **walk 3** are the animation **walk**. The block **play the animation** (drawer **Looks**) shows them one after the other, and it can stay inside a loop. Give your own costumes names like these and they become an animation too.
+
 ## Sounds and music
 
-In **Sounds** you can choose from the library, record with the microphone, open a file or invent an effect. Drag over the wave to choose a part, then cut it or change it: faster, slower, echo, backwards, robot.
+In **Sounds** you can choose from 24 songs and 75 effects, record with the microphone, open a file, or invent an effect or a whole song. In an effect, drag over the wave to choose a part, then cut it or change it: faster, slower, echo, backwards, robot.
 
-Turn on the extension **Music** to play 16 instruments and 13 drums in time with the beat.
+A song has a **mixer**: tempo, pitch, the volume and the instrument of each part, and even the notes. The button **Play it in the game** puts the blocks for you. The blocks of music are in the drawer **Sound**:
+
+- **Play the music over and over**, or until the end. One song plays at a time, and the game goes on.
+- Stop, pause and go on. Set the volume and the speed, or take the volume down little by little.
+- **Beat of the music** says where the song is, for dancing and rhythm games. The example **Dance floor** uses it.
+
+Turn on the extension **Music** to play your own notes, with 16 instruments and 13 drums in time with the beat.
 
 ## Extensions
 

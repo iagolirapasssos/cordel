@@ -1,8 +1,9 @@
 # Projects of the Studio: making, reading, keeping them in this browser.
-use "../cordel/core/util" { uid, pick }
+use "../cordel/core/util" { uid, pick, clone }
 use "../cordel/core/doc" { new_doc, read_doc }
 use "../cordel/langs/velo" { velo }
 use "./library" { ACTORS, SCENES, SOUNDS }
+use "./songbook" { SONGS }
 
 pub let FORMAT = "cordel-stage"
 let TAKEN = set("mouse random center edge any me none stage next previous".split(" "))
@@ -35,12 +36,12 @@ pub fn var_key(name, used) {
   return k
 }
 
-let fresh_ids = list => list.map(c => ({...c, id: uid("c"), rev: 0}))
+let fresh_ids = (list, lang) => list.map(c => ({...c, name: pick(c.name, lang), id: uid("c"), rev: 0}))
 pub fn actor_from(id, lang, used = []) {
   let a = ACTORS.find(x => x.id == id) ?? ACTORS[0]
   return {
     id: uid("a"), name: unique(pick(a.name, lang).split(",")[0], used), x: 0, y: 0, dir: 90, size: a.size ?? 100, visible: true, turns: a.turns ?? "around", drag: false,
-    costumes: fresh_ids(a.costumes()), costume: 0, sounds: [], doc: new_doc(), scenes: nil,
+    costumes: fresh_ids(a.costumes(), lang), costume: 0, sounds: [], doc: new_doc(), scenes: nil,
   }
 }
 pub fn blank_actor(name, art = nil) = {id: uid("a"), name: name, x: 0, y: 0, dir: 90, size: 100, visible: true, turns: "around", drag: false, costumes: [{id: uid("c"), rev: 0, name: "1", art: art ?? {shapes: []}}], costume: 0, sounds: [], doc: new_doc(), scenes: nil}
@@ -56,6 +57,10 @@ pub fn sound_from(id, lang, used = []) {
   let s = SOUNDS.find(x => x.id == id) ?? SOUNDS[0]
   return {id: uid("z"), name: unique(pick(s.name, lang), used), synth: s.synth}
 }
+pub fn song_from(id, lang, used = []) {
+  let s = SONGS.find(x => x.id == id) ?? SONGS[0]
+  return {id: uid("z"), name: unique(pick(s.name, lang), used), song: clone(s.song)}
+}
 
 pub fn new_project(lang, size = [480, 360]) {
   let a = actor_from("tito", lang)
@@ -68,7 +73,7 @@ pub fn new_project(lang, size = [480, 360]) {
 let is_words = x => is_str(x) and x.length < 200
 let clean_art = art => ({shapes: (is_list(art?.shapes) ? art.shapes : []).filter(s => is_map(s) and ["path", "rect", "oval", "text", "image"].includes(s.k) and (s.k != "image" or RegExp("^data:image/(png|jpeg|gif|webp|svg\\+xml);").test(str(s.src ?? ""))))})
 let clean_look = c => ({...c, id: is_words(c?.id) ? c.id : uid("c"), rev: 0, name: tidy_name(c?.name, "1"), art: clean_art(c?.art)})
-let clean_sound = s => ({...s, id: is_words(s?.id) ? s.id : uid("z"), name: tidy_name(s?.name, "1")})
+let clean_sound = s => ({...s, song: is_map(s?.song) and is_map(s.song.parts) ? s.song : nil, id: is_words(s?.id) ? s.id : uid("z"), name: tidy_name(s?.name, "1")})
 # Opens the text of a .cordel file. Anything strange is left out, never run.
 pub fn read_project(data) {
   let p = is_str(data) ? JSON.parse(data) : data

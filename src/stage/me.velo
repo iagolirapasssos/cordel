@@ -117,6 +117,13 @@ pub class Me {
   }
   fn wear(which) { self.a.wear(which) }
   fn next_costume() { self.a.set_costume(self.a.costume + 1) }
+  # name: "walk" plays the costumes "walk 1", "walk 2"... "every" plays all of them
+  fn animate(name, speed = 8) { self.a.animate(str(name), num_(speed)) }
+  fn animate_once(name, speed = 8) {
+    let it = self.a.animate(str(name), num_(speed), true)
+    return self.game.hold(self.th, () => it == nil or not Object.is(self.a.anim, it))
+  }
+  fn stop_animation() { self.a.anim = nil }
   fn get_costume() = self.a.costume + 1
   fn set_costume(v) { self.a.set_costume(num_(v) - 1) }
   fn get_costume_name() = self.a.def.costumes.at(self.a.costume)?.name ?? ""
@@ -164,6 +171,23 @@ pub class Me {
   fn set_pitch(v) { self.a.pitch = clamp(num_(v), -360, 360) }
   fn get_pan() = self.a.pan
   fn set_pan(v) { self.a.pan = clamp(num_(v), -100, 100) }
+  # Music: one song at a time, with its own volume. music() repeats it until music_stop().
+  fn music(name) { self.game.play_music(self.a, name, true) }
+  fn music_once(name) = self.game.hold_for(self.th, self.game.play_music(self.a, name, false).done)
+  fn music_stop() { self.game.audio.stop_music() }
+  fn music_pause() { self.game.audio.pause_music() }
+  fn music_resume() { self.game.audio.resume_music() }
+  fn get_music_volume() = self.game.audio.loud
+  fn set_music_volume(v) { self.game.audio.set_music_volume(num_(v)) }
+  fn get_music_speed() = self.game.audio.pace
+  fn set_music_speed(v) { self.game.audio.set_music_speed(num_(v)) }
+  fn music_fade(to, secs) {
+    self.game.audio.set_music_volume(num_(to), num_(secs))
+    return self.wait(secs)
+  }
+  fn get_music_name() = self.game.audio.band?.name ?? ""
+  fn get_music_on() = self.game.audio.band != nil and not self.game.audio.band.paused
+  fn get_music_beat() = round(self.game.audio.beat(), 2)
   # Notes keep their own clock, so a tune stays in time even when the pictures are slow.
   fn beat(n) {
     let secs = clamp(num_(n), 0, 100) * 60 / self.game.tempo

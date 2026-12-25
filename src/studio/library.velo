@@ -1,23 +1,8 @@
 # Drawings, scenes and sounds that come with the Studio. Everything here is original, and written as
 # shapes and formulas, so it is small and never looks blurry.
-let INK = "#2b2140"
-
-fn oval(x, y, w, hh, fill, more = nil) = {k: "oval", x: x, y: y, w: w, h: hh, fill: fill, stroke: INK, width: 3, ...(more ?? {})}
-fn rect(x, y, w, hh, r, fill, more = nil) = {k: "rect", x: x, y: y, w: w, h: hh, r: r, fill: fill, stroke: INK, width: 3, ...(more ?? {})}
-fn path(d, fill, more = nil) = {k: "path", d: d, fill: fill, stroke: INK, width: 3, ...(more ?? {})}
-let soft = {stroke: nil, width: 0}
-fn line(d, color = INK, width = 3) = {k: "path", d: d, stroke: color, width: width}
-fn eye(x, y, s = 1) = [oval(x, y, 7 * s, 10 * s, INK, soft), oval(x + 1.2 * s, y - 2.2 * s, 2.6 * s, 3 * s, "#fff", soft)]
-fn move(shapes, dx, dy = 0, rot = 0) = shapes.map(s => ({...s, x: (s.x ?? 0) + dx, y: (s.y ?? 0) + dy, rot: (s.rot ?? 0) + rot}))
-fn star(n, r1, r2, turn = 0) {
-  var d = ""
-  for i in 0..n * 2 {
-    let r = i % 2 == 0 ? r1 : r2
-    let a = pi * i / n - pi / 2 + turn
-    d += "{i == 0 ? "M" : "L"}{round(cos(a) * r, 1)} {round(sin(a) * r, 1)}"
-  }
-  return d + "Z"
-}
+use "./shapes" { INK, oval, rect, path, line, eye, star, soft, t }
+use "./friends" { FRIENDS }
+use "./props" { PROPS, MORE_SCENES }
 use math { cos, sin }
 
 # ---------- characters ----------
@@ -122,25 +107,25 @@ fn ball() = [oval(0, 0, 52, 52, "#ffffff"), path(star(5, 13, 10.5), INK, soft), 
 fn boom(i) = [path(star(9, [22, 44, 56][i], [12, 24, 40][i], i * 0.2), ["#ffe066", "#ffa94d", "#ff8787"][i]), ...(i < 2 ? [path(star(7, [12, 24][i], [6, 13][i]), "#fff", soft)] : [oval(0, 0, 40, 40, "#fff5f5", {...soft, alpha: 0.7})])]
 fn flag_() = [line("M-20 54 L-20 -50", "#6b4423", 6), path("M-17 -48 C0 -58 14 -38 36 -46 L36 -10 C14 -2 0 -22 -17 -12 Z", "#e8453c")]
 fn one(name, shapes) = {name: name, art: {shapes: shapes}}
-fn t(en, pt, es) = {en: en, pt: pt, es: es}
 
-# {id, name, tags, size, turns, costumes: fn() -> [{name, art}]}
-pub let ACTORS = [
-  {id: "tito", kind: "who", name: t("Tito the armadillo", "Tito, o tatu", "Tito, el armadillo"), turns: "flip", costumes: () => [one("1", armadillo(0)), one("2", armadillo(1)), one("3", armadillo_ball())]},
-  {id: "cat", kind: "who", name: t("Porridge the cat", "Mingau", "Mingau"), turns: "flip", costumes: () => [one("1", cat(false, true)), one("2", cat(true, false))]},
-  {id: "capybara", kind: "who", name: t("Cora the capybara", "Cora, a capivara", "Cora, la capibara"), turns: "flip", costumes: () => [one("1", capybara(0)), one("2", capybara(1))]},
-  {id: "toucan", kind: "who", name: t("Zuca the toucan", "Zuca, o tucano", "Zuca, el tucán"), turns: "flip", costumes: () => [one("1", toucan(true)), one("2", toucan(false))]},
-  {id: "lia", kind: "who", name: t("Lia", "Lia", "Lía"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(LIA, i)))},
-  {id: "beto", kind: "who", name: t("Beto", "Beto", "Beto"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(BETO, i)))},
-  {id: "nara", kind: "who", name: t("Nara", "Nara", "Nara"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(NARA, i)))},
-  {id: "kai", kind: "who", name: t("Kai", "Kai", "Kai"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(KAI, i)))},
-  {id: "robot", kind: "who", name: t("Bip the robot", "Bip, o robô", "Bip, el robot"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), robot(i)))},
-  {id: "astronaut", kind: "who", name: t("Astronaut", "Astronauta", "Astronauta"), turns: "flip", costumes: () => [one("1", astronaut(0)), one("2", astronaut(1))]},
-  {id: "ghost", kind: "who", name: t("Ghost", "Fantasma", "Fantasma"), turns: "flip", costumes: () => [one("1", ghost(0)), one("2", ghost(1))]},
-  {id: "fish", kind: "who", name: t("Fish", "Peixe", "Pez"), turns: "flip", costumes: () => [one("1", fish(0)), one("2", fish(1))]},
-  {id: "crab", kind: "who", name: t("Crab", "Caranguejo", "Cangrejo"), turns: "none", costumes: () => [one("1", crab(0)), one("2", crab(1))]},
-  {id: "butterfly", kind: "who", name: t("Butterfly", "Borboleta", "Mariposa"), costumes: () => [one("1", butterfly(true)), one("2", butterfly(false))]},
-  {id: "bee", kind: "who", name: t("Bee", "Abelha", "Abeja"), turns: "flip", costumes: () => [one("1", bee(true)), one("2", bee(false))]},
+# {id, kind, name, size, turns, costumes: fn() -> [{name, art}]}
+pub let KINDS = ["people", "animals", "sea", "magic", "thing", "place", "sign"]
+let FIRST = [
+  {id: "tito", kind: "animals", name: t("Tito the armadillo", "Tito, o tatu", "Tito, el armadillo"), turns: "flip", costumes: () => [one("1", armadillo(0)), one("2", armadillo(1)), one("3", armadillo_ball())]},
+  {id: "cat", kind: "animals", name: t("Porridge the cat", "Mingau", "Mingau"), turns: "flip", costumes: () => [one("1", cat(false, true)), one("2", cat(true, false))]},
+  {id: "capybara", kind: "animals", name: t("Cora the capybara", "Cora, a capivara", "Cora, la capibara"), turns: "flip", costumes: () => [one("1", capybara(0)), one("2", capybara(1))]},
+  {id: "toucan", kind: "animals", name: t("Zuca the toucan", "Zuca, o tucano", "Zuca, el tucán"), turns: "flip", costumes: () => [one("1", toucan(true)), one("2", toucan(false))]},
+  {id: "lia", kind: "people", name: t("Lia", "Lia", "Lía"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(LIA, i)))},
+  {id: "beto", kind: "people", name: t("Beto", "Beto", "Beto"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(BETO, i)))},
+  {id: "nara", kind: "people", name: t("Nara", "Nara", "Nara"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(NARA, i)))},
+  {id: "kai", kind: "people", name: t("Kai", "Kai", "Kai"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), kid(KAI, i)))},
+  {id: "robot", kind: "magic", name: t("Bip the robot", "Bip, o robô", "Bip, el robot"), turns: "flip", costumes: () => [0, 1, 2].map(i => one(str(i + 1), robot(i)))},
+  {id: "astronaut", kind: "people", name: t("Astronaut", "Astronauta", "Astronauta"), turns: "flip", costumes: () => [one("1", astronaut(0)), one("2", astronaut(1))]},
+  {id: "ghost", kind: "magic", name: t("Ghost", "Fantasma", "Fantasma"), turns: "flip", costumes: () => [one("1", ghost(0)), one("2", ghost(1))]},
+  {id: "fish", kind: "sea", name: t("Fish", "Peixe", "Pez"), turns: "flip", costumes: () => [one("1", fish(0)), one("2", fish(1))]},
+  {id: "crab", kind: "sea", name: t("Crab", "Caranguejo", "Cangrejo"), turns: "none", costumes: () => [one("1", crab(0)), one("2", crab(1))]},
+  {id: "butterfly", kind: "animals", name: t("Butterfly", "Borboleta", "Mariposa"), costumes: () => [one("1", butterfly(true)), one("2", butterfly(false))]},
+  {id: "bee", kind: "animals", name: t("Bee", "Abelha", "Abeja"), turns: "flip", costumes: () => [one("1", bee(true)), one("2", bee(false))]},
   {id: "rocket", kind: "thing", name: t("Rocket", "Foguete", "Cohete"), costumes: () => [one("1", rocket(0)), one("2", rocket(1))]},
   {id: "car", kind: "thing", name: t("Car", "Carro", "Coche"), turns: "flip", costumes: () => [one("1", car())]},
   {id: "ball", kind: "thing", name: t("Ball", "Bola", "Pelota"), costumes: () => [one("1", ball())]},
@@ -164,6 +149,7 @@ pub let ACTORS = [
   {id: "laser", kind: "thing", name: t("Light beam", "Raio de luz", "Rayo de luz"), costumes: () => [one("1", [rect(0, 0, 8, 28, 4, "#7df9ff", {stroke: "#0b7285", width: 2.5})])]},
   {id: "boom", kind: "thing", name: t("Explosion", "Explosão", "Explosión"), costumes: () => [0, 1, 2].map(i => one(str(i + 1), boom(i)))},
 ]
+pub let ACTORS = [...FIRST, ...FRIENDS, ...PROPS]
 
 # ---------- scenes: 480 x 360, stretched when the stage has another size ----------
 fn plain(x, y, w, hh, fill, more = nil) = {k: "rect", x: x, y: y, w: w, h: hh, fill: fill, ...(more ?? {})}
@@ -179,7 +165,7 @@ fn dots(n, seed, f) {
   return [f(next(), next(), next()) for i in 0..n]
 }
 let puff = (x, y, k = 1) => area("M{x - 40 * k} {y + 12 * k} C{x - 58 * k} {y + 10 * k} {x - 52 * k} {y - 10 * k} {x - 34 * k} {y - 8 * k} C{x - 30 * k} {y - 28 * k} {x + 2 * k} {y - 28 * k} {x + 6 * k} {y - 14 * k} C{x + 20 * k} {y - 24 * k} {x + 38 * k} {y - 14 * k} {x + 36 * k} {y - 4 * k} C{x + 52 * k} {y - 2 * k} {x + 48 * k} {y + 12 * k} {x + 36 * k} {y + 12 * k} Z", "#ffffff", 0.9)
-pub let SCENES = [
+let SCENES_1 = [
   {id: "sky", name: t("Open sky", "Céu aberto", "Cielo abierto"), fill: "#a9dcff", moves: "far", shapes: () => [disc(150, -110, 34, "#fff2a8"), puff(-130, -100), puff(40, -60, 0.8), puff(180, -20, 0.7), puff(-190, 10, 0.6)]},
   {id: "hills", name: t("Hills", "Colinas", "Colinas"), fill: "#bfe6ff", moves: "far", shapes: () => [disc(-150, -110, 30, "#fff2a8"), puff(60, -110, 0.9), area("M-240 60 C-180 -10 -120 -10 -60 50 C0 -30 80 -30 140 40 C180 10 210 20 240 60 L240 180 L-240 180 Z", "#9fd39a"), area("M-240 110 C-170 50 -90 60 -20 110 C60 50 160 50 240 110 L240 180 L-240 180 Z", "#6fbb6c")]},
   {id: "sertao", name: t("Backlands", "Sertão", "Sertão"), fill: "#ffc98a", moves: "far", shapes: () => [disc(110, -70, 58, "#fff0b8"), disc(110, -70, 42, "#ffdf6b"), area("M-240 60 L-150 10 L-90 40 L-30 0 L60 50 L150 20 L240 60 L240 180 L-240 180 Z", "#d9864e"), area("M-240 100 C-120 70 100 80 240 100 L240 180 L-240 180 Z", "#b86238"), area("M-184 104 L-184 24 C-184 10 -168 10 -168 24 L-168 104 Z M-184 74 L-206 74 L-206 44 L-198 44 L-198 64 L-184 64 Z M-168 62 L-150 62 L-150 34 L-142 34 L-142 72 L-168 72 Z", "#39603c"), area("M176 104 L176 60 C176 50 188 50 188 60 L188 104 Z M188 84 L202 84 L202 66 L196 66 L196 76 L188 76 Z", "#39603c")]},
@@ -196,27 +182,90 @@ pub let SCENES = [
   {id: "white", name: t("Empty", "Vazia", "Vacía"), fill: "#ffffff", shapes: () => []},
   {id: "blue", name: t("Blue", "Azul", "Azul"), fill: "#4dabf7", shapes: () => []}, {id: "dark", name: t("Dark", "Escura", "Oscura"), fill: "#1b1e2b", shapes: () => []},
 ]
+let EMPTY = ["paper", "white", "blue", "dark"]
+pub let SCENES = [...SCENES_1.filter(s => not EMPTY.includes(s.id)), ...MORE_SCENES, ...SCENES_1.filter(s => EMPTY.includes(s.id))]
 
 # ---------- sounds ----------
 pub let SOUNDS = [
-  {id: "pop", name: t("Pop", "Plop", "Plop"), synth: {wave: "sine", f: [300, 900], t: 0.09, d: 3, gain: 0.8}},
-  {id: "coin", name: t("Coin", "Moeda", "Moneda"), synth: {wave: "square", f: [988], t: 0.42, d: 4, gain: 0.4, steps: [1, 1.335, 1.335, 1.335, 1.335]}},
-  {id: "jump", name: t("Jump", "Pulo", "Salto"), synth: {wave: "square", f: [220, 660], t: 0.24, d: 2.5, gain: 0.4}},
-  {id: "laser", name: t("Laser", "Laser", "Láser"), synth: {wave: "saw", f: [1500, 160], t: 0.24, d: 3, gain: 0.45}},
-  {id: "boom", name: t("Explosion", "Explosão", "Explosión"), synth: {parts: [{wave: "noise", f: [3200, 200], t: 0.9, d: 5, gain: 0.8, low: 0.4}, {wave: "sine", f: [120, 35], t: 0.6, d: 4, gain: 0.7}]}},
-  {id: "hit", name: t("Hit", "Batida", "Golpe"), synth: {parts: [{wave: "noise", f: [5000, 900], t: 0.1, d: 5, gain: 0.6}, {wave: "square", f: [200, 70], t: 0.15, d: 5, gain: 0.5}]}},
-  {id: "power", name: t("Power up", "Força nova", "Fuerza nueva"), synth: {wave: "square", f: [330], t: 0.6, d: 1.4, gain: 0.35, steps: [1, 1.26, 1.5, 2, 2.52, 3]}},
-  {id: "win", name: t("Victory", "Vitória", "Victoria"), synth: {parts: [0, 0.14, 0.28, 0.42].map((at, i) => ({wave: "triangle", f: [[523, 659, 784, 1047][i]], t: i == 3 ? 0.8 : 0.2, d: 3, gain: 0.7, at: at}))}},
-  {id: "lose", name: t("Game over", "Fim de jogo", "Fin del juego"), synth: {parts: [0, 0.22, 0.44].map((at, i) => ({wave: "square", f: [[392, 330, 220][i], [380, 318, 165][i]], t: i == 2 ? 0.8 : 0.24, d: 3, gain: 0.38, at: at}))}},
-  {id: "click", name: t("Click", "Clique", "Clic"), synth: {wave: "noise", f: [9000], t: 0.03, d: 5, gain: 0.6}},
-  {id: "bell", name: t("Bell", "Sino", "Campana"), synth: {parts: [[880, 0.6], [2429, 0.3], [4752, 0.15]].map(p => ({wave: "sine", f: [p[0]], t: 1.4, d: 6, gain: p[1]}))}},
-  {id: "boing", name: t("Boing", "Boing", "Boing"), synth: {wave: "triangle", f: [180, 420], t: 0.5, d: 3, gain: 0.8, vib: [16, 0.25]}},
-  {id: "bubble", name: t("Bubbles", "Bolhas", "Burbujas"), synth: {parts: [0, 0.1, 0.17, 0.3].map((at, i) => ({wave: "sine", f: [300 + i * 90, 800 + i * 120], t: 0.08, d: 2, gain: 0.55, at: at}))}},
-  {id: "alarm", name: t("Alarm", "Alarme", "Alarma"), synth: {wave: "square", f: [880], t: 1, d: 0.4, gain: 0.3, steps: [1, 0.75, 1, 0.75, 1, 0.75, 1, 0.75]}},
-  {id: "magic", name: t("Magic", "Mágica", "Magia"), synth: {parts: [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36].map((at, i) => ({wave: "sine", f: [[1047, 1319, 1568, 2093, 2637, 3136, 4186][i]], t: 0.4, d: 5, gain: 0.3, at: at}))}},
-  {id: "meow", name: t("Meow", "Miau", "Miau"), synth: {parts: [{wave: "saw", f: [420, 780], t: 0.2, a: 0.05, d: 0.6, gain: 0.35, low: 0.75, vib: [8, 0.02]}, {wave: "saw", f: [780, 360], t: 0.42, a: 0.01, d: 1.6, gain: 0.35, low: 0.75, at: 0.19, vib: [7, 0.03]}]}},
-  {id: "wind", name: t("Wind", "Vento", "Viento"), synth: {wave: "noise", f: [900, 1500], t: 2.2, a: 0.7, d: 1.6, gain: 0.5, low: 0.55}},
-  {id: "engine", name: t("Engine", "Motor", "Motor"), synth: {wave: "saw", f: [55, 90], t: 1.3, a: 0.08, d: 0.9, gain: 0.6, low: 0.6, vib: [24, 0.05]}},
-  {id: "step", name: t("Footstep", "Passo", "Paso"), synth: {wave: "noise", f: [1400, 500], t: 0.08, d: 5, gain: 0.7, low: 0.5}},
-  {id: "robot", name: t("Robot", "Robô", "Robot"), synth: {wave: "square", f: [440], t: 0.5, d: 1, gain: 0.32, steps: [1, 1.5, 0.75, 2, 1.25]}},
+  {id: "pop", kind: "game", name: t("Pop", "Plop", "Plop"), synth: {wave: "sine", f: [300, 900], t: 0.09, d: 3, gain: 0.8}},
+  {id: "coin", kind: "game", name: t("Coin", "Moeda", "Moneda"), synth: {wave: "square", f: [988], t: 0.42, d: 4, gain: 0.4, steps: [1, 1.335, 1.335, 1.335, 1.335]}},
+  {id: "jump", kind: "game", name: t("Jump", "Pulo", "Salto"), synth: {wave: "square", f: [220, 660], t: 0.24, d: 2.5, gain: 0.4}},
+  {id: "laser", kind: "game", name: t("Laser", "Laser", "Láser"), synth: {wave: "saw", f: [1500, 160], t: 0.24, d: 3, gain: 0.45}},
+  {id: "boom", kind: "game", name: t("Explosion", "Explosão", "Explosión"), synth: {parts: [{wave: "noise", f: [3200, 200], t: 0.9, d: 5, gain: 0.8, low: 0.4}, {wave: "sine", f: [120, 35], t: 0.6, d: 4, gain: 0.7}]}},
+  {id: "hit", kind: "game", name: t("Hit", "Batida", "Golpe"), synth: {parts: [{wave: "noise", f: [5000, 900], t: 0.1, d: 5, gain: 0.6}, {wave: "square", f: [200, 70], t: 0.15, d: 5, gain: 0.5}]}},
+  {id: "power", kind: "game", name: t("Power up", "Força nova", "Fuerza nueva"), synth: {wave: "square", f: [330], t: 0.6, d: 1.4, gain: 0.35, steps: [1, 1.26, 1.5, 2, 2.52, 3]}},
+  {id: "win", kind: "game", name: t("Victory", "Vitória", "Victoria"), synth: {parts: [0, 0.14, 0.28, 0.42].map((at, i) => ({wave: "triangle", f: [[523, 659, 784, 1047][i]], t: i == 3 ? 0.8 : 0.2, d: 3, gain: 0.7, at: at}))}},
+  {id: "lose", kind: "game", name: t("Game over", "Fim de jogo", "Fin del juego"), synth: {parts: [0, 0.22, 0.44].map((at, i) => ({wave: "square", f: [[392, 330, 220][i], [380, 318, 165][i]], t: i == 2 ? 0.8 : 0.24, d: 3, gain: 0.38, at: at}))}},
+  {id: "click", kind: "game", name: t("Click", "Clique", "Clic"), synth: {wave: "noise", f: [9000], t: 0.03, d: 5, gain: 0.6}},
+  {id: "bell", kind: "object", name: t("Bell", "Sino", "Campana"), synth: {parts: [[880, 0.6], [2429, 0.3], [4752, 0.15]].map(p => ({wave: "sine", f: [p[0]], t: 1.4, d: 6, gain: p[1]}))}},
+  {id: "boing", kind: "funny", name: t("Boing", "Boing", "Boing"), synth: {wave: "triangle", f: [180, 420], t: 0.5, d: 3, gain: 0.8, vib: [16, 0.25]}},
+  {id: "bubble", kind: "nature", name: t("Bubbles", "Bolhas", "Burbujas"), synth: {parts: [0, 0.1, 0.17, 0.3].map((at, i) => ({wave: "sine", f: [300 + i * 90, 800 + i * 120], t: 0.08, d: 2, gain: 0.55, at: at}))}},
+  {id: "alarm", kind: "object", name: t("Alarm", "Alarme", "Alarma"), synth: {wave: "square", f: [880], t: 1, d: 0.4, gain: 0.3, steps: [1, 0.75, 1, 0.75, 1, 0.75, 1, 0.75]}},
+  {id: "magic", kind: "game", name: t("Magic", "Mágica", "Magia"), synth: {parts: [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36].map((at, i) => ({wave: "sine", f: [[1047, 1319, 1568, 2093, 2637, 3136, 4186][i]], t: 0.4, d: 5, gain: 0.3, at: at}))}},
+  {id: "meow", kind: "voice", name: t("Meow", "Miau", "Miau"), synth: {parts: [{wave: "saw", f: [420, 780], t: 0.2, a: 0.05, d: 0.6, gain: 0.35, low: 0.75, vib: [8, 0.02]}, {wave: "saw", f: [780, 360], t: 0.42, a: 0.01, d: 1.6, gain: 0.35, low: 0.75, at: 0.19, vib: [7, 0.03]}]}},
+  {id: "wind", kind: "nature", name: t("Wind", "Vento", "Viento"), synth: {wave: "noise", f: [900, 1500], t: 2.2, a: 0.7, d: 1.6, gain: 0.5, low: 0.55}},
+  {id: "engine", kind: "object", name: t("Engine", "Motor", "Motor"), synth: {wave: "saw", f: [55, 90], t: 1.3, a: 0.08, d: 0.9, gain: 0.6, low: 0.6, vib: [24, 0.05]}},
+  {id: "step", kind: "object", name: t("Footstep", "Passo", "Paso"), synth: {wave: "noise", f: [1400, 500], t: 0.08, d: 5, gain: 0.7, low: 0.5}},
+  {id: "robot", kind: "funny", name: t("Robot", "Robô", "Robot"), synth: {wave: "square", f: [440], t: 0.5, d: 1, gain: 0.32, steps: [1, 1.5, 0.75, 2, 1.25]}},
+  # ---------- game
+  {id: "shoot", kind: "game", name: t("Blaster", "Disparo", "Disparo"), synth: {wave: "square", f: [900, 90], t: 0.16, d: 3, gain: 0.4}},
+  {id: "gem", kind: "game", name: t("Gem", "Pedra preciosa", "Gema"), synth: {parts: [0, 0.07, 0.14].map((at, i) => ({wave: "triangle", f: [[1319, 1760, 2637][i]], t: 0.22, d: 4, gain: 0.55, at: at}))}},
+  {id: "hurt", kind: "game", name: t("Ouch", "Dano", "Daño"), synth: {parts: [{wave: "saw", f: [420, 110], t: 0.22, d: 3, gain: 0.4}, {wave: "noise", f: [2600, 700], t: 0.1, d: 5, gain: 0.35}]}},
+  {id: "fall", kind: "game", name: t("Falling", "Caindo", "Cayendo"), synth: {wave: "sine", f: [1200, 180], t: 0.95, d: 0.7, gain: 0.55, vib: [9, 0.03]}},
+  {id: "dash", kind: "game", name: t("Dash", "Arrancada", "Arranque"), synth: {wave: "noise", f: [1400, 9000], t: 0.28, a: 0.05, d: 3, gain: 0.5, low: 0.3}},
+  {id: "level", kind: "game", name: t("Next level", "Fase nova", "Nivel nuevo"), synth: {parts: [0, 0.1, 0.2, 0.3, 0.45, 0.6].map((at, i) => ({wave: "square", f: [[523, 659, 784, 1047, 784, 1047][i]], t: i == 5 ? 0.7 : 0.12, d: 2.4, gain: 0.32, at: at}))}},
+  {id: "start", kind: "game", name: t("Ready, go", "Preparar, já", "Listos, ya"), synth: {parts: [0, 0.5, 1, 1.5].map((at, i) => ({wave: "square", f: [i == 3 ? 880 : 440], t: i == 3 ? 0.6 : 0.16, d: 1.6, gain: 0.35, at: at}))}},
+  {id: "wrong", kind: "game", name: t("Wrong", "Errado", "Incorrecto"), synth: {parts: [0, 0.16].map(at => ({wave: "saw", f: [at == 0 ? 180 : 140], t: at == 0 ? 0.13 : 0.32, d: 1.4, gain: 0.4, at: at, low: 0.3}))}},
+  {id: "right", kind: "game", name: t("Right", "Certo", "Correcto"), synth: {parts: [0, 0.12].map(at => ({wave: "sine", f: [at == 0 ? 784 : 1175], t: at == 0 ? 0.14 : 0.42, d: 3, gain: 0.6, at: at}))}},
+  {id: "tick", kind: "game", name: t("Tick tock", "Tique-taque", "Tictac"), synth: {parts: [{wave: "sine", f: [1900, 1700], t: 0.04, d: 6, gain: 0.7}, {wave: "sine", f: [1300, 1200], t: 0.05, d: 6, gain: 0.7, at: 0.5}]}},
+  {id: "shield", kind: "game", name: t("Shield", "Escudo", "Escudo"), synth: {parts: [220, 331, 443].map((f, i) => ({wave: "sine", f: [f, f * 1.5], t: 0.8, a: 0.12, d: 2, gain: 0.35, vib: [14, 0.02]}))}},
+  {id: "warp", kind: "game", name: t("Teleport", "Teletransporte", "Teletransporte"), synth: {wave: "sine", f: [200, 2400], t: 0.7, d: 1, gain: 0.5, vib: [32, 0.18]}},
+  {id: "fire", kind: "game", name: t("Fire breath", "Sopro de fogo", "Aliento de fuego"), synth: {parts: [{wave: "noise", f: [700, 2600], t: 0.9, a: 0.12, d: 2, gain: 0.7, low: 0.5}, {wave: "saw", f: [70, 55], t: 0.8, a: 0.1, d: 2, gain: 0.3, low: 0.7}]}},
+  {id: "sword", kind: "game", name: t("Sword", "Espada", "Espada"), synth: {parts: [{wave: "noise", f: [9000, 2500], t: 0.18, a: 0.03, d: 4, gain: 0.5}, {wave: "triangle", f: [2900, 2750], t: 0.4, d: 7, gain: 0.35, at: 0.07}, {wave: "sine", f: [4370], t: 0.35, d: 7, gain: 0.2, at: 0.07}]}},
+  # ---------- voices and animals
+  {id: "bark", kind: "voice", name: t("Bark", "Latido", "Ladrido"), synth: {parts: [0, 0.24].flatMap(at => [{wave: "saw", f: [420, 230], t: 0.13, a: 0.012, d: 2, gain: 0.5, low: 0.55, at: at}, {wave: "noise", f: [2400, 900], t: 0.09, d: 4, gain: 0.3, at: at}])}},
+  {id: "chirp", kind: "voice", name: t("Bird", "Passarinho", "Pajarito"), synth: {parts: [0, 0.13, 0.26, 0.45, 0.56].map((at, i) => ({wave: "sine", f: i % 2 == 0 ? [2600, 3700] : [3600, 2700], t: 0.1, a: 0.012, d: 1.4, gain: 0.45, at: at}))}},
+  {id: "duck", kind: "voice", name: t("Duck", "Pato", "Pato"), synth: {parts: [0, 0.22].map(at => ({wave: "saw", f: [330, 250], t: 0.16, a: 0.01, d: 1.5, gain: 0.5, low: 0.35, at: at, vib: [38, 0.09]}))}},
+  {id: "cow", kind: "voice", name: t("Cow", "Vaca", "Vaca"), synth: {parts: [{wave: "saw", f: [130, 175], t: 0.4, a: 0.1, d: 0.3, gain: 0.55, low: 0.82}, {wave: "saw", f: [175, 118], t: 0.9, a: 0.02, d: 1.4, gain: 0.55, low: 0.8, at: 0.38}]}},
+  {id: "sheep", kind: "voice", name: t("Sheep", "Ovelha", "Oveja"), synth: {wave: "saw", f: [430, 370], t: 0.8, a: 0.05, d: 1, gain: 0.45, low: 0.6, vib: [11, 0.07]}},
+  {id: "pig", kind: "voice", name: t("Pig", "Porco", "Cerdo"), synth: {parts: [0, 0.22, 0.4].map(at => ({wave: "noise", f: [420, 240], t: 0.15, a: 0.02, d: 1.6, gain: 0.8, at: at}))}},
+  {id: "rooster", kind: "voice", name: t("Rooster", "Galo", "Gallo"), synth: {parts: [[0, 520, 700, 0.18], [0.22, 700, 760, 0.16], [0.42, 860, 1020, 0.3], [0.72, 1020, 560, 0.75]].map(p => ({wave: "saw", f: [p[1], p[2]], t: p[3], a: 0.02, d: 0.7, gain: 0.4, low: 0.5, at: p[0], vib: [22, 0.03]}))}},
+  {id: "horse", kind: "voice", name: t("Horse", "Cavalo", "Caballo"), synth: {parts: [{wave: "saw", f: [900, 1300], t: 0.35, a: 0.05, d: 0.4, gain: 0.35, low: 0.5, vib: [18, 0.07]}, {wave: "saw", f: [1300, 420], t: 0.9, a: 0.01, d: 1.4, gain: 0.35, low: 0.5, at: 0.33, vib: [15, 0.1]}]}},
+  {id: "frog", kind: "voice", name: t("Frog", "Sapo", "Rana"), synth: {parts: [0, 0.3].map(at => ({wave: "square", f: [120, 190], t: 0.2, a: 0.02, d: 1, gain: 0.5, low: 0.6, at: at, vib: [46, 0.2]}))}},
+  {id: "owl", kind: "voice", name: t("Owl", "Coruja", "Búho"), synth: {parts: [[0, 0.2], [0.35, 0.55]].map(p => ({wave: "sine", f: [390, 350], t: p[1], a: 0.05, d: 1, gain: 0.6, at: p[0], vib: [6, 0.02]}))}},
+  {id: "monkey", kind: "voice", name: t("Monkey", "Macaco", "Mono"), synth: {parts: [0, 0.14, 0.28, 0.4, 0.5].map((at, i) => ({wave: "triangle", f: [480 + i * 90, 760 + i * 130], t: 0.12, a: 0.01, d: 1, gain: 0.55, at: at}))}},
+  {id: "lion", kind: "voice", name: t("Roar", "Rugido", "Rugido"), synth: {parts: [{wave: "saw", f: [110, 62], t: 1.3, a: 0.16, d: 1.6, gain: 0.6, low: 0.55, vib: [27, 0.12]}, {wave: "noise", f: [900, 420], t: 1.2, a: 0.14, d: 2, gain: 0.4, low: 0.4}]}},
+  {id: "giggle", kind: "voice", name: t("Giggle", "Risadinha", "Risita"), synth: {parts: [0, 0.12, 0.24, 0.36, 0.48].map((at, i) => ({wave: "triangle", f: [760 - i * 50, 620 - i * 50], t: 0.09, a: 0.01, d: 1.4, gain: 0.6, at: at}))}},
+  {id: "monster", kind: "voice", name: t("Monster", "Monstro", "Monstruo"), synth: {parts: [{wave: "saw", f: [84, 58], t: 1.1, a: 0.08, d: 1.4, gain: 0.6, low: 0.6, vib: [7, 0.12]}, {wave: "square", f: [63, 44], t: 1.1, a: 0.08, d: 1.4, gain: 0.4, low: 0.6}]}},
+  {id: "crowd", kind: "voice", name: t("Crowd cheering", "Torcida", "Público"), synth: {parts: [{wave: "noise", f: [1500, 1900], t: 2.4, a: 0.4, d: 1.4, gain: 0.45, low: 0.35}, ...[330, 415, 494, 587, 660].map((f, i) => ({wave: "saw", f: [f * 0.9, f], t: 2, a: 0.35, d: 1.5, gain: 0.1, low: 0.6, vib: [5 + i, 0.02], at: i * 0.07}))]}},
+  {id: "applause", kind: "voice", name: t("Applause", "Aplausos", "Aplausos"), synth: {parts: [...Array(42).keys()].map(i => ({wave: "noise", f: [2600 + (i * 137) % 1900], t: 0.05, d: 5, gain: 0.32 - i * 0.004, seed: 5 + i * 31, at: 0.02 + i * 0.047 + ((i * 53) % 17) / 700}))}},
+  # ---------- nature
+  {id: "rain", kind: "nature", name: t("Rain", "Chuva", "Lluvia"), synth: {parts: [{wave: "noise", f: [12000, 11000], t: 3, a: 0.5, d: 0.5, gain: 0.2}, {wave: "noise", f: [3500, 3300], t: 3, a: 0.5, d: 0.5, gain: 0.12, seed: 21}]}},
+  {id: "thunder", kind: "nature", name: t("Thunder", "Trovão", "Trueno"), synth: {parts: [{wave: "noise", f: [4500, 300], t: 0.35, d: 4, gain: 0.7}, {wave: "noise", f: [420, 90], t: 2.4, a: 0.05, d: 3, gain: 1, low: 0.4, at: 0.08}]}},
+  {id: "splash", kind: "nature", name: t("Splash", "Mergulho", "Chapuzón"), synth: {parts: [{wave: "noise", f: [2200, 6500], t: 0.55, a: 0.01, d: 4, gain: 0.55}, {wave: "sine", f: [300, 900], t: 0.12, d: 2, gain: 0.4, at: 0.22}, {wave: "sine", f: [420, 1100], t: 0.1, d: 2, gain: 0.35, at: 0.38}]}},
+  {id: "waves", kind: "nature", name: t("Sea waves", "Ondas do mar", "Olas del mar"), synth: {parts: [{wave: "noise", f: [1800, 5200], t: 1.7, a: 1.2, d: 0.8, gain: 0.35, low: 0.4}, {wave: "noise", f: [5200, 1500], t: 1.8, a: 0.1, d: 2.6, gain: 0.35, low: 0.4, at: 1.5, seed: 33}]}},
+  {id: "drop", kind: "nature", name: t("Drop", "Gota", "Gota"), synth: {wave: "sine", f: [520, 1500], t: 0.1, d: 3, gain: 0.7}},
+  {id: "cricket", kind: "nature", name: t("Cricket", "Grilo", "Grillo"), synth: {parts: [0, 0.07, 0.14, 0.55, 0.62, 0.69].map(at => ({wave: "sine", f: [4300], t: 0.05, a: 0.008, d: 1.5, gain: 0.4, at: at, vib: [90, 0.04]}))}},
+  # ---------- things
+  {id: "door", kind: "object", name: t("Door", "Porta", "Puerta"), synth: {parts: [{wave: "saw", f: [190, 330], t: 0.5, a: 0.06, d: 0.6, gain: 0.22, low: 0.5, vib: [30, 0.12]}, {wave: "noise", f: [700, 260], t: 0.16, d: 5, gain: 0.8, low: 0.3, at: 0.55}]}},
+  {id: "knock", kind: "object", name: t("Knock knock", "Toc toc", "Toc toc"), synth: {parts: [0, 0.18, 0.36].flatMap(at => [{wave: "sine", f: [230, 130], t: 0.09, d: 5, gain: 0.8, at: at}, {wave: "noise", f: [1800], t: 0.03, d: 5, gain: 0.3, at: at}])}},
+  {id: "phone", kind: "object", name: t("Phone", "Telefone", "Teléfono"), synth: {parts: [0, 0.5].flatMap(at => [{wave: "sine", f: [1400], t: 0.38, d: 0.3, gain: 0.35, at: at, vib: [22, 0.09]}, {wave: "sine", f: [1750], t: 0.38, d: 0.3, gain: 0.25, at: at, vib: [22, 0.09]}])}},
+  {id: "car", kind: "object", name: t("Horn", "Buzina", "Bocina"), synth: {parts: [0, 0.3].flatMap(at => [{wave: "saw", f: [415], t: at == 0 ? 0.18 : 0.45, d: 0.3, gain: 0.25, low: 0.3, at: at}, {wave: "saw", f: [523], t: at == 0 ? 0.18 : 0.45, d: 0.3, gain: 0.25, low: 0.3, at: at}])}},
+  {id: "siren", kind: "object", name: t("Siren", "Sirene", "Sirena"), synth: {parts: [0, 0.6, 1.2].flatMap(at => [{wave: "triangle", f: [560, 1050], t: 0.3, a: 0.01, d: 0.1, gain: 0.45, at: at}, {wave: "triangle", f: [1050, 560], t: 0.3, a: 0.01, d: 0.1, gain: 0.45, at: at + 0.3}])}},
+  {id: "train", kind: "object", name: t("Train", "Trem", "Tren"), synth: {parts: [[0, 0.3], [0.42, 0.9]].flatMap(p => [392, 494, 587].map(f => ({wave: "square", f: [f, f * 0.98], t: p[1], a: 0.04, d: 0.7, gain: 0.14, low: 0.4, at: p[0]})))}},
+  {id: "camera", kind: "object", name: t("Camera", "Foto", "Foto"), synth: {parts: [{wave: "noise", f: [7000], t: 0.03, d: 4, gain: 0.6}, {wave: "noise", f: [4200], t: 0.05, d: 4, gain: 0.5, at: 0.09}]}},
+  {id: "glass", kind: "object", name: t("Broken glass", "Vidro quebrando", "Vidrio roto"), synth: {parts: [{wave: "noise", f: [11000, 5000], t: 0.2, d: 5, gain: 0.5}, ...[2100, 3300, 4700, 2800, 5600].map((f, i) => ({wave: "sine", f: [f, f * 0.96], t: 0.35, d: 6, gain: 0.25, at: 0.03 + i * 0.05}))]}},
+  {id: "crunch", kind: "object", name: t("Crunch", "Mordida", "Mordisco"), synth: {parts: [0, 0.07, 0.13].map((at, i) => ({wave: "noise", f: [2600 - i * 500, 1200], t: 0.07, d: 3, gain: 0.7, at: at, seed: 9 + i}))}},
+  {id: "key", kind: "object", name: t("Keys", "Chaves", "Llaves"), synth: {parts: [0, 0.06, 0.14, 0.2].map((at, i) => ({wave: "sine", f: [[3100, 3900, 2700, 4400][i]], t: 0.16, d: 6, gain: 0.35, at: at}))}},
+  {id: "type", kind: "object", name: t("Typing", "Digitando", "Tecleando"), synth: {parts: [0, 0.11, 0.2, 0.34, 0.43].map((at, i) => ({wave: "noise", f: [3800 + (i * 700) % 1500], t: 0.025, d: 4, gain: 0.6, at: at, seed: 3 + i}))}},
+  {id: "whistle", kind: "object", name: t("Referee whistle", "Apito do juiz", "Silbato"), synth: {parts: [{wave: "sine", f: [2300], t: 0.6, a: 0.01, d: 0.4, gain: 0.45, vib: [34, 0.05]}, {wave: "noise", f: [9000], t: 0.6, a: 0.01, d: 0.4, gain: 0.08}]}},
+  # ---------- funny
+  {id: "slide", kind: "funny", name: t("Slide whistle", "Apito de êmbolo", "Silbato de émbolo"), synth: {wave: "sine", f: [420, 1700], t: 0.65, a: 0.03, d: 0.4, gain: 0.55, vib: [7, 0.02]}},
+  {id: "raspberry", kind: "funny", name: t("Raspberry", "Pum", "Pedorreta"), synth: {wave: "saw", f: [95, 62], t: 0.55, a: 0.02, d: 1, gain: 0.7, low: 0.5, vib: [31, 0.35]}},
+  {id: "drumroll", kind: "funny", name: t("Drum roll", "Rufar de tambores", "Redoble"), synth: {parts: [...[...Array(20).keys()].map(i => ({wave: "noise", f: [5200], t: 0.06, d: 4, gain: 0.18 + i * 0.014, at: i * 0.055, seed: 3 + i})), {wave: "noise", f: [12000], t: 0.9, d: 4, gain: 0.5, at: 1.12}, {wave: "sine", f: [140, 45], t: 0.3, d: 4, gain: 0.8, at: 1.12}]}},
+  {id: "tada", kind: "funny", name: t("Ta-da", "Tchã-ram", "Tachán"), synth: {parts: [[0, 0.14], [0.18, 0.9]].flatMap(p => [523, 659, 784, 1047].map(f => ({wave: "saw", f: [f], t: p[1], a: 0.012, d: 1.6, gain: 0.17, low: 0.45, at: p[0]})))}},
+  {id: "sad", kind: "funny", name: t("Sad trombone", "Trombone triste", "Trombón triste"), synth: {parts: [[0, 311, 300, 0.28], [0.32, 294, 284, 0.28], [0.64, 277, 268, 0.28], [0.96, 262, 225, 1]].map(p => ({wave: "saw", f: [p[1], p[2]], t: p[3], a: 0.03, d: 0.6, gain: 0.4, low: 0.7, at: p[0], vib: [p[3] > 0.5 ? 6 : 0, 0.03]}))}},
+  {id: "ufo", kind: "funny", name: t("Flying saucer", "Disco voador", "Platillo volador"), synth: {wave: "sine", f: [620, 700], t: 1.8, a: 0.15, d: 0.5, gain: 0.5, vib: [6.5, 0.22]}},
+  {id: "squeak", kind: "funny", name: t("Squeaky toy", "Brinquedo apertado", "Juguete chillón"), synth: {parts: [{wave: "triangle", f: [900, 1900], t: 0.12, a: 0.02, d: 0.6, gain: 0.6}, {wave: "triangle", f: [1900, 800], t: 0.16, a: 0.01, d: 1, gain: 0.6, at: 0.13}]}},
 ]
+pub let SOUND_KINDS = ["game", "voice", "nature", "object", "funny"]

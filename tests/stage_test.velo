@@ -12,7 +12,7 @@ use "../src/cordel/core/check" { check }
 let P = {
   scenes: [{id: "s1", name: "Sky"}, {id: "s2", name: "Sea"}], messages: [{id: "m1", name: "go"}], stage: {id: "stage", sounds: [{id: "z1", name: "wind"}]},
   vars: [{id: "v1", name: "score", key: "score", kind: "value"}, {id: "v2", name: "lives", key: "lives", kind: "value", of: "a1"}, {id: "l1", name: "names", key: "names", kind: "list"}],
-  actors: [{id: "a1", name: "Cat \"x\"", costumes: [{id: "c1", name: "one"}], sounds: [{id: "z2", name: "meow"}]}, {id: "a2", name: "Dog", costumes: []}],
+  actors: [{id: "a1", name: "Cat \"x\"", costumes: [{id: "c1", name: "one"}, {id: "c2", name: "walk 1"}, {id: "c3", name: "walk 2"}], sounds: [{id: "z2", name: "meow"}]}, {id: "a2", name: "Dog", costumes: []}],
 }
 let now = {actor: P.actors[0]}
 let kit = stage_kit({project: () => P, actor: () => now.actor, make: (k, f) => nil})
@@ -100,6 +100,74 @@ test.run("tunes, sounds and small helpers", () => {
   let s = unpack_pcm(pack_pcm(make_sound({wave: "sine", f: [440], t: 0.05})))
   test.equal(s.length, 1103)
 })
+use "../src/stage/actor" { animations, Actor }
+use "../src/stage/songs" { make_song, read_chords, read_song, song_beats, song_seconds }
+use "../src/studio/songbook" { SONGS, MOODS, invent_song }
+use "../src/studio/library" { ACTORS, KINDS, SCENES, SOUNDS, SOUND_KINDS }
+let once = list => set(list).size == list.length
+test.run("the library: names in three languages, no repeated ids, a drawing for everybody", () => {
+  for list in [ACTORS, SCENES, SOUNDS, SONGS] {
+    test.ok(once(list.map(x => x.id)))
+    for x in list { for l in ["en", "pt", "es"] { test.ok(is_str(x.name[l]) and x.name[l] != "") } }
+  }
+  for a in ACTORS {
+    test.ok(KINDS.includes(a.kind))
+    let c = a.costumes()
+    test.ok(c.length > 0 and once(c.map(x => is_str(x.name) ? x.name : x.name.en)))
+    for x in c {
+      test.ok(x.art.shapes.length > 0)
+      # a wrong sum in a drawing would leave a word like NaN in it
+      test.ok(not RegExp("NaN|undefined|null,null|Infinity").test(JSON.stringify(x.art)))
+    }
+  }
+  for s in SCENES { test.ok(not RegExp("NaN|undefined").test(JSON.stringify(s.shapes()))) }
+  for s in SOUNDS { test.ok(SOUND_KINDS.includes(s.kind) and make_sound(s.synth).some(v => abs(v) > 0.05)) }
+})
+test.run("animations are costumes with the same name and a number", () => {
+  test.equal(animations([{name: "stand"}, {name: "walk 1"}, {name: "jump"}, {name: "walk 2"}, {name: "7"}]), {walk: [1, 3]})
+  let game = {time: 0, dirty: false}
+  let a = Actor(game, {def: {costumes: ["stand", "walk 1", "walk 2", "walk 3"].map(n => ({name: n}))}, data: {}})
+  let seen = []
+  for i in 0..6 {
+    a.animate("walk", 10)
+    game.time = i * 0.1
+    a.show_frame()
+    seen.push(a.costume)
+  }
+  test.equal(seen, [1, 2, 3, 1, 2, 3])
+  a.set_costume(0)
+  test.equal([a.costume, a.anim], [0, nil])
+  a.animate("walk", 10, true)
+  game.time += 0.35
+  a.show_frame()
+  test.equal(a.anim, nil)
+})
+test.run("songs: every bar is full, and chords follow the music", () => {
+  test.equal(read_chords("C Am:2 G7:2", 4).map(c => c.beats), [4, 2, 2])
+  let full = (id, song) => {
+    let bar = song.bar ?? 4
+    for k, part in song.parts {
+      let n = read_chords(part.chords, bar).length
+      for x in ["lead", "second"] {
+        if part[x] == nil { continue }
+        let bars = part[x].split("|")
+        if bars.length != n or bars.some(b => abs(read_tune(b).reduce((m, t) => m + t.beats, 0) * (song.unit ?? 0.5) - bar) > 0.01) { throw Error("{id} {k} {x}") }
+      }
+    }
+    for n in read_song(song) { if n.t < 0 or n.t > song_beats(song) + 1 or (n.d == nil and (n.n < 20 or n.n > 110)) { throw Error("{id}: a note out of place") } }
+  }
+  for s in SONGS {
+    test.ok(MOODS.includes(s.mood))
+    full(s.id, s.song)
+  }
+  for m in MOODS { for i in 0..25 { full("{m} {i}", invent_song(m, i)) } }
+})
+let short = {bpm: 240, form: "A", lead: {i: "chip"}, comp: {i: "piano", p: "x.x."}, bass: {i: "bass", p: "1.5."}, drums: {kick: "x..."}, parts: {A: {chords: "C", lead: "C5 E5 G5:2 -:4"}}}
+let points = await make_song(short)
+test.run("a song has the right length, is not silent and does not break the speakers", () => {
+  test.equal(points.length, Math.round(song_seconds(short) * 22050))
+  test.ok(points.some(v => abs(v) > 0.1) and points.every(v => abs(v) < 0.97))
+})
 use "../src/cordel/core/to_blocks" { code_to_doc }
 let SAMPLE = """
 use random
@@ -136,6 +204,15 @@ actor.on_flag(async fn(me) \{
   await me.glide(1, me.of("x", "Dog"), 0, "spring")
   me.wear("next")
   await me.tune("C4 E4 G4:2")
+  me.animate("walk", 8)
+  await me.animate_once("every", 12)
+  me.stop_animation()
+  me.music("wind")
+  me.music_volume = 40
+  me.music_speed = 120
+  await me.music_fade(0, 2)
+  me.music_pause()
+  me.say(me.music_beat)
   me.send("go")
   me.scene("Sea", "fade")
   await me.stop("all")

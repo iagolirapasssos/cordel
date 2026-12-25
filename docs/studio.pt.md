@@ -10,16 +10,18 @@ No Cordel Studio você faz jogos e histórias com blocos. Tudo fica no seu naveg
 4. Clique em **Pôr um ator** e escolha alguém da biblioteca. Cada ator tem os próprios blocos.
 5. Dê um nome ao projeto, no alto. Ele é salvo neste navegador enquanto você trabalha.
 
-O botão **Exemplos** tem 37 jogos completos. Abra um, jogue e mude os números para ver o que acontece. É o jeito mais rápido de aprender.
+O botão **Exemplos** tem 40 jogos completos. Abra um, jogue e mude os números para ver o que acontece. É o jeito mais rápido de aprender.
 
 ## O palco
 
-O meio do palco é x 0, y 0. No formato clássico, x vai de -240 a 240 e y de -180 a 180. No menu você escolhe um palco largo, de celular ou quadrado.
+O meio do palco é x 0, y 0. No formato clássico, x vai de -240 a 240 e y de -180 a 180.
 
 - Arraste um ator no palco para mudar o lugar dele. O lugar, o tamanho e a direção estão nas caixas embaixo.
 - O olho mostra ou esconde o ator quando o jogo começa.
 - **Todas as cenas** diz em que cenas o ator aparece.
 - Clique em uma cena para ver os blocos do próprio palco.
+- O botão com **4:3** muda o formato do palco: 4:3, 16:9 (televisão), 9:16 (celular), 4:5 e quadrado. As cenas e os atores acompanham.
+- Os três botões ao lado deixam o palco grande, pequeno ou minimizado, para sobrar mais espaço para os blocos. Ao jogar, ele volta.
 
 ## Blocos que começam coisas
 
@@ -34,11 +36,21 @@ Um programa precisa de um cartão de topo redondo para começar: quando o jogo c
 
 Cada ator tem fantasias, e cada cena é um desenho. Em **Desenhos** há ferramentas para desenhar à mão, linhas, retângulos, círculos, triângulos, estrelas e texto. Cada forma pode ser movida, girada, esticada e pintada de novo depois. Você também pode pôr uma imagem do computador. A cruzinha é o ponto em volta do qual o ator gira.
 
+## Animações
+
+Muitos atores da biblioteca vêm com vários desenhos: os que têm um número no canto se mexem quando você aponta para eles. As fantasias **andar 1**, **andar 2**, **andar 3** são a animação **andar**. O bloco **tocar a animação** (gaveta **Aparência**) mostra uma depois da outra, e pode ficar dentro de um laço. Dê nomes assim às suas fantasias e elas também viram animação.
+
 ## Sons e música
 
-Em **Sons** você escolhe da biblioteca, grava com o microfone, abre um arquivo ou inventa um efeito. Arraste sobre a onda para escolher um pedaço e depois corte ou mude: mais rápido, mais devagar, eco, de trás para frente, robô.
+Em **Sons** você escolhe entre 24 músicas e 75 efeitos, grava com o microfone, abre um arquivo, ou inventa um efeito ou uma música inteira. Num efeito, arraste sobre a onda para escolher um pedaço e depois corte ou mude: mais rápido, mais devagar, eco, de trás para frente, robô.
 
-Ligue a extensão **Música** para tocar 16 instrumentos e 13 percussões no ritmo.
+Uma música tem uma **mesa de som**: andamento, tom, o volume e o instrumento de cada parte, e até as notas. O botão **Tocar no jogo** põe os blocos para você. Os blocos de música ficam na gaveta **Som**:
+
+- **Tocar a música sem parar**, ou até o fim. Toca uma por vez, e o jogo continua.
+- Parar, pausar e continuar. Mude o volume e a velocidade, ou baixe o volume aos poucos.
+- **Batida da música** diz em que ponto a música está, para danças e jogos de ritmo. O exemplo **Pista de dança** usa isso.
+
+Ligue a extensão **Música** para tocar as suas próprias notas, com 16 instrumentos e 13 percussões no ritmo.
 
 ## Extensões
 

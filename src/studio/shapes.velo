@@ -1,0 +1,54 @@
+# Brushes for the drawings of the library: every shape has the same dark outline.
+use math { cos, sin }
+
+pub let INK = "#2b2140"
+
+pub fn oval(x, y, w, hh, fill, more = nil) = {k: "oval", x: x, y: y, w: w, h: hh, fill: fill, stroke: INK, width: 3, ...(more ?? {})}
+pub fn rect(x, y, w, hh, r, fill, more = nil) = {k: "rect", x: x, y: y, w: w, h: hh, r: r, fill: fill, stroke: INK, width: 3, ...(more ?? {})}
+pub fn path(d, fill, more = nil) = {k: "path", d: d, fill: fill, stroke: INK, width: 3, ...(more ?? {})}
+pub let soft = {stroke: nil, width: 0}
+pub fn line(d, color = INK, width = 3) = {k: "path", d: d, stroke: color, width: width}
+pub fn eye(x, y, s = 1) = [oval(x, y, 7 * s, 10 * s, INK, soft), oval(x + 1.2 * s, y - 2.2 * s, 2.6 * s, 3 * s, "#fff", soft)]
+pub fn move(shapes, dx, dy = 0, rot = 0) = shapes.map(s => ({...s, x: (s.x ?? 0) + dx, y: (s.y ?? 0) + dy, rot: (s.rot ?? 0) + rot}))
+pub fn star(n, r1, r2, turn = 0) {
+  var d = ""
+  for i in 0..n * 2 {
+    let r = i % 2 == 0 ? r1 : r2
+    let a = pi * i / n - pi / 2 + turn
+    d += "{i == 0 ? "M" : "L"}{round(cos(a) * r, 1)} {round(sin(a) * r, 1)}"
+  }
+  return d + "Z"
+}
+
+# A leg or an arm: two pieces with a joint. a: angle of the first piece (0 is down, positive goes to
+# the right), bend: how much the second piece folds. Gives {shapes, x, y}: x, y is where it ends.
+pub fn limb(x, y, long, a, bend, width, color) {
+  let r = pi / 180
+  let x1 = x + sin(a * r) * long / 2
+  let y1 = y + cos(a * r) * long / 2
+  let x2 = x1 + sin((a - bend) * r) * long / 2
+  let y2 = y1 + cos((a - bend) * r) * long / 2
+  let d = "M{round(x, 1)} {round(y, 1)} L{round(x1, 1)} {round(y1, 1)} L{round(x2, 1)} {round(y2, 1)}"
+  return {shapes: [line(d, INK, width + 5), line(d, color, width)], x: round(x2, 1), y: round(y2, 1)}
+}
+pub fn t(en, pt, es) = {en: en, pt: pt, es: es}
+# Names of animations. "walk 1", "walk 2"... are the drawings of the animation "walk".
+pub let ANIM = {
+  stand: t("stand", "parado", "quieto"), blink: t("blink", "piscar", "parpadear"), walk: t("walk", "andar", "andar"), run: t("run", "correr", "correr"), jump: t("jump", "pular", "saltar"), fly: t("fly", "voar", "volar"), swim: t("swim", "nadar", "nadar"),
+  attack: t("attack", "atacar", "atacar"), cheer: t("cheer", "festejar", "festejar"), sleep: t("sleep", "dormir", "dormir"), talk: t("talk", "falar", "hablar"), roll: t("roll", "rolar", "rodar"), hurt: t("hurt", "machucado", "herido"), spin: t("spin", "girar", "girar"), shine: t("shine", "brilhar", "brillar"), burn: t("burn", "queimar", "arder"),
+}
+# frames(["stand", 1, "walk", 4], fn(kind, i)) -> costumes with names in three languages
+pub fn frames(plan, draw) {
+  let out = []
+  var k = 0
+  while k < plan.length {
+    let kind = plan[k]
+    let n = plan[k + 1]
+    for i in 0..n {
+      let name = n == 1 ? ANIM[kind] : {en: "{ANIM[kind].en} {i + 1}", pt: "{ANIM[kind].pt} {i + 1}", es: "{ANIM[kind].es} {i + 1}"}
+      out.push({name: name, art: {shapes: draw(kind, i)}})
+    }
+    k += 2
+  }
+  return out
+}

@@ -3,7 +3,7 @@ use "../cordel/view/editor" { Editor }
 use "../cordel/view/el" { h, icon, icon_button }
 use "../cordel/core/history" { History }
 use "../cordel/core/util" { uid, clone, pick }
-use "../cordel/core/doc" { new_doc }
+use "../cordel/core/doc" { new_doc, put_thread }
 use "../cordel/core/generate" { generate }
 use "../cordel/core/to_blocks" { code_to_doc }
 use "../cordel/themes" { THEMES }
@@ -175,6 +175,15 @@ pub class Studio {
   fn touched() {
     self.fresh_bar()
     self.keep_soon()
+  }
+  # More blocks for the actor being programmed, below the ones it has. They can be undone.
+  fn add_code(code) {
+    let made = code_to_doc(self.kit, code)
+    self.ed.change("add", doc => {
+      let sheet = doc.sheets[0]
+      let low = sheet.threads.length == 0 ? 0 : max(...sheet.threads.map(t => t.y + 60 + count(t.blocks) * 44))
+      for t in made.sheets[0].threads { put_thread(sheet, 40, low + 40, t.blocks) }
+    })
   }
   # Something else in the project changed: actors, drawings, names. names: menus of blocks show them.
   fn changed(o = {}) {
@@ -538,3 +547,4 @@ pub class Studio {
     i.click()
   }
 }
+fn count(list) = list.reduce((n, b) => n + 1 + values(b.bodies ?? {}).reduce((m, l) => m + 1 + count(l), 0), 0)

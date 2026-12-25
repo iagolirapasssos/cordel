@@ -5,7 +5,7 @@ fn key(n) = [{k: "rect", x: 0, y: 0, w: 44, h: 130, r: 8, fill: "#ffffff", strok
 fn planet() = [{k: "oval", x: 0, y: 0, w: 900, h: 260, fill: "#adb5bd", stroke: "#495057", width: 4}, {k: "oval", x: -120, y: -70, w: 70, h: 20, fill: "#868e96"}, {k: "oval", x: 90, y: -88, w: 46, h: 13, fill: "#868e96"}, {k: "rect", x: 0, y: -132, w: 90, h: 10, r: 4, fill: "#51cf66", stroke: "#1b4d2b", width: 2}]
 
 pub let CREATE = [
-  {id: "legend", title: ["The moon's friend", "O amigo da lua", "El amigo de la luna"], about: ["A story with scenes, voices of characters and a choice.", "Uma história com cenas, conversa e uma escolha.", "Una historia con escenas, diálogo y una elección."],
+  {id: "legend", music: "lullaby", title: ["The moon's friend", "O amigo da lua", "El amigo de la luna"], about: ["A story with scenes, voices of characters and a choice.", "Uma história com cenas, conversa e uma escolha.", "Una historia con escenas, diálogo y una elección."],
     vars: {}, scenes: ["sertao", "city", "space"],
     actors: [
       {as: "nara", x: -150, y: -80, size: 100, sounds: ["step"], code: r"""
@@ -91,7 +91,7 @@ actor.on_message("[[3. balloon|3. balao|3. globo]]", async fn(me) {
 """},
     ]},
 
-  {id: "atelier", title: ["Little atelier", "Pequeno ateliê", "Pequeño taller"], about: ["Draw with the pointer. Keys 1 to 5 change the color, C clears.", "Desenhe com o ponteiro. As teclas 1 a 5 mudam a cor, C limpa.", "Dibuja con el puntero. Las teclas 1 a 5 cambian el color, C borra."],
+  {id: "atelier", music: "thinking", title: ["Little atelier", "Pequeno ateliê", "Pequeño taller"], about: ["Draw with the pointer. Keys 1 to 5 change the color, C clears.", "Desenhe com o ponteiro. As teclas 1 a 5 mudam a cor, C limpa.", "Dibuja con el puntero. Las teclas 1 a 5 cambian el color, C borra."],
     vars: {width: {look: "slider", range: [1, 40], value: 8}}, ext: ["pen"], scenes: ["white"],
     actors: [
       {name: ["Brush", "Pincel", "Pincel"], key: "brush", art: [{k: "oval", x: 0, y: 0, w: 12, h: 12, fill: "#e64980", stroke: "#ffffff", width: 2}], turns: "none", sounds: ["pop"], code: r"""
@@ -134,7 +134,7 @@ actor.on_key("c", async fn(me) {
 """},
     ]},
 
-  {id: "flowers", title: ["Turtle garden", "Jardim de traços", "Jardín de trazos"], about: ["Loops that draw flowers, one after the other.", "Repetições que desenham flores, uma depois da outra.", "Bucles que dibujan flores, una tras otra."],
+  {id: "flowers", music: "ocean", title: ["Turtle garden", "Jardim de traços", "Jardín de trazos"], about: ["Loops that draw flowers, one after the other.", "Repetições que desenham flores, uma depois da outra.", "Bucles que dibujan flores, una tras otra."],
     vars: {}, ext: ["pen"], scenes: ["dark"],
     actors: [
       {as: "butterfly", size: 28, code: r"""
@@ -285,7 +285,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "pet", title: ["Take care of Porridge", "Cuide do Mingau", "Cuida a Mingau"], about: ["Feed, play and rest. Porridge remembers you next time.", "Dê comida, brinque e descanse. Ele lembra de você na próxima vez.", "Dale comida, juega y descansa. Te recordará la próxima vez."],
+  {id: "pet", music: "stroll", title: ["Take care of Porridge", "Cuide do Mingau", "Cuida a Mingau"], about: ["Feed, play and rest. Porridge remembers you next time.", "Dê comida, brinque e descanse. Ele lembra de você na próxima vez.", "Dale comida, juega y descansa. Te recordará la próxima vez."],
     vars: {food: {look: "bar", range: [0, 100]}, joy: {look: "bar", range: [0, 100]}, days: {}}, ext: ["memory"], scenes: ["room"],
     actors: [
       {as: "cat", x: 0, y: -50, size: 130, turns: "none", sounds: ["meow", "boing"], code: r"""
@@ -353,7 +353,7 @@ actor.on_click(async fn(me) {
 """},
     ]},
 
-  {id: "factory", title: ["Coin factory", "Fábrica de moedas", "Fábrica de monedas"], about: ["Click the coin, buy helpers. It saves by itself.", "Clique na moeda, compre ajudantes. Salva sozinho.", "Haz clic en la moneda, compra ayudantes. Se guarda solo."],
+  {id: "factory", music: "arcade", title: ["Coin factory", "Fábrica de moedas", "Fábrica de monedas"], about: ["Click the coin, buy helpers. It saves by itself.", "Clique na moeda, compre ajudantes. Salva sozinho.", "Haz clic en la moneda, compra ayudantes. Se guarda solo."],
     vars: {coins: {look: "big"}, helpers: {}, price: {}}, ext: ["memory"], scenes: ["cave"],
     actors: [
       {as: "coin", x: -70, y: -10, size: 260, turns: "none", sounds: ["coin"], code: r"""
@@ -406,7 +406,7 @@ actor.on_click(async fn(me) {
 """},
     ]},
 
-  {id: "explorer", title: ["Nara the explorer", "Nara exploradora", "Nara exploradora"], about: ["A world bigger than the screen. Find the eight stars.", "Um mundo maior que a tela. Ache as oito estrelas.", "Un mundo más grande que la pantalla. Encuentra las ocho estrellas."],
+  {id: "explorer", music: "castle", title: ["Nara the explorer", "Nara exploradora", "Nara exploradora"], about: ["A world bigger than the screen. Find the eight stars.", "Um mundo maior que a tela. Ache as oito estrelas.", "Un mundo más grande que la pantalla. Encuentra las ocho estrellas."],
     vars: {stars: {}}, ext: ["camera"], scenes: [{key: "world", name: ["Meadow", "Campina", "Pradera"], fill: "#8fd18a", moves: "near", shapes: [{k: "path", d: "M-200 -120l6 -16 6 16zM-90 60l6 -16 6 16zM40 -60l6 -16 6 16zM170 110l6 -16 6 16zM120 -140l6 -16 6 16zM-170 140l6 -16 6 16z", fill: "#5fae5c"}, {k: "oval", x: 90, y: 30, w: 12, h: 12, fill: "#ffd43b"}, {k: "oval", x: -140, y: -40, w: 12, h: 12, fill: "#ff8787"}, {k: "oval", x: -20, y: 130, w: 12, h: 12, fill: "#ffffff"}]}],
     actors: [
       {as: "tree", x: 0, y: 90, size: 110, code: r"""
@@ -494,7 +494,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "lander", title: ["Moon landing", "Pouso na Lua", "Alunizaje"], about: ["Land softly on the green mark. Watch the fuel.", "Pouse de leve na marca verde. Olhe o combustível.", "Aterriza suave en la marca verde. Mira el combustible."],
+  {id: "lander", music: "space", title: ["Moon landing", "Pouso na Lua", "Alunizaje"], about: ["Land softly on the green mark. Watch the fuel.", "Pouse de leve na marca verde. Olhe o combustível.", "Aterriza suave en la marca verde. Mira el combustible."],
     vars: {fuel: {look: "bar", range: [0, 100]}, falling: {}}, ext: ["physics", "camera"], scenes: ["space"],
     actors: [
       {name: ["Moon", "Lua", "Luna"], key: "moon", x: 0, y: -235, art: planet(), turns: "none", code: r"""
@@ -546,7 +546,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "fireworks", title: ["June fireworks", "Fogos de São João", "Fuegos de San Juan"], about: ["Click anywhere to light one.", "Clique em qualquer lugar para soltar um.", "Haz clic en cualquier lugar para lanzar uno."],
+  {id: "fireworks", music: "forro", title: ["June fireworks", "Fogos de São João", "Fuegos de San Juan"], about: ["Click anywhere to light one.", "Clique em qualquer lugar para soltar um.", "Haz clic en cualquier lugar para lanzar uno."],
     vars: {}, ext: ["physics"], scenes: ["city"],
     actors: [
       {name: ["Spark", "Faísca", "Chispa"], key: "spark", art: [{k: "oval", x: 0, y: 0, w: 9, h: 9, fill: "#ff4d4d"}, {k: "oval", x: 0, y: 0, w: 4, h: 4, fill: "#fff3bf"}], sounds: ["boom", "pop"], code: r"""
@@ -602,7 +602,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "teach", title: ["Teach Bip", "Ensine o Bip", "Enseña a Bip"], about: ["Bip learns from examples and guesses the mood of a sentence.", "O Bip aprende com exemplos e adivinha o sentimento da frase.", "Bip aprende con ejemplos y adivina el ánimo de la frase."],
+  {id: "teach", music: "detective", title: ["Teach Bip", "Ensine o Bip", "Enseña a Bip"], about: ["Bip learns from examples and guesses the mood of a sentence.", "O Bip aprende com exemplos e adivinha o sentimento da frase.", "Bip aprende con ejemplos y adivina el ánimo de la frase."],
     vars: {examples: {}}, ext: ["learn"], scenes: ["room"],
     actors: [
       {as: "robot", x: 30, y: -40, size: 120, turns: "none", sounds: ["robot", "power"], code: r"""
@@ -636,7 +636,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "duel", title: ["Soccer for two", "Futebol de dois", "Fútbol de dos"], about: ["Two people, one keyboard: W A S D against the arrows.", "Duas pessoas, um teclado: W A S D contra as setas.", "Dos personas, un teclado: W A S D contra las flechas."],
+  {id: "duel", music: "champions", title: ["Soccer for two", "Futebol de dois", "Fútbol de dos"], about: ["Two people, one keyboard: W A S D against the arrows.", "Duas pessoas, um teclado: W A S D contra as setas.", "Dos personas, un teclado: W A S D contra las flechas."],
     vars: {yellow: {}, green: {}}, scenes: ["field"],
     actors: [
       {as: "ball", x: 0, y: 0, size: 55, sounds: ["win", "pop"], code: r"""
@@ -730,7 +730,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "tower", title: ["Crate tower", "Torre de caixotes", "Torre de cajas"], about: ["Drop each crate on top of the last one.", "Solte cada caixote em cima do outro.", "Suelta cada caja encima de la otra."],
+  {id: "tower", music: "circus", title: ["Crate tower", "Torre de caixotes", "Torre de cajas"], about: ["Drop each crate on top of the last one.", "Solte cada caixote em cima do outro.", "Suelta cada caja encima de la otra."],
     vars: {height: {look: "big"}}, ext: ["physics", "camera"], scenes: ["sky"],
     actors: [
       {as: "ground", y: -168, code: r"""

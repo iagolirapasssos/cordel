@@ -1,6 +1,31 @@
 # Plays sounds. A sound of a project is {id, name} plus one of:
-#   synth: {...} (see synth.velo)   pcm: text, rate   src: "data:audio/mpeg;base64,..."
+#   synth: {...} (see synth.velo)   song: {...} (see songs.velo)   pcm: text, rate   src: "data:audio/mpeg;base64,..."
 use "./synth" { make_sound, make_note, make_drum, unpack_pcm, RATE }
+use "./songs" { make_song }
+
+# a moment for the page: timers wait too long, messages do not
+let turns = []
+let bell = window.MessageChannel == nil ? nil : new window.MessageChannel()
+if bell != nil { bell.port1.onmessage = () => turns.shift()?.() }
+fn breathe() = new Promise(done => {
+  if bell == nil { return setTimeout(done, 0) }
+  turns.push(done)
+  bell.port2.postMessage(0)
+})
+# the songs already made, for every player of the page
+let tapes = {}
+pub fn song_points(song) {
+  let key = JSON.stringify(song)
+  if tapes[key] == nil {
+    let old = keys(tapes)
+    if old.length > 7 { Reflect.deleteProperty(tapes, old[0]) }
+    tapes[key] = make_song(song, breathe)
+  }
+  return tapes[key]
+}
+
+# Music is a bit lower than the effects, so both can be heard.
+let BAND = 0.55
 
 pub class Player {
   fn init() {
@@ -8,6 +33,10 @@ pub class Player {
     self.ready = new Map()
     self.playing = new Set()
     self.master = nil
+    self.band = nil
+    self.band_gain = nil
+    self.loud = 100
+    self.pace = 100
   }
   fn wake() {
     if self.ctx == nil {
@@ -16,6 +45,9 @@ pub class Player {
       self.ctx = new Ctx()
       self.master = self.ctx.createGain()
       self.master.connect(self.ctx.destination)
+      self.band_gain = self.ctx.createGain()
+      self.band_gain.gain.value = self.loud / 100 * BAND
+      self.band_gain.connect(self.master)
     }
     if self.ctx.state == "suspended" { self.ctx.resume() }
     return self.ctx
@@ -30,9 +62,18 @@ pub class Player {
   # The sound, decoded. Gives nil when it is still loading.
   fn buffer(s) {
     let have = self.ready.get(s.id)
-    if have != nil and Object.is(have.of, s) { return have.buffer }
-    let slot = {of: s, buffer: nil, wait: nil}
+    # a song can change while it is the same sound
+    let key = s.song == nil ? nil : JSON.stringify(s.song)
+    if have != nil and Object.is(have.of, s) and have.key == key { return have.buffer }
+    let slot = {of: s, key: key, buffer: nil, wait: nil}
     self.ready.set(s.id, slot)
+    if s.song != nil {
+      slot.wait = song_points(s.song).then(p => {
+        slot.buffer = self.from_points(p)
+        return slot.buffer
+      })
+      return nil
+    }
     if s.src != nil {
       slot.wait = self.decode(s.src).then(b => {
         slot.buffer = b
@@ -54,7 +95,8 @@ pub class Player {
     for s in list {
       self.buffer(s)
       let w = self.ready.get(s.id)?.wait
-      if w != nil { await w }
+      # songs take longer to make: the game does not wait for them
+      if w != nil and s.song == nil { await w }
     }
   }
   # opts: {volume: 0 to 100, pitch: -360 to 360 (120 is one octave), pan: -100 to 100, who}
@@ -106,5 +148,100 @@ pub class Player {
     self.ready.set(key, {buffer: b})
     return b
   }
-  fn stop(who = nil) { for it in [...self.playing] { if who == nil or it.who == who { it.stop() } } }
+  # ---------- music: one at a time, apart from the effects ----------
+  # opts: {again: play it over and over}. Gives {done: Promise}. The same song again just goes on.
+  fn play_music(s, again = true) {
+    if self.band != nil and self.band.id == s.id and self.band.again == again and again and not self.band.paused { return self.band }
+    self.stop_music()
+    let b = {id: s.id, name: s.name, again: again, bpm: s.song?.bpm ?? 120, node: nil, buffer: nil, paused: false, dead: false, from: 0, at: 0}
+    b.done = new Promise(done => { b.end = done })
+    self.band = b
+    let go = buffer => {
+      if b.dead { return nil }
+      if buffer == nil { return self.stop_music() }
+      b.buffer = buffer
+      if not b.paused { self.spin(b) }
+    }
+    let now = self.buffer(s)
+    if now != nil { go(now) } else { (self.ready.get(s.id)?.wait ?? Promise.resolve(nil)).then(go) }
+    return b
+  }
+  # Starts the song from the point where it is.
+  fn spin(b) {
+    let c = self.wake()
+    if c == nil { return self.stop_music() }
+    let n = c.createBufferSource()
+    n.buffer = b.buffer
+    n.loop = b.again
+    n.playbackRate.value = self.pace / 100
+    n.connect(self.band_gain)
+    n.onended = () => { if Object.is(b.node, n) { self.stop_music() } }
+    n.start(0, b.at % b.buffer.duration)
+    b.from = c.currentTime
+    b.node = n
+  }
+  # How many seconds of the song already played.
+  fn heard(b) = b.node == nil ? b.at : b.at + (self.ctx.currentTime - b.from) * self.pace / 100
+  fn hold_music() {
+    let b = self.band
+    if b == nil { return nil }
+    b.at = self.heard(b)
+    let n = b.node
+    b.node = nil
+    try { n?.stop() } catch e { e }
+  }
+  fn pause_music() {
+    self.hold_music()
+    if self.band != nil { self.band.paused = true }
+  }
+  fn resume_music() {
+    let b = self.band
+    if b == nil or not b.paused { return nil }
+    b.paused = false
+    if b.buffer != nil { self.spin(b) }
+  }
+  fn stop_music() {
+    let b = self.band
+    if b == nil { return nil }
+    self.hold_music()
+    b.dead = true
+    self.band = nil
+    b.end(nil)
+  }
+  # v: 0 to 200. secs: how long it takes to get there
+  fn set_music_volume(v, secs = 0) {
+    self.loud = clamp(v, 0, 200)
+    if self.band_gain == nil { return nil }
+    let g = self.band_gain.gain
+    let now = self.ctx.currentTime
+    let was = g.value
+    g.cancelScheduledValues(now)
+    g.setValueAtTime(was, now)
+    g.linearRampToValueAtTime(self.loud / 100 * BAND, now + max(0.03, secs))
+  }
+  fn set_music_speed(v) {
+    let p = clamp(v, 25, 400)
+    if p == self.pace { return nil }
+    let b = self.band
+    if b?.node != nil {
+      b.at = self.heard(b)
+      b.from = self.ctx.currentTime
+      b.node.playbackRate.value = p / 100
+    }
+    self.pace = p
+  }
+  fn beat() = self.band == nil ? 0 : self.heard(self.band) * self.band.bpm / 60
+  # Everything, or only what somebody is playing.
+  fn stop(who = nil) {
+    if who == nil {
+      self.stop_music()
+      self.loud = 100
+      self.pace = 100
+      if self.band_gain != nil {
+        self.band_gain.gain.cancelScheduledValues(0)
+        self.band_gain.gain.value = BAND
+      }
+    }
+    for it in [...self.playing] { if who == nil or it.who == who { it.stop() } }
+  }
 }

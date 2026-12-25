@@ -1,0 +1,152 @@
+# The songs that come with the Studio, written for it. Each one repeats without a gap.
+use "./shapes" { t }
+
+pub let SONGS = [
+  {id: "stroll", mood: "happy", name: t("A walk in the hills", "Passeio na colina", "Paseo por la colina"), song: {bpm: 116, swing: 0.24, form: "AB", lead: {i: "marimba", g: 0.9, echo: 0.2}, comp: {i: "guitar", p: ".x.x.x.x", g: 0.5}, bass: {i: "bass", p: "1.5.1.5."}, drums: {kick: "x...x...", shaker: "xoxoxoxo", wood: "...x...x"}, parts: {
+    A: {chords: "C Am F G C Am Dm G", lead: "C5 E5 G5 E5 A5:2 G5:2 | E5 G5 A5 C6 B5 A5:3 | F5 A5 C6 A5 G5 F5:2 E5 | D5:2 G5:2 B4:2 D5:2 | C5 E5 G5 E5 A5:2 G5:2 | E5:2 C6:2 B5 A5:3 | D5 F5 A5 F5 E5 D5:3 | G5 F5 E5 D5 G4:2 -:2"},
+    B: {chords: "F G Em Am F G C C", lead: "A5:3 C6 A5:2 F5:2 | B5:3 D6 B5:2 G5:2 | G5 B5 E5 G5 B4:2 E5:2 | C6:4 A5:4 | F5 G5 A5 C6 A5:4 | G5 A5 B5 D6 B5:4 | C6:2 G5:2 E5:2 G5:2 | C5:4 -:4"}}}},
+  {id: "adventure", mood: "adventure", name: t("The great adventure", "A grande aventura", "La gran aventura"), song: {bpm: 132, form: "AB", lead: {i: "trumpet", g: 0.75, echo: 0.15}, second: {i: "violin", g: 0.35}, comp: {i: "viola", p: "x.xxx.xx", g: 0.45}, bass: {i: "bass", p: "1.1.1.5."}, drums: {kick: "x...x.x.", snare: "..x...x.|..x...xo", hat: "xoxoxoxo"}, parts: {
+    A: {chords: "Dm Bb F C Dm Bb C Dm", lead: "D5:3 A4 D5:2 E5:2 | F5:3 E5 D5:4 | C5:3 F5 A5:2 G5:2 | G5:3 F5 E5:4 | D5:3 A4 D5:2 E5:2 | F5:2 G5:2 A5:2 Bb5:2 | C6:3 Bb5 A5:2 G5:2 | A5:6 -:2", second: "A4:8 | Bb4:8 | A4:8 | G4:8 | A4:8 | D5:8 | E5:8 | F5:8"},
+    B: {chords: "Bb C F Dm Gm C A Dm", lead: "D6:4 Bb5:4 | C6:3 Bb5 G5:4 | A5:4 F5:2 A5:2 | D5:6 F5:2 | G5:3 A5 Bb5:2 D6:2 | C6:3 Bb5 A5:2 G5:2 | A5:2 E5:2 C#5:2 E5:2 | D5:6 -:2", second: "F4:8 | G4:8 | F4:8 | F4:8 | D5:8 | E5:8 | C#5:8 | A4:8"}}}},
+  {id: "race", mood: "action", name: t("Full speed", "A toda velocidade", "A toda velocidad"), song: {bpm: 152, form: "AB", lead: {i: "lead", g: 0.6, echo: 0.2}, comp: {i: "chip", p: "1213121312131213", g: 0.28, short: 0.7}, bass: {i: "bass", p: "11811181", g: 1}, drums: {kick: "x.x.x.x.", snare: "..x...x.", hat: "oxoxoxox", crash: "x.......|........|........|........"}, parts: {
+    A: {chords: "Em C G D Em C D B7", lead: "E5 E5 G5 B5 -:1 B5 A5 G5 | E5:2 G5 E5 -:1 D5 E5:2 | D5 D5 G5 B5 -:1 D6 B5 G5 | A5:3 F#5 D5:4 | E5 E5 G5 B5 -:1 B5 C6 D6 | C6:2 B5 G5 E5:4 | F#5 F#5 A5 D6 -:1 C6 A5 F#5 | B5:2 A5:2 F#5:2 D#5:2"},
+    B: {chords: "C D Em Em C D G B7", lead: "E6:3 D6 C6:4 | D6:3 C6 A5:4 | B5 G5 E5 G5 B5 G5 E5 G5 | B5:4 E6:4 | E6:3 D6 C6:2 G5:2 | F#5 A5 D6 A5 F#6:2 D6:2 | D6:2 B5:2 G5:2 B5:2 | A5:2 F#5:2 D#5:2 B4:2"}}}},
+  {id: "boss", mood: "action", name: t("The big boss", "O chefão", "El gran jefe"), song: {bpm: 140, form: "AB", lead: {i: "trumpet", g: 0.7}, second: {i: "choir", g: 0.45}, comp: {i: "lead", p: "xx.xx.xx.xx.xx.x", g: 0.3, short: 0.6, low: 48}, bass: {i: "bass", p: "11.11.1111.11.11", g: 1.1}, drums: {kick: "xx.xx.xxxx.xx.xx", snare: "....x.......x...", crash: "x.......|........", tom: "..............xx|................"}, parts: {
+    A: {chords: "Cm Cm Ab G Cm Cm Ab G", lead: "C5:3 Eb5 G5:4 | F#5:2 G5:2 C5:4 | Ab5:3 G5 Eb5:4 | D5:2 Eb5:2 D5:2 B4:2 | C5:3 Eb5 G5:4 | C6:2 B5:2 G5:4 | Ab5 G5 Ab5 C6 Eb6:4 | D6:2 B5:2 G5:2 F5:2", second: "G4:8 | G4:8 | Ab4:8 | G4:8 | G4:8 | C5:8 | C5:8 | B4:8"},
+    B: {chords: "Fm Cm G Cm Fm Cm Ab G", lead: "Ab5:2 F5 Ab5 C6:4 | G5:2 Eb5 G5 C6:4 | B5 C6 D6 B5 G5:4 | Eb6:3 D6 C6:4 | C6 Ab5 F5 Ab5 C6 Ab5 F5 Ab5 | C6 G5 Eb5 G5 C6 G5 Eb5 G5 | C6:2 Eb6:2 D6:2 C6:2 | B5:4 G5:4", second: "C5:8 | C5:8 | D5:8 | Eb5:8 | F5:8 | G5:8 | Eb5:8 | D5:8"}}}},
+  {id: "cave", mood: "mystery", name: t("Secret cave", "Caverna secreta", "Cueva secreta"), song: {bpm: 84, form: "AB", lead: {i: "box", g: 0.8, echo: 0.45}, comp: {i: "pad", p: "x-------", g: 0.5}, bass: {i: "bass", p: "1--.5-..", g: 0.7}, drums: {wood: "x.......|...x....", triangle: "....o..."}, drum_g: 0.5, parts: {
+    A: {chords: "Am F Dm E Am F Dm E", lead: "A5:2 -:1 E5 C5:2 -:2 | F5 E5 -:2 C5:4 | D5:2 -:1 F5 A5:2 -:2 | G#5:2 E5:2 B4:4 | A5:2 -:1 E5 C5:2 E5:2 | C6 B5 A5:2 F5:4 | D5 E5 F5 A5 -:1 F5 D5:2 | E5:6 -:2"},
+    B: {chords: "C G F E C G Dm E", lead: "G5:3 E5 C5:4 | D5:3 B4 G4:4 | A4 C5 F5 A5 -:4 | G#5 B5 -:2 E5:4 | G5 -:1 C6 -:1 E5:4 | D5 -:1 B5 -:1 G5:4 | F5:2 E5 D5 A4:4 | B4 E5 G#5 B5 -:4"}}}},
+  {id: "ocean", mood: "calm", name: t("Bottom of the sea", "No fundo do mar", "En el fondo del mar"), song: {bpm: 96, bar: 3, form: "AB", lead: {i: "bell", g: 0.5, echo: 0.35}, second: {i: "choir", g: 0.3}, comp: {i: "piano", p: "123432", g: 0.6}, bass: {i: "bass", p: "1-.", g: 0.7}, parts: {
+    A: {chords: "D A Bm F#m G D Em A", lead: "F#5:4 A5:2 | E5:4 C#5:2 | D5:2 F#5:2 B5:2 | A5:6 | B5:4 G5:2 | F#5:4 D5:2 | G5:2 E5:2 G5:2 | E5:6", second: "A4:6 | A4:6 | B4:6 | A4:6 | B4:6 | A4:6 | B4:6 | C#5:6"},
+    B: {chords: "G A D Bm G A D D", lead: "B5:2 D6:2 B5:2 | C#6:2 A5:2 E5:2 | F#5:4 A5:2 | B5:6 | G5:2 B5:2 D6:2 | C#6:4 A5:2 | D6:6 | -:6", second: "D5:6 | E5:6 | D5:6 | D5:6 | D5:6 | E5:6 | F#5:6 | F#5:6"}}}},
+  {id: "space", mood: "calm", name: t("Among the stars", "Entre as estrelas", "Entre las estrellas"), song: {bpm: 100, form: "AB", lead: {i: "lead", g: 0.4, echo: 0.45}, second: {i: "pad", g: 0.5}, comp: {i: "chip", p: "1.2.3.4.3.2.1.2.", g: 0.2, echo: 0.3, short: 0.6}, bass: {i: "pad", p: "1-------", g: 0.9}, drums: {kick: "x.......", hat: "..o...o.", shaker: "oooooooo"}, drum_g: 0.5, parts: {
+    A: {chords: "Em7 CM7 G D Em7 CM7 Am7 B7", lead: "B5:6 A5:2 | G5:6 -:2 | D5:2 G5:2 B5:2 D6:2 | A5:6 -:2 | B5:6 D6:2 | E6:4 B5:4 | C6:3 B5 A5:4 | F#5:6 -:2", second: "G4:8 | G4:8 | B4:8 | A4:8 | G4:8 | G4:8 | C5:8 | D#5:8"},
+    B: {chords: "CM7 D Em7 Em7 CM7 D G B7", lead: "E5 G5 B5 E6 -:4 | D6:4 A5:4 | B5:2 A5 G5 E5:4 | -:8 | E5 G5 B5 E6 G6:4 | F#6:4 D6:4 | B5:8 | A5:4 D#5:4", second: "E5:8 | F#5:8 | G5:8 | G5:8 | E5:8 | F#5:8 | D5:8 | D#5:8"}}}},
+  {id: "forro", mood: "party", name: t("Armadillo's forró", "Forró do tatu", "Forró del armadillo"), song: {bpm: 118, form: "AAB", lead: {i: "sanfona", g: 0.8}, comp: {i: "sanfona", p: ".x.x.x.x", g: 0.28, short: 0.5, low: 60}, bass: {i: "bass", p: "1..5..1.", g: 0.9}, drums: {zabumba: "x..x..x.", triangle: "ooxoooxo", pandeiro: "..o...o."}, parts: {
+    A: {chords: "G C G D G C D G", lead: "B4 D5 G5 G5 F5 E5 D5 B4 | C5 E5 G5 E5 F5 E5 C5:2 | B4 D5 G5 G5 F5 E5 D5 B4 | A4 B4 C5 D5 A4:2 -:2 | B4 D5 G5 G5 F5 E5 D5 B4 | C5 E5 G5 A5 G5 E5 C5:2 | D5 C5 B4 A4 F#4 A4 C5 A4 | G4:3 B4 G4:2 -:2"},
+    B: {chords: "C G D G C G D G", lead: "E5:2 G5 E5 C5 E5 G5:2 | D5:2 G5 D5 B4 D5 G5:2 | F#5 E5 D5 C5 A4 C5 D5 F#5 | G5:2 F5 E5 D5:4 | E5:2 G5 E5 C5 E5 G5:2 | D5:2 G5 D5 B4 D5 G5:2 | A5 G5 F#5 E5 D5 C5 B4 A4 | G4:4 -:4"}}}},
+  {id: "samba", mood: "party", name: t("Samba on the field", "Samba do campinho", "Samba de la cancha"), song: {bpm: 104, form: "AB", unit: 0.25, lead: {i: "flute", g: 0.8}, comp: {i: "guitar", p: "x..x..x.x..x..x.", g: 0.55, short: 0.8}, bass: {i: "bass", p: "1..55..1", g: 0.9}, drums: {zabumba: "o...x...o...x...", pandeiro: "xooxxooxxooxxoox", cowbell: "x.x.xx.x.x.x.xx.", shaker: "oooooooooooooooo"}, drum_g: 0.5, parts: {
+    A: {chords: "CM7 A7 Dm7 G7 Em7 A7 Dm7 G7", lead: "-:2 E5:2 G5:3 A5 G5:2 E5:2 C5:2 D5:2 | E5:3 C#5 -:2 G5:4 E5:2 C#5:4 | -:2 D5:2 F5:3 G5 F5:2 D5:2 A4:2 C5:2 | B4:3 D5 -:2 F5:4 D5:2 B4:4 | -:2 B4:2 E5:3 G5 B5:4 G5:4 | A5:3 G5 -:2 E5:4 C#5:6 | D5:2 F5:2 A5:3 F5 G5:2 F5:2 D5:4 | B4:4 G4:4 -:8"},
+    B: {chords: "FM7 Fm Em7 A7 Dm7 G7 CM7 G7", lead: "A5:6 G5:2 F5:4 A5:4 | Ab5:6 G5:2 F5:4 C5:4 | G5:3 B5 -:2 G5:4 E5:6 | C#5:4 E5:4 G5:4 A5:4 | F5:3 A5 -:2 F5:4 D5:6 | B4:4 D5:4 F5:4 G5:4 | E5:8 G5:4 C6:4 | B5:4 G5:4 -:8"}}}},
+  {id: "arcade", mood: "happy", name: t("Coin machine", "Fliperama", "Máquina de monedas"), song: {bpm: 144, form: "AB", lead: {i: "chip", g: 0.55, echo: 0.15}, comp: {i: "chip", p: "1234123412341234", g: 0.2, short: 0.5, low: 67}, bass: {i: "chip", p: "1.8.1.8.", g: 0.45, short: 0.7}, drums: {kick: "x...x...", snare: "..x...x.", hat: "xxxxxxxx"}, drum_g: 0.55, parts: {
+    A: {chords: "C G Am F C G F G", lead: "E5 E5 -:1 E5 G5:2 C6:2 | B5 A5 G5:2 D5:4 | C5 E5 A5:2 C6 B5 A5:2 | F5 A5 C6:2 A5:4 | E5 E5 -:1 E5 G5:2 C6:2 | D6 C6 B5:2 G5:4 | A5 B5 C6 A5 F5:2 A5:2 | G5:2 B5:2 D6:2 -:2"},
+    B: {chords: "Am Em F C Am Em F G", lead: "C6 -:1 A5 -:1 E5:4 | B5 -:1 G5 -:1 E5:4 | A5 C6 F6 C6 A5 C6 F5:2 | G5 C6 E6 C6 G5:4 | C6 B5 A5 E5 A5 B5 C6:2 | B5 A5 G5 E5 G5 A5 B5:2 | A5 C6 A5 F5 C6:4 | B5 D6 G6 D6 B5:2 G5:2"}}}},
+  {id: "lullaby", mood: "calm", name: t("Lullaby", "Canção de ninar", "Canción de cuna"), song: {bpm: 76, bar: 3, form: "AB", unit: 1, lead: {i: "box", g: 0.9, echo: 0.2}, comp: {i: "piano", p: "1.23.2", g: 0.4}, bass: {i: "piano", p: "1--", g: 0.5, low: 41}, parts: {
+    A: {chords: "F C Dm Bb F C Bb F", lead: "A5:2 C6 | G5:2 E5 | F5 G5 A5 | F5:3 | A5:2 C6 | Bb5:2 G5 | D5 F5 E5 | F5:3"},
+    B: {chords: "Bb F C Dm Bb F C F", lead: "D6:2 Bb5 | C6:2 A5 | Bb5 A5 G5 | A5:3 | D6:2 Bb5 | C6:2 A5 | G5 A5 E5 | F5:3"}}}},
+  {id: "party", mood: "party", name: t("Dance party", "Festa na pista", "Fiesta en la pista"), song: {bpm: 126, form: "AB", lead: {i: "lead", g: 0.5, echo: 0.3}, comp: {i: "organ", p: "..x...x...x...x.", g: 0.4, short: 0.7}, bass: {i: "lead", p: "..1...1...1...1.", g: 0.6, low: 33, short: 0.9}, drums: {kick: "x...x...x...x...", clap: "....x.......x...", open_hat: "..o...o...o...o.", shaker: "xoxoxoxoxoxoxoxo"}, parts: {
+    A: {chords: "Am F C G Am F C G", lead: "A5 -:1 C6 A5 -:1 E5 G5:2 | A5 -:1 C6 A5 -:4 | G5 -:1 E5 G5 -:1 C6 G5:2 | B5 A5 G5 -:1 D5:4 | A5 -:1 C6 A5 -:1 E5 G5:2 | A5 -:1 C6 F6 -:4 | E6 D6 C6 -:1 G5 -:1 C6:2 | B5:2 D6:2 G5:4"},
+    B: {chords: "F G Am Am F G C E", lead: "C6:3 A5 F5:4 | D6:3 B5 G5:4 | E6 -:1 E6 D6 C6 -:1 A5:2 | -:4 E5 G5 A5 C6 | C6:3 A5 F5:4 | D6:3 B5 G5:4 | E6:2 C6:2 G5:2 E5:2 | G#5:4 B5:4"}}}},
+  {id: "detective", mood: "mystery", name: t("Detective on the case", "Detetive no caso", "Detective en el caso"), song: {bpm: 108, swing: 0.33, form: "AB", lead: {i: "marimba", g: 0.8}, comp: {i: "piano", p: "...x...x|..x....x", g: 0.45, short: 0.4}, bass: {i: "bass", p: "1.3.5.3.|1.5.8.5.", g: 1}, drums: {hat: "x.xox.xo", snare: "..o...o.", kick: "x...o..."}, drum_g: 0.5, parts: {
+    A: {chords: "Dm7 Dm7 Gm7 Dm7 Gm7 Dm7 A7 Dm7", lead: "D5 -:1 F5 -:1 G5 G#5 A5:2 | -:4 A5 G5 F5 D5 | G5 -:1 Bb5 -:1 D6 Bb5 G5:2 | -:2 F5 D5 -:1 F5 D5:2 | G5 -:1 Bb5 -:1 D6 Bb5 G5:2 | A5 -:1 F5 -:1 D5:4 | E5 G5 A5 C#6 -:1 A5 G5 E5 | D5:2 -:6"},
+    B: {chords: "Bb C F Dm7 Bb C A7 A7", lead: "D6:2 Bb5 F5 -:4 | E6:2 C6 G5 -:4 | A5 C6 F6 C6 A5:2 F5:2 | D5 F5 A5 D6 -:4 | D6:2 Bb5 F5 -:1 F5 Bb5:2 | C6:2 G5 E5 -:1 E5 G5:2 | C#5 E5 G5 A5 C#6 A5 G5 E5 | A5 -:1 A5 -:1 C#6:4"}}}},
+  {id: "castle", mood: "adventure", name: t("In the castle hall", "No salão do castelo", "En el salón del castillo"), song: {bpm: 104, bar: 3, form: "AB", lead: {i: "flute", g: 0.8}, second: {i: "violin", g: 0.35}, comp: {i: "viola", p: "1.2.3.", g: 0.5}, bass: {i: "bass", p: "1.5", g: 0.7}, drums: {pandeiro: "x.o.o.", zabumba: "x....."}, drum_g: 0.5, parts: {
+    A: {chords: "Dm C Dm Am Dm C Am Dm", lead: "D5:2 E5 F5 G5:2 | E5:2 C5:2 E5:2 | F5 E5 D5 C5 A4:2 | E5:6 | D5:2 E5 F5 G5:2 | C6:2 G5:2 E5:2 | A5 G5 F5 E5 C5 E5 | D5:6", second: "A4:6 | G4:6 | A4:6 | C5:6 | A4:6 | G4:6 | E4:6 | F4:6"},
+    B: {chords: "F C Gm Dm F C Am Dm", lead: "A5:3 Bb5 C6:2 | G5:3 A5 G5:2 | Bb5:2 A5 G5 D5:2 | F5:4 D5:2 | A5:3 Bb5 C6:2 | E6:2 D6 C6 G5:2 | A5 C6 A5 G5 E5 C5 | D5:6", second: "C5:6 | E5:6 | D5:6 | D5:6 | C5:6 | E5:6 | C5:6 | A4:6"}}}},
+  {id: "farm", mood: "happy", name: t("Morning on the farm", "Manhã na fazenda", "Mañana en la granja"), song: {bpm: 124, form: "AB", lead: {i: "viola", g: 0.9}, comp: {i: "guitar", p: ".x.x.x.x", g: 0.45, short: 0.5}, bass: {i: "bass", p: "1...5...", g: 0.9, short: 0.5}, drums: {wood: "x...x...", shaker: ".o.o.o.o", clap: "..o...o."}, drum_g: 0.55, parts: {
+    A: {chords: "D D G D D Bm A D", lead: "D5 F#5 A5 F#5 D5 F#5 A5:2 | B5 A5 F#5 A5 D5:4 | G5 B5 D6 B5 G5 B5 A5 G5 | F#5 E5 D5 E5 F#5:4 | D5 F#5 A5 F#5 D5 F#5 A5:2 | B5 D6 B5 A5 F#5:4 | E5 F#5 G5 E5 C#5 E5 A4:2 | D5:4 -:4"},
+    B: {chords: "G D A D G D E A", lead: "B5:2 G5 B5 D6:2 B5:2 | A5:2 F#5 A5 D5:4 | E5 E5 A5 A5 C#6 B5 A5:2 | F#5 A5 D6 A5 F#5:4 | B5:2 G5 B5 D6:2 B5:2 | A5 F#5 D5 F#5 A5:4 | G#5 B5 E6 B5 G#5:2 E5:2 | A5:4 -:4"}}}},
+  {id: "champions", mood: "adventure", name: t("Champions", "Campeões", "Campeones"), song: {bpm: 120, form: "AB", lead: {i: "trumpet", g: 0.75, echo: 0.1}, second: {i: "choir", g: 0.4}, comp: {i: "organ", p: "x-x-x-xx", g: 0.35}, bass: {i: "bass", p: "1.1.5.5.", g: 0.9}, drums: {kick: "x.x.x.x.", snare: "..x...x.|..x...xx", crash: "x.......|........|........|........"}, parts: {
+    A: {chords: "Bb F Gm Eb Bb F Eb F", lead: "F5:3 F5 Bb5:4 | A5:2 G5:2 F5:4 | G5:3 G5 Bb5:2 D6:2 | C6:2 Bb5:2 G5:4 | F5:3 F5 Bb5:4 | C6:2 D6:2 A5:4 | Bb5:2 G5:2 Eb5:2 G5:2 | F5:6 -:2", second: "D5:8 | C5:8 | D5:8 | Bb4:8 | D5:8 | C5:8 | Bb4:8 | A4:8"},
+    B: {chords: "Eb F Dm Gm Eb F Bb Bb", lead: "G5:2 Bb5:2 Eb6:4 | D6:2 C6:2 A5:4 | F5:2 A5:2 D6:4 | Bb5:4 G5:4 | G5:2 Bb5:2 Eb6:2 G6:2 | F6:3 Eb6 D6:2 C6:2 | Bb5:8 | -:8", second: "Bb4:8 | C5:8 | D5:8 | D5:8 | Eb5:8 | C5:8 | D5:8 | F5:8"}}}},
+  {id: "thinking", mood: "calm", name: t("Thinking time", "Hora de pensar", "Hora de pensar"), song: {bpm: 92, form: "AB", lead: {i: "piano", g: 0.7, echo: 0.2}, comp: {i: "marimba", p: "1.3.2.3.", g: 0.45}, bass: {i: "bass", p: "1---5---", g: 0.6}, drums: {shaker: "o.o.o.o.", wood: "....o...|......o."}, drum_g: 0.4, parts: {
+    A: {chords: "F Am Bb C F Am Bb C", lead: "A5:2 C6 A5 -:4 | G5:2 E5 C5 -:4 | D5 F5 Bb5:2 A5 G5 F5:2 | G5:4 -:4 | A5:2 C6 A5 -:4 | E6:2 C6 A5 -:4 | Bb5 A5 G5 F5 D5:2 F5:2 | E5:4 -:4"},
+    B: {chords: "Dm Bb F C Dm Bb Gm C", lead: "F5:2 A5:2 D6:4 | D5:2 F5:2 Bb5:4 | C6:3 A5 F5:4 | G5:2 E5:2 C5:4 | F5:2 A5:2 D6:2 E6:2 | F6:3 D6 Bb5:4 | D6:2 Bb5:2 G5:2 Bb5:2 | C6:4 -:4"}}}},
+  {id: "ghosts", mood: "mystery", name: t("Haunted house", "Casa mal-assombrada", "Casa embrujada"), song: {bpm: 100, bar: 3, form: "AB", lead: {i: "organ", g: 0.6, echo: 0.25}, second: {i: "choir", g: 0.35}, comp: {i: "organ", p: ".xx", g: 0.3, short: 0.4}, bass: {i: "organ", p: "1..", g: 0.6, short: 0.6}, drums: {wood: "..o.o.|....x.", triangle: "o....."}, drum_g: 0.5, parts: {
+    A: {chords: "Gm Gm D7 D7 Cm Gm D7 Gm", lead: "G5:2 D5:2 Bb5:2 | A5 G5 F#5 G5 D5:2 | F#5:2 C5:2 A5:2 | G#5 A5 F#5 D5 C5:2 | Eb5:2 G5:2 C6:2 | Bb5:2 G5:2 D5:2 | F#5 A5 C6 A5 F#5 D5 | G5:6", second: "D5:6 | D5:6 | C5:6 | C5:6 | Eb5:6 | D5:6 | C5:6 | Bb4:6"},
+    B: {chords: "Eb Cm D7 Gm Eb Cm D7 D7", lead: "Bb5:4 G5:2 | C6:4 Eb5:2 | D6 C6 A5 F#5 D5:2 | G5:2 Bb5:2 D6:2 | Eb6:4 Bb5:2 | C6:2 G5:2 Eb5:2 | F#5 G5 A5 Bb5 C6 C#6 | D6:6", second: "G4:6 | G4:6 | F#4:6 | G4:6 | G4:6 | G4:6 | A4:6 | F#4:6"}}}},
+  {id: "beach", mood: "happy", name: t("Day at the beach", "Dia de praia", "Día de playa"), song: {bpm: 92, form: "AB", lead: {i: "marimba", g: 0.8, echo: 0.2}, second: {i: "flute", g: 0.4}, comp: {i: "guitar", p: "..x...x.", g: 0.6, short: 0.4}, bass: {i: "bass", p: "1..1..5.", g: 1}, drums: {kick: "..x...x.", hat: "x.xox.xo", wood: "x...x..x"}, drum_g: 0.55, parts: {
+    A: {chords: "G C G D G C D G", lead: "D5 G5 B5 G5 -:1 A5 G5:2 | E5 G5 C6 G5 -:4 | D5 G5 B5 G5 -:1 A5 B5:2 | A5 F#5 D5:2 -:4 | D5 G5 B5 G5 -:1 D6 B5:2 | C6 B5 A5 G5 -:1 E5 G5:2 | F#5 G5 A5 C6 -:1 A5 F#5:2 | G5:4 -:4"},
+    B: {chords: "Em C G D Em C D D", lead: "B5:3 G5 E5:4 | C6:3 G5 E5:4 | B5 D6 B5 G5 D5:4 | A5:3 F#5 D5:4 | B5:3 G5 E5:2 G5:2 | C6 E6 C6 G5 E5:4 | F#5 A5 D6 A5 F#5 A5 D6:2 | C6 B5 A5 F#5 D5:2 -:2", second: "G4:8 | G4:8 | B4:8 | A4:8 | G4:8 | G4:8 | A4:8 | A4:8"}}}},
+  {id: "snow", mood: "calm", name: t("First snow", "Primeira neve", "Primera nieve"), song: {bpm: 108, form: "AB", lead: {i: "bell", g: 0.5, echo: 0.2}, comp: {i: "box", p: "1.3.2.3.", g: 0.45}, bass: {i: "bass", p: "1...5...", g: 0.6}, drums: {triangle: "x.o.x.o.", shaker: "oooooooo"}, drum_g: 0.4, parts: {
+    A: {chords: "C F C G Am F G C", lead: "G5:2 E5:2 C6:4 | A5:2 F5:2 C6:4 | G5:2 E5:2 G5:2 C6:2 | B5:6 -:2 | C6:2 A5:2 E5:4 | F5:2 A5:2 C6:4 | B5:2 A5:2 G5:2 B5:2 | C6:6 -:2"},
+    B: {chords: "F G Em Am F G C C", lead: "A5 C6 F6:2 C6:4 | B5 D6 G6:2 D6:4 | G5 B5 E6:2 B5:4 | A5 C6 E6:2 C6:4 | F6:2 E6:2 D6:2 C6:2 | D6:2 B5:2 G5:4 | E6:4 C6:4 | G5:4 -:4"}}}},
+  {id: "robots", mood: "action", name: t("Robot factory", "Fábrica de robôs", "Fábrica de robots"), song: {bpm: 116, form: "AB", unit: 0.25, lead: {i: "chip", g: 0.45, echo: 0.3}, comp: {i: "lead", p: "x..x..x.x..x..x.", g: 0.3, short: 0.5}, bass: {i: "lead", p: "1.11..8.1.11.5..", g: 0.7, low: 33, short: 0.7}, drums: {kick: "x..x..x.x..x....", snare: "....x.......x..o", hat: "x.xxx.xxx.xxx.xx", cowbell: "..........o....."}, drum_g: 0.6, parts: {
+    A: {chords: "Fm Fm Db Eb Fm Fm Db C", lead: "F5:2 F5 Ab5 -:2 F5:2 C6:2 Bb5:2 Ab5:4 | -:8 F5 G5 Ab5 Bb5 C6:4 | F5:2 F5 Ab5 -:2 Db6:2 C6:2 Bb5:2 Ab5:4 | G5:4 Bb5:4 Eb6:4 -:4 | F5:2 F5 Ab5 -:2 F5:2 C6:2 Bb5:2 Ab5:4 | -:8 C6 Bb5 Ab5 G5 F5:4 | Db5:2 F5:2 Ab5:2 Db6:2 C6:4 Ab5:4 | G5:4 E5:4 C5:4 -:4"},
+    B: {chords: "Db Eb Cm Fm Db Eb C C", lead: "Ab5:6 F5:2 Db6:8 | G5:6 Eb5:2 Bb5:8 | Eb5:4 G5:4 C6:4 G5:4 | Ab5:4 F5:4 C5:8 | F5 Ab5 Db6 Ab5 F5 Ab5 Db6 Ab5 F6:8 | G5 Bb5 Eb6 Bb5 G5 Bb5 Eb6 Bb5 G6:8 | E6:4 C6:4 G5:4 E5:4 | C5:4 C6:4 -:8"}}}},
+  {id: "sertao", mood: "calm", name: t("Backlands sunset", "Fim de tarde no sertão", "Atardecer en el sertão"), song: {bpm: 88, form: "AB", lead: {i: "flute", g: 0.8, echo: 0.2}, comp: {i: "viola", p: "1.234.32", g: 0.55}, bass: {i: "bass", p: "1---5-..", g: 0.7}, drums: {zabumba: "o.....o.", triangle: "o.o.o.o."}, drum_g: 0.4, parts: {
+    A: {chords: "D C D C G D C D", lead: "A5:3 B5 A5:2 F#5:2 | G5:3 E5 C5:4 | D5 E5 F#5 A5 G#5:2 A5:2 | E5:6 -:2 | B5:3 D6 B5:2 G5:2 | A5:3 F#5 D5:4 | E5 F#5 G5 E5 C5:2 E5:2 | D5:6 -:2"},
+    B: {chords: "G D C D G D C D", lead: "D6:3 B5 G5:4 | A5:2 D6:2 F#5:4 | G5:2 E5:2 C6:4 | A5:6 -:2 | D6:2 C6 B5 G5:4 | F#5 A5 D6 A5 F#5:4 | E5:2 G5:2 C6:2 B5:2 | A5:6 -:2"}}}},
+  {id: "ninja", mood: "action", name: t("Silent steps", "Passos silenciosos", "Pasos silenciosos"), song: {bpm: 128, form: "AB", lead: {i: "viola", g: 0.9, echo: 0.2}, second: {i: "flute", g: 0.5}, comp: {i: "marimba", p: "1..1..1.", g: 0.4}, bass: {i: "bass", p: "1..1..15", g: 1}, drums: {tom: "x..x..x.", wood: "..x...xx", shaker: "xoxoxoxo"}, drum_g: 0.6, parts: {
+    A: {chords: "Em Em D Em Em Em C D", lead: "E5:2 G5 A5 B5:4 | -:2 B5 A5 G5 E5:3 | D5:2 E5 G5 A5:4 | -:2 G5 E5 D5 E5:3 | E5:2 G5 A5 B5:4 | D6:2 B5 A5 G5:4 | E5 G5 A5 G5 E5:2 G5:2 | A5:4 -:4"},
+    B: {chords: "Am Em D Em Am Em D B7", lead: "E6:3 D6 C6:4 | B5:3 A5 G5:4 | A5 B5 D6 B5 A5:4 | G5 A5 B5 A5 E5:4 | E6:3 D6 C6:2 E6:2 | B5:3 A5 G5:2 B5:2 | A5 G5 F#5 G5 A5 B5 D6:2 | D#6:4 -:4", second: "C5:8 | B4:8 | A4:8 | B4:8 | C5:8 | B4:8 | A4:8 | F#4:8"}}}},
+  {id: "circus", mood: "party", name: t("The circus is here", "O circo chegou", "Llegó el circo"), song: {bpm: 168, form: "AB", lead: {i: "sanfona", g: 0.7}, comp: {i: "trumpet", p: "..x...x.", g: 0.3, short: 0.5}, bass: {i: "organ", p: "1...5...", g: 0.6, short: 0.6}, drums: {kick: "x...x...", snare: "..x...x.", crash: "x.......|........|........|........"}, drum_g: 0.55, parts: {
+    A: {chords: "C C G7 G7 G7 G7 C C", lead: "G5 F#5 G5 E5 C5:2 E5:2 | G5 F#5 G5 C6 G5:4 | F5 E5 F5 D5 B4:2 D5:2 | F5 E5 F5 B5 F5:4 | G5 F#5 G5 F5 D5:2 B4:2 | D6 C6 B5 A5 G5 F5 E5 D5 | C5 E5 G5 C6 E6:2 C6:2 | C6:2 -:6"},
+    B: {chords: "F F C C D7 D7 G7 G7", lead: "A5:4 C6:4 | A5:2 F5:2 C5:4 | G5:4 C6:4 | G5:2 E5:2 C5:4 | F#5 G5 A5 B5 C6 B5 A5 F#5 | D5:4 A5:4 | G5 A5 B5 C6 D6 E6 F6 D6 | B5:2 G5:2 -:4"}}}},
+]
+pub let MOODS = ["happy", "adventure", "action", "mystery", "calm", "party"]
+
+# ---------- inventing songs ----------
+# Every song has its own chords, rhythm and tune, but follows a few rules that make tunes pleasant:
+# strong beats use notes of the chord, the others walk to a neighbor, and the beginning comes back.
+let PLANS = {
+  major: ["C Am F G C Am Dm G", "C G Am F C G F G", "C F C G Am F G C", "C Em F G Am Em F G", "F G Em Am F G C C", "C Dm G C Am Dm G C"],
+  minor: ["Am F C G Am F Dm E", "Am G F E Am G F E", "Am Dm G C F Dm E Am", "Am Em F C Dm Am E Am", "Am C G Dm Am C E E", "Dm Am Dm Am F G Am Am"],
+}
+let RHYTHMS = [[2, 2, 2, 2], [3, 1, 2, 2], [2, 1, 1, 4], [1, 1, 2, 4], [3, 1, 4], [1, 1, 1, 1, 2, 2], [2, 2, 4], [4, 2, 2], [2, 1, 1, 2, 2], [1, 1, 2, 1, 1, 2]]
+let FAST = [[1, 1, 2, 1, 1, 2], [1, 1, 1, 1, 1, 1, 2], [2, 1, 1, 1, 1, 2], [1, 1, 1, 1, 2, 2], [3, 1, 1, 1, 2]]
+let RHYTHMS3 = [[2, 2, 2], [4, 2], [2, 1, 1, 2], [3, 1, 2], [2, 4], [1, 1, 2, 2]]
+let NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+let SCALE = [0, 2, 4, 5, 7, 9, 11]
+fn dice(seed) {
+  var s = floor(abs(seed)) % 2147483646 + 1
+  return () => {
+    s = (s * 16807) % 2147483647
+    return s / 2147483647
+  }
+}
+pub fn invent_song(mood, seed) {
+  let next = dice(seed * 7919 + 13)
+  for i in 0..5 { next() }
+  let one = list => list[floor(next() * list.length) % list.length]
+  let style = one(SONGS.filter(s => s.mood == mood)).song
+  let bar = style.bar ?? 4
+  let dark = mood == "action" or mood == "mystery" or (mood == "adventure" and next() < 0.5) or (mood == "calm" and next() < 0.35)
+  let chords_a = one(dark ? PLANS.minor : PLANS.major)
+  let chords_b = one((dark ? PLANS.minor : PLANS.major).filter(c => c != chords_a))
+  let table = bar == 3 ? RHYTHMS3 : ((style.bpm ?? 100) < 125 and mood != "calm" and mood != "mystery" ? [...FAST, ...RHYTHMS] : RHYTHMS)
+  let tones = c => {
+    let root = {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11}[c[0]]
+    return [root, root + (c.includes("m") ? 3 : 4), root + 7].map(x => x % 12)
+  }
+  let write = (chords, high) => {
+    let list = chords.split(" ")
+    var at = 72 + high
+    let shapes = [one(table), one(table), one(table)]
+    let out = []
+    var first = nil
+    for n, c in list {
+      # bars 5 and 6 repeat the rhythm of 1 and 2, so the ear recognizes the tune
+      let r = n == 7 ? (bar == 3 ? [4, 2] : [6, 2]) : shapes[[0, 1, 0, 2, 0, 1, 2, 0][n]]
+      let mine = tones(c)
+      # E major asks for its own G sharp
+      let scale = c == "E" ? SCALE.map(x => x == 7 ? 8 : x) : SCALE
+      var t = 0
+      let words = []
+      for i, long in r {
+        if n == 7 and i == 1 {
+          words.push("-:2")
+          continue
+        }
+        let strong = t % 4 == 0
+        let ok = m => strong or long > 2 ? mine.includes(m % 12) : scale.includes(m % 12)
+        let near = [-7, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 7].filter(d => ok(at + d) and at + d >= 67 + high and at + d <= 86 + high)
+        # small steps are more common than jumps, and it does not stay on the same note for long
+        let bag = near.flatMap(d => [...Array(d == 0 ? 1 : (abs(d) < 3 ? 5 : (abs(d) < 5 ? 3 : 1))).keys()].map(q => d))
+        at += bag.length > 0 ? one(bag) : 0
+        if n == 7 { at = [...Array(20).keys()].map(q => 67 + high + q).filter(m => m % 12 == mine[0]).sort((a, b) => abs(a - at) - abs(b - at))[0] }
+        words.push("{NOTES[at % 12]}{floor(at / 12) - 1}{long == 1 ? "" : ":{long}"}")
+        t += long
+      }
+      out.push(words.join(" "))
+    }
+    return out.join(" | ")
+  }
+  let song = {bpm: round((style.bpm ?? 100) * (0.92 + next() * 0.16)), form: "AB", unit: 0.5}
+  if bar != 4 { song.bar = bar }
+  for k in ["swing", "comp", "bass", "drums", "drum_g"] { if style[k] != nil { song[k] = style[k] } }
+  song.lead = {...style.lead, i: one({happy: ["marimba", "flute", "viola", "chip"], adventure: ["trumpet", "violin", "flute"], action: ["lead", "chip", "trumpet"], mystery: ["box", "marimba", "organ", "flute"], calm: ["piano", "box", "flute", "bell"], party: ["sanfona", "lead", "marimba", "trumpet"]}[mood])}
+  song.parts = {A: {chords: chords_a, lead: write(chords_a, 0)}, B: {chords: chords_b, lead: write(chords_b, 3)}}
+  return song
+}

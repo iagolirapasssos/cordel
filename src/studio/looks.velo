@@ -3,6 +3,17 @@ use "../stage/art" { draw_art, art_box, load_pictures }
 use "../cordel/view/el" { h }
 
 let made = {}
+# Pictures of a big shelf are painted a few at a time, so the window opens at once.
+let queue = []
+fn paint_queue() {
+  let end = performance.now() + 12
+  while queue.length > 0 and performance.now() < end {
+    # what is on the screen comes first
+    let i = queue.findIndex(q => q.img.isConnected)
+    queue.splice(max(0, i), 1)[0].paint()
+  }
+  if queue.length > 0 { setTimeout(paint_queue, 0) }
+}
 # An image of a costume (w x h, cut to what is painted) or, with fill, of a whole scene.
 pub fn thumb(look, opts = {}) {
   let w = opts.w ?? 104
@@ -14,13 +25,21 @@ pub fn thumb(look, opts = {}) {
     return img
   }
   let paint = () => {
-    img.src = picture_of(look.art, w * 2, hh * 2, opts.scene == true ? {fill: look.fill ?? "#fff", size: opts.size ?? [480, 360]} : nil)
+    img.src = picture_of(look.art, w * 2, hh * 2, opts.scene == true ? {fill: look.fill ?? "#fff", size: opts.size ?? [480, 360]} : nil, opts.later == true ? 5 : 2)
     if look.id != nil { made[key] = img.src }
   }
-  if (look.art?.shapes ?? []).some(s => s.k == "image") { load_pictures([look.art]).then(paint) } else { paint() }
+  if (look.art?.shapes ?? []).some(s => s.k == "image") { load_pictures([look.art]).then(paint) }
+  else if opts.later == true {
+    img.style.visibility = "hidden"
+    queue.push({img: img, paint: () => {
+      paint()
+      img.style.visibility = ""
+    }})
+    if queue.length == 1 { setTimeout(paint_queue, 0) }
+  } else { paint() }
   return img
 }
-pub fn picture_of(art, w, hh, scene = nil) {
+pub fn picture_of(art, w, hh, scene = nil, half = 2) {
   let cv = document.createElement("canvas")
   cv.width = w
   cv.height = hh
@@ -32,7 +51,7 @@ pub fn picture_of(art, w, hh, scene = nil) {
     let k = max(w / scene.size[0], hh / scene.size[1])
     c.scale(k, k)
   } else {
-    let b = art_box(art)
+    let b = art_box(art, half)
     if b.empty == true { return cv.toDataURL() }
     let k = min((w - 8) / b.w, (hh - 8) / b.h, 4)
     c.translate(w / 2, hh / 2)
@@ -41,4 +60,29 @@ pub fn picture_of(art, w, hh, scene = nil) {
   }
   draw_art(c, art)
   return cv.toDataURL("image/png")
+}
+
+# A small film of several drawings, all in the same scale. Gives {canvas, stop()}.
+pub fn preview(arts, w, hh, speed = 7) {
+  let cv = h("canvas", {"aria-hidden": "true"})
+  cv.width = w * 2
+  cv.height = hh * 2
+  let c = cv.getContext("2d")
+  let boxes = arts.map(a => art_box(a, 5)).filter(b => b.empty != true)
+  let l = min(0, ...boxes.map(b => b.x))
+  let t = min(0, ...boxes.map(b => b.y))
+  let r = max(1, ...boxes.map(b => b.x + b.w))
+  let u = max(1, ...boxes.map(b => b.y + b.h))
+  let k = min((cv.width - 8) / (r - l), (cv.height - 8) / (u - t), 4)
+  var i = 0
+  let draw = () => {
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, cv.width, cv.height)
+    c.setTransform(k, 0, 0, k, cv.width / 2 - (l + r) / 2 * k, cv.height / 2 - (t + u) / 2 * k)
+    draw_art(c, arts[i % arts.length])
+    i += 1
+  }
+  draw()
+  let clock = setInterval(draw, 1000 / speed)
+  return {canvas: cv, stop: () => clearInterval(clock)}
 }

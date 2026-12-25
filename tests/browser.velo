@@ -319,14 +319,15 @@ check("a project of the Studio is drawn, heard, saved, opened again and made int
     test.equal(await shapes(), before)
     await page.click(".sd-tabs button:nth-child(3)")
     await page.click(".sr-list .cd-btn")
-    await page.click(".cd-pop button:nth-child(1)")
-    await page.click(".cd-dialog .sd-card:nth-child(3)")
+    await page.click(".cd-pop button:nth-child(2)")
+    await page.click(".cd-dialog .sd-track:nth-child(3) .sd-take")
     await page.waitForSelector(".sr-wave")
     test.equal(await page.evaluate("studio.now().sounds.at(-1).name"), "Jump")
     let [file] = await Promise.all([page.waitForEvent("download"), page.evaluate("studio.save_file()")])
     let text = fs.read(await file.path())
     test.equal(JSON.parse(text).format, "cordel-stage")
-    await page.evaluate("t => studio.open_text(t)", text)
+    await page.evaluate("studio.add_from_library('cat')")
+    await page.evaluate("studio.open_text({JSON.stringify(text)})")
     test.equal(await page.evaluate("studio.now().sounds.at(-1).name"), "Jump")
     await page.click(".sd-extra.cd--main")
     let [made] = await Promise.all([page.waitForEvent("download"), page.click("[data-target='page'] button")])
@@ -337,6 +338,50 @@ check("a project of the Studio is drawn, heard, saved, opened again and made int
     await page.waitForFunction("!document.querySelector('.pl-start:not([hidden])')")
   })
   fs.remove("dist/zz-game.html")
+})
+# the player answers what it is playing
+let BAND = """
+async () => \{
+  const end = Date.now() + 9000
+  while (Date.now() < end) \{
+    const b = window.game?.audio?.band
+    if (b?.node && window.game.audio.beat() > 0.3) return b.name
+    await new Promise(r => setTimeout(r, 100))
+  \}
+  return "silence"
+\}
+"""
+check("a song is chosen, mixed, put in the game with blocks, and it plays", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await page.waitForSelector(".cd-stage .cd-b[data-type='start.flag']")
+    await page.click(".sd-tabs button:nth-child(3)")
+    await page.click(".sr-list .cd-btn")
+    await page.click(".cd-pop button:nth-child(1)")
+    await page.click(".cd-dialog .sd-chip:nth-child(4)")
+    await page.click(".cd-dialog .sd-track:nth-child(1) .sd-take")
+    test.equal(await page.evaluate("studio.now().sounds.at(-1).name"), "Full speed")
+    await page.evaluate("(() => \{ const r = document.querySelector('.sr-knob input'); r.value = 160; r.dispatchEvent(new Event('input')) \})()")
+    test.equal(await page.evaluate("studio.now().sounds.at(-1).song.bpm"), 160)
+    await page.click(".sr-row .cd-btn:not(.cd--main)")
+    await page.click(".sd-tabs button:nth-child(1)")
+    await page.waitForSelector(".cd-stage .cd-b[data-type='sound.music']")
+    await page.evaluate("studio.play()")
+    let frame = page.frames().find(f => f.url().includes("player.html"))
+    test.equal(await frame.evaluate("(" + BAND.trim() + ")()"), "Full speed")
+  })
+})
+check("the stage shows everything in every shape, and the library finds actors with animations", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await page.waitForSelector(".cd-stage .cd-b[data-type='start.flag']")
+    await page.evaluate("for (const k of ['knight', 'dragon', 'dog', 'frog', 'coin', 'tree', 'bee', 'cat']) studio.add_from_library(k)")
+    for size in [[480, 360], [640, 360], [360, 640], [400, 500]] {
+      await page.evaluate("studio.set_size({JSON.stringify(size)})")
+      await page.waitForTimeout(300)
+      let r = await page.evaluate("(() => \{ const b = document.querySelector('.sd-stage iframe').getBoundingClientRect(); return [b.width, b.height, b.top, b.bottom, innerHeight] \})()")
+      test.equal([size[0], round(r[0] / r[1] * 10), r[2] >= 0 and r[3] <= r[4]], [size[0], round(size[0] / size[1] * 10), true])
+    }
+    test.equal(await page.evaluate("studio.p.actors.find(a => a.name == 'Knight').costumes.filter(c => /^walk [0-9]$/.test(c.name)).length"), 4)
+  })
 })
 
 var bad = 0

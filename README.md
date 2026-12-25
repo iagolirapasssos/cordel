@@ -12,9 +12,10 @@ Blocks are cards that hang on a string. They become native Velo code that runs b
 [The Studio](https://iagolirapasssos.github.io/cordel/studio.html) is a place to make games with blocks, and it is also written only in Velo: the stage, the drawing room, the sound room and every sound in the library.
 
 - **A stage with actors and scenes.** Collisions by the painted points, copies of actors, messages, layers, transitions between scenes, 30 steps per second.
-- **37 complete games** to open and change: platform, maze, snake, race, tic-tac-toe that thinks, a story with choices, a beat machine and more, in three languages.
-- **Drawings that never blur.** Eleven tools, 37 ready actors and 16 scenes, or your own pictures.
-- **Sounds.** Record, choose, invent an effect and change it. 16 instruments and 13 drums play in time.
+- **40 complete games** to open and change: a knight against a dragon, a climbing frog, a dance floor, platform, maze, snake, race, tic-tac-toe that thinks, a story with choices, a beat machine and more, in three languages.
+- **Drawings that never blur.** Eleven tools, 125 ready actors with more than 500 drawings, 31 scenes, or your own pictures. Characters walk, jump, fly and attack, and one block plays the animation.
+- **Songs and sounds.** 24 original songs that repeat without a gap, a mixer for each one, a button that invents new songs, and 75 effects. All of it is made with math when the game opens, so a song is as small as a paragraph. Record your own too.
+- **A stage of any shape**: 4:3, 16:9, 9:16, 4:5 or square, always in view, big, small or minimized.
 - **Extensions**: pen, music, gravity, camera, voice, memory and a small classifier that learns from examples. You can load your own pack of blocks too.
 - **Real code.** Each actor is a Velo program, and changing the code changes the blocks.
 - **Your game as an app**, built in the browser, without a server: a web page, a site that installs, Windows, Mac, Linux, Raspberry Pi, Android (.apk) and iPhone (.ipa, which you sign with your Apple account).

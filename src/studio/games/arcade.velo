@@ -2,7 +2,7 @@
 # In the code: @score@ is a word that changes with the language, "#cat" is the name of an actor,
 # "%sky" the name of a scene, "~pop" the name of a sound, and [[Go!|Já!|¡Ya!]] a text in three languages.
 pub let ARCADE = [
-  {id: "apples", title: ["Apple rain", "Chuva de maçãs", "Lluvia de manzanas"], about: ["Catch them before they fall. Arrows, or drag.", "Pegue antes que caiam. Setas, ou arraste.", "Atrápalas antes de que caigan. Flechas, o arrastra."],
+  {id: "apples", music: "stroll", title: ["Apple rain", "Chuva de maçãs", "Lluvia de manzanas"], about: ["Catch them before they fall. Arrows, or drag.", "Pegue antes que caiam. Setas, ou arraste.", "Atrápalas antes de que caigan. Flechas, o arrastra."],
     vars: {score: {}, lives: {}}, scenes: ["hills"],
     actors: [
       {as: "lia", y: -105, size: 85, sounds: ["win", "lose"], code: r"""
@@ -69,7 +69,7 @@ actor.on_message("[[the end|fim|fin]]", async fn(me) {
 """},
     ]},
 
-  {id: "paddle", title: ["Ball and paddle", "Rebate-bola", "Rebota la pelota"], about: ["Do not let the ball fall. It gets faster.", "Não deixe a bola cair. Ela acelera.", "No dejes caer la pelota. Va acelerando."],
+  {id: "paddle", music: "arcade", title: ["Ball and paddle", "Rebate-bola", "Rebota la pelota"], about: ["Do not let the ball fall. It gets faster.", "Não deixe a bola cair. Ela acelera.", "No dejes caer la pelota. Va acelerando."],
     vars: {score: {look: "big"}, best: {}}, ext: ["memory"], scenes: ["blue"],
     actors: [
       {as: "ball", y: 60, size: 60, sounds: ["pop", "lose"], code: r"""
@@ -118,7 +118,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "crates", title: ["Crate breaker", "Quebra-caixotes", "Rompecajas"], about: ["Break every crate with the ball.", "Quebre todos os caixotes com a bola.", "Rompe todas las cajas con la pelota."],
+  {id: "crates", music: "robots", title: ["Crate breaker", "Quebra-caixotes", "Rompecajas"], about: ["Break every crate with the ball.", "Quebre todos os caixotes com a bola.", "Rompe todas las cajas con la pelota."],
     vars: {crates: {}, lives: {}}, scenes: ["cave"],
     actors: [
       {as: "box", x: -190, y: 140, size: 62, sounds: ["hit"], code: r"""
@@ -194,7 +194,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "hill", title: ["Tito's climb", "Tito na serra", "Tito en la sierra"], about: ["A platform game with two levels. Arrows to run and jump.", "Jogo de plataforma com duas fases. Setas para correr e pular.", "Juego de plataformas con dos niveles. Flechas para correr y saltar."],
+  {id: "hill", music: "adventure", title: ["Tito's climb", "Tito na serra", "Tito en la sierra"], about: ["A platform game with two levels. Arrows to run and jump.", "Jogo de plataforma com duas fases. Setas para correr e pular.", "Juego de plataformas con dos niveles. Flechas para correr y saltar."],
     vars: {coins: {}}, ext: ["physics"], scenes: ["hills", "space"],
     actors: [
       {as: "ground", y: -168, code: r"""
@@ -316,7 +316,7 @@ actor.on_scene("%space", async fn(me) {
 """},
     ]},
 
-  {id: "runner", title: ["Backlands run", "Corrida no sertão", "Carrera en el sertón"], about: ["Jump over the cactus. How far can you go?", "Pule os mandacarus. Até onde você chega?", "Salta los cactus. ¿Hasta dónde llegas?"],
+  {id: "runner", music: "forro", title: ["Backlands run", "Corrida no sertão", "Carrera en el sertón"], about: ["Jump over the cactus. How far can you go?", "Pule os mandacarus. Até onde você chega?", "Salta los cactus. ¿Hasta dónde llegas?"],
     vars: {meters: {look: "big"}, speed: {show: false}}, ext: ["physics"], scenes: ["sertao"],
     actors: [
       {as: "ground", y: -168, code: r"""
@@ -347,10 +347,11 @@ actor.on_flag(async fn(me) {
     game.data.@meters@ += 1
     game.data.@speed@ += 0.004
     if me.touching("#cactus") {
+      me.music_stop()
       me.play("~lose")
-      me.stop_sounds()
       me.say("{game.data.@meters@} [[meters!|metros!|metros!]]")
-      await me.wait(0.05)
+      me.stop("others")
+      await me.wait(1)
       await me.stop("all")
     }
   }
@@ -387,7 +388,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "toucan", title: ["Zuca's flight", "Voo do Zuca", "El vuelo de Zuca"], about: ["Tap or press space to fly between the trunks.", "Toque ou aperte espaço para voar entre os troncos.", "Toca o pulsa espacio para volar entre los troncos."],
+  {id: "toucan", music: "beach", title: ["Zuca's flight", "Voo do Zuca", "El vuelo de Zuca"], about: ["Tap or press space to fly between the trunks.", "Toque ou aperte espaço para voar entre os troncos.", "Toca o pulsa espacio para volar entre los troncos."],
     vars: {score: {look: "big"}}, ext: ["physics"], scenes: ["forest"],
     actors: [
       {name: ["Trunk", "Tronco", "Tronco"], key: "trunk", x: 200, y: 0, art: [{k: "rect", x: 0, y: 260, w: 52, h: 380, r: 6, fill: "#8a5a34", stroke: "#2b2140", width: 3}, {k: "rect", x: 0, y: -260, w: 52, h: 380, r: 6, fill: "#8a5a34", stroke: "#2b2140", width: 3}, {k: "rect", x: 0, y: 76, w: 66, h: 20, r: 6, fill: "#3f9b57", stroke: "#2b2140", width: 3}, {k: "rect", x: 0, y: -76, w: 66, h: 20, r: 6, fill: "#3f9b57", stroke: "#2b2140", width: 3}], code: r"""
@@ -447,7 +448,7 @@ actor.on_message("[[passed|passou|pasó]]", async fn(me) {
 """},
     ]},
 
-  {id: "stars", title: ["Star guard", "Guarda das estrelas", "Guardia de las estrellas"], about: ["Move, shoot, and let no ghost pass.", "Mova, atire e não deixe fantasma passar.", "Muévete, dispara y que no pase ningún fantasma."],
+  {id: "stars", music: "boss", title: ["Star guard", "Guarda das estrelas", "Guardia de las estrellas"], about: ["Move, shoot, and let no ghost pass.", "Mova, atire e não deixe fantasma passar.", "Muévete, dispara y que no pase ningún fantasma."],
     vars: {score: {}, lives: {}}, ext: ["camera"], scenes: ["space"],
     actors: [
       {as: "laser", y: -80, sounds: ["laser"], code: r"""
@@ -536,16 +537,19 @@ actor.on_message("[[hurt|dano|daño]]", async fn(me) {
   me.play("~hit")
   me.shake(8, 0.4)
   if game.data.@lives@ == 0 {
-    me.stop("others")
-    me.play("~lose")
-    await me.say_for("[[You sent home|Você mandou embora|Echaste a]] {game.data.@score@} [[ghosts|fantasmas|fantasmas]]", 3)
-    await me.stop("all")
+    me.send("[[the end|fim|fin]]")
   }
+})
+actor.on_message("[[the end|fim|fin]]", async fn(me) {
+  me.stop("others")
+  me.play("~lose")
+  await me.say_for("[[You sent home|Você mandou embora|Echaste a]] {game.data.@score@} [[ghosts|fantasmas|fantasmas]]", 3)
+  await me.stop("all")
 })
 """},
     ]},
 
-  {id: "road", title: ["Cora crosses the road", "Cora atravessa a rua", "Cora cruza la calle"], about: ["Reach the other side five times. Watch out for the cars.", "Chegue ao outro lado cinco vezes. Cuidado com os carros.", "Llega al otro lado cinco veces. Cuidado con los coches."],
+  {id: "road", music: "farm", title: ["Cora crosses the road", "Cora atravessa a rua", "Cora cruza la calle"], about: ["Reach the other side five times. Watch out for the cars.", "Chegue ao outro lado cinco vezes. Cuidado com os carros.", "Llega al otro lado cinco veces. Cuidado con los coches."],
     vars: {crossings: {}, lives: {}}, scenes: [{key: "road", name: ["Road", "Rua", "Calle"], fill: "#6fbb6c", shapes: [{k: "rect", x: 0, y: 0, w: 480, h: 220, fill: "#4a5060"}, {k: "path", d: "M-240 -37L240 -37M-240 37L240 37", stroke: "#ffe066", width: 4, cap: "butt"}, {k: "rect", x: 0, y: -112, w: 480, h: 6, fill: "#e9ecef"}, {k: "rect", x: 0, y: 112, w: 480, h: 6, fill: "#e9ecef"}]}],
     actors: [
       {as: "car", x: -120, y: 74, size: 78, sounds: ["engine"], code: r"""
@@ -624,7 +628,7 @@ actor.on_key("right", async fn(me) {
 """},
     ]},
 
-  {id: "balloons", title: ["Balloon party", "Festa dos balões", "Fiesta de globos"], about: ["Pop as many as you can in 30 seconds.", "Estoure o máximo em 30 segundos.", "Explota los más que puedas en 30 segundos."],
+  {id: "balloons", music: "party", title: ["Balloon party", "Festa dos balões", "Fiesta de globos"], about: ["Pop as many as you can in 30 seconds.", "Estoure o máximo em 30 segundos.", "Explota los más que puedas en 30 segundos."],
     vars: {score: {}, time: {look: "bar", range: [0, 30]}}, scenes: ["sky"],
     actors: [
       {as: "balloon", y: 0, size: 85, sounds: ["pop"], code: r"""
@@ -675,7 +679,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "ghosts", title: ["Where is the ghost?", "Cadê o fantasma?", "¿Dónde está el fantasma?"], about: ["Click fast: it only appears for a moment.", "Clique rápido: ele só aparece por um instante.", "Haz clic rápido: solo aparece un momento."],
+  {id: "ghosts", music: "ghosts", title: ["Where is the ghost?", "Cadê o fantasma?", "¿Dónde está el fantasma?"], about: ["Click fast: it only appears for a moment.", "Clique rápido: ele só aparece por um instante.", "Haz clic rápido: solo aparece un momento."],
     vars: {score: {}, time: {}}, scenes: [{key: "hall", name: ["Corridor", "Corredor", "Pasillo"], fill: "#5b4a78", shapes: [{k: "path", d: "M-200 -180V62M-120 -180V62M-40 -180V62M40 -180V62M120 -180V62M200 -180V62", stroke: "#6a5789", width: 14, cap: "butt"}, {k: "rect", x: 0, y: 121, w: 480, h: 118, fill: "#8a5a34"}, {k: "rect", x: 0, y: 64, w: 480, h: 8, fill: "#3b2a55"}, {k: "oval", x: 0, y: 128, w: 380, h: 50, fill: "#c2255c"}, {k: "oval", x: 0, y: 128, w: 330, h: 38, fill: "#d6336c"}, {k: "oval", x: -80, y: -95, w: 26, h: 26, fill: "#ffe066"}, {k: "oval", x: 80, y: -95, w: 26, h: 26, fill: "#ffe066"}]}],
     actors: [
       {as: "door", x: -160, y: -10, size: 135, code: r"""
@@ -730,7 +734,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "race", title: ["Little race track", "Pistinha de corrida", "Pista de carreras"], about: ["Three laps on the track. The grass slows you down.", "Três voltas na pista. A grama deixa o carro lento.", "Tres vueltas a la pista. El césped te frena."],
+  {id: "race", music: "race", title: ["Little race track", "Pistinha de corrida", "Pista de carreras"], about: ["Three laps on the track. The grass slows you down.", "Três voltas na pista. A grama deixa o carro lento.", "Tres vueltas a la pista. El césped te frena."],
     vars: {laps: {}, time: {}}, ext: [], scenes: [{key: "track", name: ["Track", "Pista", "Pista"], fill: "#62b45a", shapes: [{k: "oval", x: 0, y: 0, w: 400, h: 280, stroke: "#4a5060", width: 66}, {k: "oval", x: 0, y: 0, w: 400, h: 280, stroke: "#ffffff", width: 2, alpha: 0.6}, {k: "rect", x: 0, y: 140, w: 8, h: 62, fill: "#ffffff"}]}],
     actors: [
       {as: "flag", x: 0, y: 0, size: 70, sounds: ["win", "coin"], code: r"""
@@ -793,7 +797,7 @@ actor.on_flag(async fn(me) {
 """},
     ]},
 
-  {id: "goal", title: ["Penalties", "Pênaltis", "Penales"], about: ["Five kicks. Aim with the pointer and click to shoot.", "Cinco cobranças. Mire com o ponteiro e clique para chutar.", "Cinco tiros. Apunta con el puntero y haz clic para patear."],
+  {id: "goal", music: "samba", title: ["Penalties", "Pênaltis", "Penales"], about: ["Five kicks. Aim with the pointer and click to shoot.", "Cinco cobranças. Mire com o ponteiro e clique para chutar.", "Cinco tiros. Apunta con el puntero y haz clic para patear."],
     vars: {goals: {}, kicks: {}}, scenes: [{key: "goal", name: ["Goal", "Gol", "Arco"], fill: "#8fd0ff", shapes: [{k: "rect", x: 0, y: 105, w: 480, h: 150, fill: "#57a84f"}, {k: "path", d: "M-150 40L-150 -90L150 -90L150 40", stroke: "#ffffff", width: 9}, {k: "path", d: "M-150 -60L150 -60M-150 -30L150 -30M-150 0L150 0M-120 -88L-120 38M-90 -88L-90 38M-60 -88L-60 38M-30 -88L-30 38M0 -88L0 38M30 -88L30 38M60 -88L60 38M90 -88L90 38M120 -88L120 38", stroke: "#ffffff", width: 1.3, alpha: 0.8}]}],
     actors: [
       {as: "beto", key: "keeper", name: ["Keeper", "Goleiro", "Portero"], x: 0, y: 10, size: 95, turns: "none", code: r"""

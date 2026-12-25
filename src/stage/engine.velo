@@ -187,6 +187,7 @@ pub class Game {
     for a in self.actors {
       a.was_x = a.x
       a.was_y = a.y
+      if a.anim != nil { a.show_frame() }
     }
     self.cam.was_x = self.cam.x
     self.cam.was_y = self.cam.y
@@ -805,8 +806,17 @@ pub class Game {
   }
 
   # ---------- sound, voice, memory ----------
+  # A sound of this actor, or of the stage, or of anybody.
+  fn sound_of(a, name) {
+    let fits = x => x.name == name or x.id == name
+    return (a.def.sounds ?? []).find(fits) ?? (self.project.stage?.sounds ?? []).find(fits) ?? (self.project.actors ?? []).flatMap(b => b.sounds ?? []).find(fits)
+  }
+  fn play_music(a, name, again) {
+    let s = self.sound_of(a, name)
+    return s == nil ? {done: Promise.resolve(nil)} : self.audio.play_music(s, again)
+  }
   fn play_sound(a, name) {
-    let s = (a.def.sounds ?? []).find(x => x.name == name or x.id == name) ?? (self.project.stage?.sounds ?? []).find(x => x.name == name or x.id == name)
+    let s = self.sound_of(a, name)
     return s == nil ? {done: Promise.resolve(nil)} : self.audio.play(self.audio.buffer(s), a.sound_opts())
   }
   fn speak(text, lang) = new Promise(done => {

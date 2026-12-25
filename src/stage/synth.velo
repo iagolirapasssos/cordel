@@ -80,18 +80,32 @@ pub let INSTRUMENTS = {
   bell: {odd: [[1, 1], [2.76, 0.6], [5.4, 0.35], [8.93, 0.2]], a: 0.002, r: 2.4}, organ: {h: [1, 0.8, 0, 0.6, 0, 0, 0, 0.4], a: 0.02, r: 0},
   choir: {h: [1, 0.4, 0.5, 0.15, 0.1], a: 0.14, r: 0, vib: [4.6, 0.007], two: 1.004}, chip: {wave: "square", a: 0.002, r: 0.6}, lead: {wave: "saw", a: 0.01, r: 0.8, low: 0.5, two: 1.007}, pad: {wave: "triangle", a: 0.25, r: 0, two: 1.008},
 }
+# One turn of a wave with these overtones, in 2048 points.
+let cycles = {}
+fn cycle(name, list) {
+  let key = "{name}/{list.length}"
+  if cycles[key] == nil {
+    let w = new globalThis.Float32Array(2048)
+    for o in list { for i in 0..2048 { w[i] += Math.sin(i / 2048 * o[0] * TAU) * o[1] } }
+    cycles[key] = w
+  }
+  return cycles[key]
+}
 pub fn make_note(name, midi, secs) {
   let ins = INSTRUMENTS[name] ?? INSTRUMENTS.piano
   let hz = note_hz(clamp(midi, 12, 120))
   let tail = 0.12
-  let n = Math.floor((clamp(secs, 0.03, 12) + tail) * RATE)
+  let n: int = Math.floor((clamp(secs, 0.03, 12) + tail) * RATE)
   let out = new globalThis.Float32Array(n)
   let hold = secs
   if ins.string != nil {
     # a plucked string: a short noise that goes around and around
     let voices = ins.two != nil ? [1, ins.two] : [1]
     for v in voices {
-      let size = Math.max(2, Math.round(RATE / (hz * v)))
+      let size: int = Math.max(2, Math.round(RATE / (hz * v)))
+      let back: float = 0.5 * ins.string
+      let part: float = 0.7 / voices.length
+      let held: float = hold * RATE
       let ring = new globalThis.Float32Array(size)
       let noise = dice(11 + round(midi))
       var soft = 0
@@ -99,14 +113,15 @@ pub fn make_note(name, midi, secs) {
         soft = soft * (ins.dull ?? 0) + noise() * (1 - (ins.dull ?? 0))
         ring[i] = soft
       }
-      var k = 0
+      var k: int = 0
       for i in 0..n {
-        let x = ring[k]
-        let k2 = k + 1 == size ? 0 : k + 1
-        ring[k] = (x + ring[k2]) * 0.5 * ins.string
+        let x: float = ring[k]
+        let k2: int = k + 1 == size ? 0 : k + 1
+        let x2: float = ring[k2]
+        ring[k] = (x + x2) * back
         k = k2
-        let at = i / RATE
-        out[i] += x * (at > hold ? Math.max(0, 1 - (at - hold) / tail) : 1) * 0.7 / voices.length
+        let o: float = out[i]
+        out[i] = o + (i <= held ? x * part : x * part * Math.max(0, 1 - (i - held) / (tail * RATE)))
       }
     }
     return out
@@ -116,24 +131,57 @@ pub fn make_note(name, midi, secs) {
   let vib = ins.vib ?? [0, 0]
   let noise = dice(5)
   let low = ins.low ?? 0
+  let level = (ins.two != nil ? 0.4 : 0.62) / loud
+  # how loud each moment is: it grows, fades and ends with a short tail
+  let shape = new globalThis.Float32Array(n)
+  let fade_by: float = Math.exp(-ins.r / RATE)
+  var now: float = 1.0
+  for i in 0..n {
+    let at = i / RATE
+    shape[i] = Math.min(1, at / ins.a) * (ins.bright == true or ins.odd != nil ? 1 : now) * (at > hold ? Math.max(0, 1 - (at - hold) / tail) : 1)
+    now *= fade_by
+  }
   for v in ins.two != nil ? [1, ins.two] : [1] {
-    for over in list {
-      let mult = over[0]
-      let g = over[1]
-      let f = hz * mult * v
-      if g == 0 or f > RATE / 2.2 { continue }
-      var phase = 0
-      var soft = 0
-      # the high overtones of a piano fade first
-      let fade = ins.r * (ins.bright == true ? 1 + (mult - 1) * 0.55 : 1)
-      for i in 0..n {
-        let at = i / RATE
-        phase += f * (1 + Math.sin(at * vib[0] * TAU) * vib[1] * Math.min(1, at * 3)) / RATE
-        let x = ins.wave != nil ? wave(ins.wave, phase) : Math.sin(phase * TAU)
-        soft = soft * low + x * (1 - low)
-        let env = Math.min(1, at / ins.a) * Math.exp(-fade * at) * (at > hold ? Math.max(0, 1 - (at - hold) / tail) : 1)
-        out[i] += soft * env * g / loud * (ins.two != nil ? 0.4 : 0.62)
+    if ins.bright == true or ins.odd != nil {
+      # each overtone fades in its own time: a point that turns around a circle, a bit smaller each time
+      for over in list {
+        let mult = over[0]
+        let f = hz * mult * v
+        if over[1] == 0 or f > RATE / 2.2 { continue }
+        let k: float = Math.exp(-ins.r * (ins.bright == true ? 1 + (mult - 1) * 0.55 : 1) / RATE)
+        let c: float = Math.cos(f * TAU / RATE) * k
+        let s: float = Math.sin(f * TAU / RATE) * k
+        let g: float = over[1] * level
+        var x: float = 1.0
+        var y: float = 0.0
+        for i in 0..n {
+          let x2: float = x * c - y * s
+          y = x * s + y * c
+          x = x2
+          let m: float = shape[i]
+          let o: float = out[i]
+          out[i] = o + y * m * g
+        }
       }
+      continue
+    }
+    # the others repeat one small drawing of the wave
+    let one = ins.wave != nil ? nil : cycle(name, list.filter(o => o[1] > 0 and hz * o[0] * v <= RATE / 2.2))
+    var phase: float = 0.0
+    var soft: float = 0.0
+    var speed: float = hz * v / RATE
+    let smooth: float = low
+    let loud_: float = level
+    for i in 0..n {
+      # the vibrato changes slowly: no need to look at it for every point
+      if vib[1] > 0 and i % 32 == 0 { speed = hz * v * (1 + Math.sin(i / RATE * vib[0] * TAU) * vib[1] * Math.min(1, i / RATE * 3)) / RATE }
+      phase += speed
+      if phase >= 1 { phase -= 1 }
+      let x: float = one == nil ? wave(ins.wave, phase) : one[Math.floor(phase * 2048)]
+      soft = soft * smooth + x * (1 - smooth)
+      let m: float = shape[i]
+      let o: float = out[i]
+      out[i] = o + soft * m * loud_
     }
   }
   if ins.air != nil { for i in 0..n { out[i] += noise() * ins.air * Math.min(1, i / RATE / ins.a) * (i / RATE > hold ? 0 : 1) } }

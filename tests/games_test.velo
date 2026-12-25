@@ -27,13 +27,14 @@ for lang in ["en", "pt", "es"] {
   test.run("{GAMES.length} games open as blocks in {lang}", () => {
     var wrong = 0
     let all = []
+    let noisy = ["accordion", "beats", "simon"]
     for g in GAMES {
       let p = build_game(g.id, lang, {kit: kit, set: (p, at) => {
         now.p = p
         now.at = at
       }})
       var many = 0
-      for i, a in p.actors {
+      for i, a in [...p.actors, {...p.stage, name: "stage"}] {
         now.at = a.id
         walk_doc(kit, a.doc, (b, w) => {
           many += 1
@@ -48,6 +49,12 @@ for lang in ["en", "pt", "es"] {
           print("{g.id}/{a.name}: {JSON.stringify(values(bad)[0])}")
         }
         all.push("fn {g.id}_{i}(window) \{\n" + generate(kit, a.doc, "velo", {words: lang}).code.split("\n").filter(l => not l.startsWith("use ")).join("\n") + "\n\}")
+      }
+      # every game has its music, apart from the ones that are about making it
+      let song = p.stage.sounds.find(x => x.song != nil)
+      if (song == nil) != noisy.includes(g.id) {
+        wrong += 1
+        print("{g.id}: music?")
       }
       for v in p.vars { if v.word != nil { wrong += 1 } }
     }

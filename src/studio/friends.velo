@@ -1,0 +1,356 @@
+# More characters, with animations: people, animals and creatures. Each one is a drawing made by a
+# function that knows the pose, so every step of a walk is drawn for real and not only moved.
+use "./shapes" { INK, oval, rect, path, line, eye, move, star, soft, limb, frames, t }
+use math { cos, sin }
+
+# ---------- people ----------
+# legs and arms: [angle, bend]; up: how far from the ground
+let POSES = {
+  stand: [{l: [[2, 0], [-2, 0]], a: [[-16, -8], [16, 8]], up: 0}],
+  blink: [{l: [[2, 0], [-2, 0]], a: [[-16, -8], [16, 8]], up: 0, shut: true}],
+  walk: [{l: [[-26, 14], [26, 4]], a: [[24, -20], [-24, -20]], up: 0}, {l: [[-4, 0], [22, 44]], a: [[4, -14], [-4, -14]], up: 3}, {l: [[26, 4], [-26, 14]], a: [[-24, -20], [24, -20]], up: 0}, {l: [[22, 44], [-4, 0]], a: [[-4, -14], [4, -14]], up: 3}],
+  jump: [{l: [[-24, 46], [30, 58]], a: [[-128, 14], [128, -14]], up: 8, glad: true, aim: 40}],
+  attack: [{l: [[-14, 6], [18, 10]], a: [[-34, 24], [128, -10]], up: 0, aim: -12}, {l: [[-24, 10], [30, 20]], a: [[-44, 24], [84, 0]], up: -2, glad: true, aim: 84}, {l: [[-24, 10], [30, 20]], a: [[-34, 24], [46, 0]], up: -2, glad: true, aim: 132}],
+  cheer: [{l: [[4, 0], [-4, 0]], a: [[-118, 16], [118, -16]], up: 0, glad: true, aim: 24}, {l: [[-8, 20], [8, -20]], a: [[-136, 6], [136, -6]], up: 7, glad: true, aim: 4}],
+}
+fn person(o, p) {
+  let y = -(p.up ?? 0)
+  let left = limb(-9, 32 + y, 27, p.l[0][0], p.l[0][1], 11, o.pants)
+  let right = limb(9, 32 + y, 27, p.l[1][0], p.l[1][1], 11, o.pants)
+  let arm1 = limb(-18, 2 + y, 27, p.a[0][0], p.a[0][1], 9, o.sleeve ?? o.shirt)
+  let arm2 = limb(18, 2 + y, 27, p.a[1][0], p.a[1][1], 9, o.sleeve ?? o.shirt)
+  let shoe = f => path("M{f.x - 8} {f.y + 5} C{f.x - 9} {f.y - 5} {f.x + 3} {f.y - 5} {f.x + 6} {f.y - 1} C{f.x + 13} {f.y} {f.x + 13} {f.y + 5} {f.x + 11} {f.y + 6} Z", o.shoes ?? "#4a3b57")
+  let hand = f => oval(f.x, f.y, 11, 11, o.glove ?? o.skin)
+  # an arm that goes up passes behind the head
+  let raised = up => (p.a[1][0] > 100) == up ? [...(o.item != nil ? o.item(arm2, p) : []), ...arm2.shapes, hand(arm2)] : []
+  let face = [
+    ...(p.shut == true ? [line("M-15 -26 C-13 -23 -9 -23 -7 -26 M7 -26 C9 -23 13 -23 15 -26")] : [...eye(-11, -27, 1), ...eye(11, -27, 1)]),
+    p.glad == true ? path("M-8 -15 C-6 -5 6 -5 8 -15 Z", "#b3323f", {width: 2.4}) : line("M-7 -13 C-3 -8 3 -8 7 -13", INK, 2.8),
+    oval(-19, -17, 9, 5, "#ff8f8f", {...soft, alpha: 0.5}), oval(19, -17, 9, 5, "#ff8f8f", {...soft, alpha: 0.5}),
+  ]
+  return [
+    ...move(o.hair_back ?? [], 0, y), ...move((o.back ?? (q => []))(p), 0, y), ...arm1.shapes, hand(arm1),
+    ...(o.skirt != nil ? [] : [...left.shapes, shoe(left), ...right.shapes, shoe(right)]),
+    ...(o.skirt != nil ? [shoe(left), shoe(right), ...move(o.skirt(p), 0, y)] : []),
+    path("M-18 -4 C-20 10 -19 30 -18 35 L18 35 C19 30 20 10 18 -4 C10 -8 -10 -8 -18 -4 Z", o.shirt, {y: y}), ...move(o.front ?? [], 0, y),
+    ...raised(true), ...move([...(o.ears == false ? [] : [oval(-29, -28, 9, 12, o.skin), oval(29, -28, 9, 12, o.skin)]), path("M-29 -30 C-30 -58 30 -58 29 -30 C29 -8 14 -2 0 -2 C-14 -2 -29 -8 -29 -30 Z", o.skin), ...(o.face != nil ? o.face(p) : face), ...(o.hair ?? [])], 0, y),
+    ...raised(false),
+  ]
+}
+# something held in the hand. aim: 0 points up, 90 forward
+fn held(shapes, f, p) = move(shapes, f.x, f.y, 0).map(s => ({...s, ...around(s, f, p.aim ?? (p.shut == true or p.a[1][0] == 16 ? 34 : 40 - p.a[1][0] / 2))}))
+# turns shapes around the hand
+fn around(s, f, deg) {
+  let a = deg * pi / 180
+  let dx = (s.x ?? 0) - f.x
+  let dy = (s.y ?? 0) - f.y
+  return {x: round(f.x + dx * cos(a) - dy * sin(a), 1), y: round(f.y + dx * sin(a) + dy * cos(a), 1), rot: (s.rot ?? 0) + deg}
+}
+let KNIGHT = {skin: "#f0c19c", shirt: "#c3cedb", sleeve: "#a9b7c6", pants: "#8b9bad", shoes: "#6f7f92", glove: "#8b9bad", ears: false,
+  back: p => [path("M-16 0 C-34 14 -38 34 -34 50 L20 40 L16 0 Z", "#c92a4b")],
+  front: [path("M-9 4 L9 4 L9 16 C9 23 4 26 0 28 C-4 26 -9 23 -9 16 Z", "#ffd43b"), line("M0 8 L0 22 M-5 14 L5 14", "#c92a4b", 3)],
+  hair: [path("M-32 -26 C-34 -64 34 -64 32 -26 L26 -26 L25 -37 C14 -41 -14 -41 -25 -37 L-26 -26 Z", "#c3cedb"), path("M-30 -28 L-30 -8 C-26 -4 -22 -2 -18 -2 L-20 -28 Z", "#a9b7c6"), path("M30 -28 L30 -8 C26 -4 22 -2 18 -2 L20 -28 Z", "#a9b7c6"), path("M-2 -56 C-10 -78 -34 -76 -40 -62 C-28 -66 -22 -56 -14 -52 Z", "#e8453c")],
+  item: (f, p) => held([path("M-4 -8 L-4 -50 L0 -58 L4 -50 L4 -8 Z", "#eef3f8"), rect(0, -8, 20, 6, 3, "#d99a2b"), rect(0, 1, 6, 14, 3, "#7a4a2a")], f, p),
+}
+let PRINCESS = {skin: "#a86a42", shirt: "#e64980", sleeve: "#a86a42", pants: "#e64980", shoes: "#ffd43b",
+  skirt: p => [path(["M-16 26 C-28 44 -34 54 -36 62 C-24 68 24 68 36 62 C34 54 28 44 16 26 Z", "M-16 26 C-24 44 -40 54 -42 60 C-26 68 22 68 32 63 C32 54 26 44 16 26 Z"][p.l[0][0] < -10 ? 1 : 0], "#f06595"), line("M-20 60 C-16 46 -10 36 -8 32 M20 60 C16 46 10 36 8 32 M0 63 L0 36", "#c2255c", 3)],
+  front: [path("M-18 -4 C-10 6 10 6 18 -4 L18 3 C8 12 -8 12 -18 3 Z", "#ffdeeb", {width: 2.4}), oval(0, 10, 8, 8, "#74c0fc", {width: 2})],
+  hair_back: [path("M-34 -30 C-46 0 -38 24 -26 26 L26 26 C38 24 46 0 34 -30 Z", "#3a2016")],
+  hair: [path("M-31 -28 C-38 -62 38 -62 31 -28 C24 -44 10 -48 -4 -46 C-18 -44 -26 -40 -31 -28 Z", "#3a2016"), path("M-20 -48 L-24 -68 L-11 -59 L0 -73 L11 -59 L24 -68 L20 -48 C8 -52 -8 -52 -20 -48 Z", "#ffd43b"), oval(0, -57, 7, 7, "#e64980", {width: 2})],
+}
+let WIZARD = {skin: "#f0c19c", shirt: "#5f3dc4", pants: "#5f3dc4", shoes: "#3b2a6b",
+  skirt: p => [path(p.l[0][0] < -10 ? "M-18 24 C-26 44 -34 56 -34 62 L30 62 C30 50 22 40 18 24 Z" : "M-18 24 C-22 44 -28 56 -28 62 L28 62 C28 50 22 40 18 24 Z", "#5f3dc4"), path(star(5, 6, 3), "#ffd43b", {x: -10, y: 48, width: 0, stroke: nil}), path(star(5, 5, 2.4), "#ffd43b", {x: 12, y: 40, width: 0, stroke: nil})],
+  front: [rect(0, 26, 38, 7, 3, "#ffd43b")],
+  hair: [path("M-24 -20 C-30 14 -10 26 0 30 C10 26 30 14 24 -20 C16 -8 8 -14 0 -14 C-8 -14 -16 -8 -24 -20 Z", "#f1f3f5"), line("M-6 -9 C-2 -6 2 -6 6 -9", INK, 2.6), path("M-44 -40 C-26 -32 26 -32 44 -40 C40 -48 26 -50 22 -50 C16 -78 4 -96 -14 -102 C-10 -84 -20 -66 -24 -50 C-30 -50 -40 -48 -44 -40 Z", "#5f3dc4"), path("M-24 -50 C-10 -44 10 -44 22 -50 L24 -43 C10 -37 -12 -37 -26 -43 Z", "#ffd43b"), path(star(5, 7, 3), "#ffd43b", {x: -2, y: -68, stroke: nil, width: 0})],
+  item: (f, p) => held([line("M0 26 L0 -48", INK, 10), line("M0 26 L0 -48", "#8a5a34", 5), oval(0, -54, 20, 20, p.glad == true ? "#ffe066" : "#66d9e8"), oval(-3, -57, 6, 6, "#ffffff", soft)], f, p),
+}
+let PIRATE = {skin: "#c98a5b", shirt: "#f8f9fa", pants: "#343a40", shoes: "#212529",
+  front: [...[4, 14, 24].map(y => line("M-17 {y} L17 {y}", "#e03131", 4)), path("M-18 -4 L-6 -6 L-10 35 L-18 35 C-19 30 -20 10 -18 -4 Z", "#7a2e1f"), path("M18 -4 L6 -6 L10 35 L18 35 C19 30 20 10 18 -4 Z", "#7a2e1f"), rect(0, 32, 38, 7, 2, "#3b2a20"), rect(0, 32, 10, 9, 2, "#ffd43b", {width: 2})],
+  face: p => [oval(-11, -26, 18, 15, INK), line("M-28 -42 L20 -48", INK, 3), ...(p.shut == true ? [line("M7 -26 C9 -23 13 -23 15 -26")] : eye(11, -27, 1)), path("M-16 -15 C-10 -21 -4 -18 0 -16 C4 -18 10 -21 16 -15 C10 -9 4 -10 0 -12 C-4 -10 -10 -9 -16 -15 Z", "#3a2016"), p.glad == true ? path("M-5 -9 C-3 -3 3 -3 5 -9 Z", "#b3323f", {width: 2}) : line("M-4 -7 C-1 -5 1 -5 4 -7", INK, 2.4)],
+  hair: [path("M-46 -42 C-40 -70 -16 -76 0 -74 C16 -76 40 -70 46 -42 C30 -50 14 -48 0 -46 C-14 -48 -30 -50 -46 -42 Z", "#2b2b3b"), line("M-40 -46 C-26 -52 -12 -51 0 -49 C12 -51 26 -52 40 -46", "#ffd43b", 3), oval(0, -61, 13, 11, "#ffffff", {width: 2}), oval(-3, -61, 3.5, 4, INK, soft), oval(3, -61, 3.5, 4, INK, soft), line("M-7 -53 L7 -53", "#ffffff", 3)],
+  item: (f, p) => held([path("M-4 -6 C-6 -26 0 -44 16 -54 C16 -36 10 -18 5 -6 Z", "#e3e9f0"), path("M-9 -6 C-4 -12 6 -12 10 -6 C10 2 6 6 0 7 Z", "#ffd43b")], f, p),
+}
+let NINJA = {skin: "#f0c19c", shirt: "#2f3352", pants: "#2f3352", shoes: "#1d2036", glove: "#1d2036", ears: false,
+  front: [line("M-16 -2 L12 30 M16 -2 L-12 30", "#1d2036", 4), rect(0, 28, 38, 7, 3, "#e03131")],
+  back: p => [path(p.up > 1 ? "M26 -44 L56 -58 L48 -46 L60 -40 L28 -36 Z" : "M26 -42 L52 -34 L44 -28 L54 -18 L26 -34 Z", "#e03131"), rect(-14, 6, 7, 58, 3, "#7a4a2a", {rot: -32})],
+  face: p => [path("M-30 -32 C-32 -60 32 -60 30 -32 C30 -6 14 0 0 0 C-14 0 -30 -6 -30 -32 Z", "#2f3352"), rect(0, -27, 48, 17, 8, "#f0c19c"), ...(p.shut == true ? [line("M-15 -26 C-13 -23 -9 -23 -7 -26 M7 -26 C9 -23 13 -23 15 -26")] : [...eye(-11, -26, 0.95), ...eye(11, -26, 0.95)]), line("M-18 -35 L-5 -32 M18 -35 L5 -32", INK, 3.4), path("M-31 -38 C-20 -46 20 -46 31 -38 L30 -45 C18 -53 -18 -53 -30 -45 Z", "#e03131")],
+  item: (f, p) => p.a[1][0] > 40 ? held([path("M-3 -8 L-3 -56 L4 -62 L4 -8 Z", "#eef3f8"), rect(0, -7, 14, 5, 2, "#ffd43b"), rect(0, 2, 6, 14, 3, "#e03131")], f, p) : [],
+}
+let HERO = {skin: "#6f4630", shirt: "#1c7ed6", pants: "#1c7ed6", shoes: "#e03131", glove: "#e03131",
+  back: p => [path(p.up > 5 ? "M-16 -4 C-44 -6 -62 10 -70 30 C-54 26 -46 38 -34 34 L16 24 L16 -4 Z" : (abs(p.l[0][0]) > 20 ? "M-16 -4 C-36 10 -52 30 -56 50 C-44 46 -34 54 -22 48 L16 34 L16 -4 Z" : "M-17 -4 C-30 16 -34 40 -34 54 C-22 50 22 50 34 54 C34 40 30 16 17 -4 Z"), "#e03131")],
+  front: [path("M-11 4 L11 4 L14 12 L0 27 L-14 12 Z", "#ffd43b"), path("M3 7 L-5 17 L0 17 L-3 24 L6 14 L1 14 Z", "#e03131", soft), rect(0, 32, 38, 6, 2, "#ffd43b")],
+  face: p => [path("M-29 -34 C-18 -40 -8 -36 0 -34 C8 -36 18 -40 29 -34 C28 -22 18 -16 10 -18 C4 -20 -4 -20 -10 -18 C-18 -16 -28 -22 -29 -34 Z", "#e03131"), oval(-12, -27, 13, 12, "#ffffff", {width: 2}), oval(12, -27, 13, 12, "#ffffff", {width: 2}), ...(p.shut == true ? [line("M-16 -26 L-8 -26 M8 -26 L16 -26")] : [oval(-10, -26, 6, 8, INK, soft), oval(14, -26, 6, 8, INK, soft)]), p.glad == true ? path("M-8 -13 C-6 -4 6 -4 8 -13 Z", "#ffffff", {width: 2.4}) : line("M-7 -11 C-2 -7 5 -7 8 -13", INK, 2.8)],
+  hair: [path("M-30 -36 C-36 -66 -4 -70 12 -62 C30 -62 36 -48 30 -36 C24 -46 14 -48 6 -46 C-10 -52 -22 -46 -30 -36 Z", "#1a1420"), path("M-2 -58 C4 -68 14 -66 14 -58 C10 -60 4 -56 4 -50 Z", "#1a1420")],
+}
+let COWHAND = {skin: "#a86a42", shirt: "#fff3e0", sleeve: "#b5672e", pants: "#8a5a34", shoes: "#5c3a22",
+  front: [path("M-18 -4 L-5 -6 L-8 35 L-18 35 C-19 30 -20 10 -18 -4 Z", "#b5672e"), path("M18 -4 L5 -6 L8 35 L18 35 C19 30 20 10 18 -4 Z", "#b5672e"), line("M-13 6 L-13 28 M13 6 L13 28", "#ffd8a8", 2.4), rect(0, 32, 38, 6, 2, "#5c3a22"), rect(0, 32, 9, 8, 2, "#ffd43b", {width: 2})],
+  hair: [path("M-50 -36 C-46 -64 -22 -74 0 -74 C22 -74 46 -64 50 -36 C34 -46 16 -46 0 -46 C-16 -46 -34 -46 -50 -36 Z", "#b5672e"), path("M-34 -54 C-20 -62 20 -62 34 -54", "none", {fill: nil, stroke: "#ffd8a8", width: 2.6}), ...[-22, 0, 22].map(x => path(star(6, 6, 2.6), "#ffd8a8", {x: x, y: -58 + abs(x) / 5, width: 2})), line("M-30 -40 L-24 -8 M30 -40 L24 -8", "#7a4623", 2.4)],
+}
+let CHEF = {skin: "#f0c19c", shirt: "#ffffff", pants: "#5c7080", shoes: "#343a40",
+  front: [...[4, 13, 22].flatMap(y => [oval(-5, y, 4, 4, INK, soft), oval(6, y, 4, 4, INK, soft)]), path("M-12 -6 L12 -6 L8 4 L0 0 L-8 4 Z", "#e03131")],
+  hair: [path("M-27 -46 C-46 -54 -42 -80 -24 -76 C-20 -94 16 -94 22 -78 C42 -82 46 -54 27 -46 Z", "#ffffff"), rect(0, -46, 56, 13, 4, "#f1f3f5"), path("M-14 -15 C-10 -21 -4 -19 0 -16 C4 -19 10 -21 14 -15 C8 -11 4 -12 0 -13 C-4 -12 -8 -11 -14 -15 Z", "#7a4a2a", {width: 2})],
+  item: (f, p) => held([line("M0 4 L0 -26", INK, 8), line("M0 4 L0 -26", "#8a5a34", 4), oval(0, -36, 18, 24, "#ced4da")], f, p),
+}
+let SCIENTIST = {skin: "#c98a5b", shirt: "#ffffff", pants: "#4c6ef5", shoes: "#343a40",
+  back: p => [path("M-19 20 L-22 48 L-4 46 L0 20 Z M19 20 L22 48 L4 46 L0 20 Z", "#f1f3f5")],
+  front: [path("M-8 -6 L0 10 L8 -6 Z", "#12b886"), line("M0 10 L0 35", INK, 2.4), rect(10, 14, 9, 9, 2, "#dee2e6", {width: 2}), line("M9 11 L9 5", "#e03131", 3)],
+  hair_back: [path("M-34 -26 C-40 0 -32 10 -24 8 L-24 -20 Z", "#7a2e1f"), path("M34 -26 C40 0 32 10 24 8 L24 -20 Z", "#7a2e1f")],
+  hair: [path("M-32 -26 C-40 -66 40 -66 32 -26 C24 -46 6 -50 -8 -42 C-20 -40 -28 -36 -32 -26 Z", "#7a2e1f"), {k: "oval", x: -11, y: -26, w: 19, h: 19, stroke: "#1864ab", width: 3}, {k: "oval", x: 11, y: -26, w: 19, h: 19, stroke: "#1864ab", width: 3}, line("M-2 -27 L2 -27", "#1864ab", 3)],
+  item: (f, p) => held([path("M-4 -6 L-4 -18 L-13 -36 C-14 -42 14 -42 13 -36 L4 -18 L4 -6 Z", "#e7f5ff", {rot: 180}), path("M-9 -28 L9 -28 L13 -36 C14 -42 -14 -42 -13 -36 Z", p.glad == true ? "#ff6bcb" : "#51cf66", soft)], f, p),
+}
+let PLAYER = {skin: "#6f4630", shirt: "#ffe03b", pants: "#1c62d6", shoes: "#f8f9fa", sleeve: "#6f4630",
+  front: [{k: "text", text: "10", x: 0, y: 15, size: 19, font: "plain", fill: "#12803c"}, line("M-10 -6 C-4 0 4 0 10 -6", "#12803c", 4), line("M-18 33 L18 33", "#12803c", 3)],
+  hair_back: [oval(0, -50, 78, 60, "#1a1420"), oval(-32, -34, 26, 34, "#1a1420"), oval(32, -34, 26, 34, "#1a1420")],
+  hair: [path("M-31 -32 C-38 -60 38 -60 31 -32 C22 -44 -22 -44 -31 -32 Z", "#1a1420"), path("M-31 -38 C-18 -48 18 -48 31 -38 L31 -44 C18 -54 -18 -54 -31 -44 Z", "#12803c", {width: 2.4})],
+}
+let ZOMBIE = {skin: "#9ccc65", shirt: "#7e57c2", pants: "#5d4037", shoes: "#3e2723",
+  front: [path("M-18 35 L-12 28 L-6 35 L0 28 L6 35 L12 28 L18 35 L18 38 L-18 38 Z", "#5d4037", {width: 2}), path("M4 6 L12 10 L6 16 Z", "#9ccc65", {width: 2}), line("M-12 4 L-6 10 M-6 4 L-12 10", INK, 2.4)],
+  face: p => [...(p.shut == true ? [line("M-17 -26 L-7 -26 M7 -26 L15 -26")] : [oval(-12, -27, 17, 17, "#fff9c4"), oval(11, -27, 12, 12, "#fff9c4"), oval(-10, -26, 5, 6, INK, soft), oval(12, -26, 4, 5, INK, soft)]), path("M-12 -14 L12 -14 L10 -7 L-10 -7 Z", "#4a2c40", {width: 2.4}), rect(-5, -12, 4, 4, 0, "#fff", soft), rect(4, -9, 4, 4, 0, "#fff", soft), line("M14 -44 L24 -36 M16 -36 L22 -44", "#558b2f", 3)],
+  hair: [path("M-30 -36 L-32 -54 L-22 -50 L-16 -62 L-6 -52 L2 -64 L8 -52 L20 -60 L22 -48 L31 -50 L30 -36 C16 -46 -16 -46 -30 -36 Z", "#4e6b2f")],
+}
+let SANTA = {skin: "#f0c19c", shirt: "#d9303e", pants: "#d9303e", shoes: "#2b2b33", glove: "#ffffff",
+  front: [path("M-23 18 C-25 34 -14 40 0 40 C14 40 25 34 23 18 C20 0 -20 0 -23 18 Z", "#d9303e"), rect(0, 26, 46, 8, 2, "#2b2b33"), rect(0, 26, 12, 11, 2, "#ffd43b"), line("M0 0 L0 20", "#ffffff", 6)],
+  hair: [path("M-29 -28 C-38 2 -18 16 0 18 C18 16 38 2 29 -28 C22 -14 12 -18 0 -17 C-12 -18 -22 -14 -29 -28 Z", "#ffffff"), path("M-7 -9 C-3 -4 3 -4 7 -9 Z", "#b3323f", {width: 2}), oval(0, -20, 9, 7, "#ff9b9b", {width: 2}), path("M-29 -44 C-20 -82 20 -84 40 -54 C44 -48 42 -42 38 -40 C32 -50 26 -52 22 -48 Z", "#d9303e"), oval(39, -38, 16, 16, "#ffffff"), rect(0, -44, 64, 13, 6.5, "#ffffff")],
+}
+let MOVES = ["stand", 1, "blink", 1, "walk", 4, "jump", 1, "cheer", 2]
+let FIGHTS = ["stand", 1, "blink", 1, "walk", 4, "jump", 1, "attack", 3, "cheer", 2]
+fn folk(id, name, o, plan) = {id: id, kind: "people", name: name, turns: "flip", costumes: () => frames(plan, (k, i) => person(o, POSES[k][i]))}
+
+# ---------- animals on four legs, seen from the side ----------
+# legs: back pair and front pair, [angle, bend]
+let STEPS = {
+  stand: [{l: [[0, 0], [0, 0], [0, 0], [0, 0]], up: 0, tail: 0}], blink: [{l: [[0, 0], [0, 0], [0, 0], [0, 0]], up: 0, tail: 0, shut: true}],
+  walk: [{l: [[24, 10], [-22, -8], [22, 10], [-24, -8]], up: 0, tail: 8}, {l: [[4, 30], [-4, 0], [4, 30], [-4, 0]], up: 2, tail: 0}, {l: [[-22, -8], [24, 10], [-24, -8], [22, 10]], up: 0, tail: -8}, {l: [[-4, 0], [4, 30], [-4, 0], [4, 30]], up: 2, tail: 0}],
+  jump: [{l: [[-52, -20], [-44, -16], [50, 26], [42, 20]], up: 10, tail: 14}],
+  sleep: [{lie: true, l: [], up: -20, tail: 0, shut: true}, {lie: true, l: [], up: -20, tail: 0, shut: true, deep: true}],
+}
+fn beast(o, p) {
+  let y = -(p.up ?? 0)
+  let long = o.legs ?? 28
+  let leg = (x, i, far) => {
+    let f = limb(x, 14 + y, long, p.l[i][0], p.l[i][1], o.thick ?? 11, far ? o.dark : (o.sock_all ?? o.color))
+    return [...f.shapes, rect(f.x + 1.5, f.y + 2, (o.thick ?? 11) + 7, 9, 4, o.foot ?? o.dark)]
+  }
+  let head = move([...o.head(p), ...(p.shut == true ? [line("M{o.eye[0] - 5} {o.eye[1]} C{o.eye[0] - 2} {o.eye[1] + 4} {o.eye[0] + 2} {o.eye[1] + 4} {o.eye[0] + 5} {o.eye[1]}")] : eye(o.eye[0], o.eye[1], 1))], 0, y + (p.lie == true ? 8 + (p.deep == true ? 2 : 0) : 0))
+  return [
+    ...move(o.tail(p), 0, y), ...(p.lie == true ? [] : [...leg(-24, 0, true), ...leg(30, 2, true)]),
+    path(o.body ?? "M-44 -2 C-44 -22 -26 -24 0 -23 C26 -24 42 -20 44 0 C44 20 28 22 0 22 C-28 22 -44 20 -44 -2 Z", o.color, {y: y, sy: p.deep == true ? 1.05 : 1}), ...move(o.marks ?? [], 0, y),
+    ...(p.lie == true ? [path("M-36 {24 + y} L-14 {24 + y} M18 {24 + y} L48 {24 + y}", nil, {fill: nil, width: 13}), {k: "path", d: "M-36 {24 + y} L-14 {24 + y} M18 {24 + y} L48 {24 + y}", stroke: o.color, width: 8}] : [...leg(-32, 1, false), ...leg(22, 3, false)]), ...head,
+    ...(p.lie == true ? [{k: "text", text: "z", x: 74, y: -34 + y, size: 18, font: "round", fill: "#7a86b8"}, {k: "text", text: "z", x: 86, y: -50 + y, size: p.deep == true ? 26 : 12, font: "round", fill: "#7a86b8"}] : []),
+  ]
+}
+fn spots(list, color) = list.map(s => oval(s[0], s[1], s[2], s.at(3) ?? s[2], color, soft))
+let tail_up = (d, color, w) => p => {
+  let k = p.tail
+  let line_ = "M-40 -8 C-58 {-10 + k / 2} -62 {-26 - d - k} {-52 - k / 3} {-38 - d - k}"
+  return [line(line_, INK, w + 5), line(line_, color, w)]
+}
+let DOG = {color: "#d9a066", dark: "#b57b42", foot: "#fff3e0", eye: [54, -30], tail: tail_up(0, "#d9a066", 8), marks: [path("M-20 -23 C-22 -4 6 -2 12 -23 Z", "#8a5a34", soft), line("M34 -14 C38 -6 40 0 38 8", "#e03131", 6)],
+  head: p => [path("M28 -30 C28 -54 66 -54 68 -34 C78 -34 88 -30 88 -20 C88 -8 70 -4 56 -6 C38 -6 28 -14 28 -30 Z", "#d9a066"), path("M34 -48 C22 -48 16 -26 24 -14 C34 -12 40 -28 44 -44 Z", "#8a5a34"), oval(85, -26, 11, 9, INK), ...(p.up > 6 ? [path("M66 -9 C70 4 82 2 80 -11 Z", "#ff6b81")] : [line("M66 -12 C72 -8 78 -9 82 -12", INK, 2.6)])]}
+let FOX = {color: "#f27b35", dark: "#7a3b1d", foot: "#5c2b16", thick: 9, eye: [54, -28], marks: [path("M10 21 C22 21 40 18 43 4 C34 10 20 12 10 21 Z", "#fff3e0", soft)],
+  tail: p => [path("M-38 -4 C-60 {-18 - p.tail / 2} -92 {-22 - p.tail} -98 {4 - p.tail} C-88 {16 - p.tail / 2} -60 18 -38 8 Z", "#f27b35"), path("M-98 {4 - p.tail} C-96 {-8 - p.tail} -88 {-14 - p.tail} -80 {-15 - p.tail} C-84 {-4 - p.tail / 2} -84 {4 - p.tail / 2} -80 {13 - p.tail / 2} C-88 {13 - p.tail / 2} -94 {10 - p.tail} -98 {4 - p.tail} Z", "#fff3e0")],
+  head: p => [path("M30 -40 L30 -66 L48 -50 Z", "#f27b35"), path("M54 -50 L66 -68 L70 -42 Z", "#f27b35"), path("M26 -30 C28 -54 66 -56 72 -34 C80 -26 90 -20 92 -14 C80 -6 60 -4 46 -6 C32 -8 26 -16 26 -30 Z", "#f27b35"), path("M44 -7 C54 -20 72 -22 92 -14 C80 -6 60 -4 44 -7 Z", "#fff3e0"), oval(91, -15, 9, 8, INK)]}
+let mane = (color, y = 0) => [path("M20 0 C6 -16 14 -44 32 -64 C44 -70 50 -64 48 -56 C40 -40 38 -20 40 -4 Z", color)]
+let HORSE = {color: "#a8683a", dark: "#7a4623", foot: "#3b2a20", legs: 36, eye: [58, -46], tail: p => [path("M-40 -14 C-64 {-10 - p.tail} -70 14 -60 34 C-56 20 -48 14 -38 6 Z", "#3b2a20")],
+  head: p => [...mane("#3b2a20"), path("M24 4 C22 -24 32 -50 42 -62 C58 -68 66 -56 72 -42 C82 -34 90 -28 88 -20 C82 -12 66 -16 60 -22 C54 -14 50 -4 46 8 Z", "#a8683a"), path("M42 -60 L42 -76 L54 -64 Z", "#a8683a"), path("M36 -56 C44 -70 58 -66 56 -54 C48 -52 44 -44 40 -34 Z", "#3b2a20"), oval(82, -26, 4, 5, INK, soft), line("M74 -18 C78 -16 82 -17 84 -18", INK, 2.4)]}
+let UNICORN = {color: "#ffffff", dark: "#dfe3f5", foot: "#f783ac", legs: 36, eye: [58, -46], tail: p => [path("M-40 -14 C-64 {-10 - p.tail} -72 14 -60 36 C-56 22 -48 14 -38 6 Z", "#da77f2"), path("M-42 -8 C-56 {-2 - p.tail} -62 14 -57 26 C-52 14 -46 8 -39 4 Z", "#74c0fc", soft)],
+  marks: [path(star(5, 7, 3), "#ffd43b", {x: -18, y: -6, width: 2}), path(star(5, 5, 2), "#ff8fab", {x: -4, y: 4, width: 2})],
+  head: p => [path("M20 0 C2 -16 12 -46 32 -64 C44 -70 50 -64 48 -56 C40 -40 38 -20 40 -4 Z", "#da77f2"), path("M50 -64 L64 -96 L62 -58 Z", "#ffd43b"), line("M53 -72 L62 -70 M57 -82 L63 -80", "#d99a2b", 2.4), path("M24 4 C22 -24 32 -50 42 -62 C58 -68 66 -56 72 -42 C82 -34 90 -28 88 -20 C82 -12 66 -16 60 -22 C54 -14 50 -4 46 8 Z", "#ffffff"), path("M40 -60 L38 -77 L51 -65 Z", "#ffffff"), path("M34 -54 C42 -70 58 -66 56 -54 C48 -52 44 -44 40 -34 Z", "#74c0fc"), oval(82, -26, 4, 5, INK, soft), oval(66, -34, 9, 5, "#ffb3c6", soft), line("M74 -18 C78 -16 82 -17 84 -18", INK, 2.4)]}
+let COW = {color: "#fffaf3", dark: "#d8cfc4", foot: "#5c4a42", eye: [58, -30], body: "M-48 -4 C-48 -26 -28 -28 0 -26 C28 -28 44 -22 46 0 C46 22 28 24 0 24 C-28 24 -48 20 -48 -4 Z", tail: p => [line("M-46 -14 C-62 {-10 - p.tail} -62 10 -60 {18 - p.tail}", INK, 4), oval(-60, 22 - p.tail, 11, 14, "#5c4a42")],
+  marks: [path("M-34 -26 C-40 -4 -14 2 -8 -26 Z", "#3d3540", soft), path("M8 24 C6 6 30 4 32 21 Z", "#3d3540", soft), path("M-22 22 C-20 32 -8 32 -6 22 Z", "#ffb3b3", {width: 2.4})],
+  head: p => [path("M36 -44 C30 -56 34 -62 38 -64 C40 -56 44 -52 48 -50 Z", "#e9dcc3"), path("M68 -44 C76 -54 74 -62 72 -64 C68 -56 62 -52 58 -50 Z", "#e9dcc3"), path("M30 -36 C18 -44 14 -34 16 -30 C22 -26 30 -26 34 -28 Z", "#3d3540"), path("M34 -34 C34 -54 72 -54 72 -34 C76 -26 84 -24 84 -12 C80 0 52 0 44 -10 C36 -16 34 -24 34 -34 Z", "#fffaf3"), path("M52 -12 C56 -24 84 -26 85 -12 C84 2 54 2 52 -12 Z", "#ffb3b3"), oval(66, -14, 4, 5, INK, soft), oval(77, -14, 4, 5, INK, soft), path("M34 -34 C34 -48 44 -50 50 -49 C48 -38 42 -28 36 -26 Z", "#3d3540", soft)]}
+let LION = {color: "#f2b134", dark: "#c98a1b", foot: "#fff0cc", eye: [56, -28], tail: p => [...tail_up(0, "#f2b134", 6)(p), oval(-52 - p.tail / 3, -42 - p.tail, 17, 17, "#a0522d")],
+  head: p => [path(star(13, 38, 31), "#a0522d", {x: 50, y: -28}), path("M28 -28 C28 -48 70 -50 72 -30 C82 -26 84 -14 74 -9 C62 -4 44 -4 36 -10 C30 -14 28 -20 28 -28 Z", "#f2b134"), path("M54 -10 C54 -20 82 -24 82 -14 C78 -4 58 -4 54 -10 Z", "#fff0cc", {width: 2.4}), path("M70 -24 L82 -24 L78 -17 Z", "#5c2b16", {width: 2}), ...(p.up > 6 ? [path("M60 -9 C64 2 76 0 76 -11 Z", "#b3323f")] : []), oval(36, -44, 14, 14, "#f2b134")]}
+let JAGUAR = {color: "#f0a63a", dark: "#c57f1f", foot: "#fff0cc", eye: [56, -28], tail: p => [...tail_up(0, "#f0a63a", 8)(p), oval(-52 - p.tail / 3, -38 - p.tail, 10, 10, INK, soft)],
+  marks: [...[[-30, -10], [-16, 4], [-6, -13], [8, 2], [20, -12], [-32, 9], [-2, 14], [22, 12]].flatMap(s => [oval(s[0], s[1], 11, 9, "#c57f1f", {stroke: "#3a2016", width: 2.8})])],
+  head: p => [oval(34, -47, 16, 16, "#f0a63a"), oval(64, -48, 14, 14, "#f0a63a"), oval(34, -47, 7, 7, "#3a2016", soft), path("M26 -28 C26 -52 70 -54 74 -32 C84 -26 84 -13 74 -9 C60 -3 44 -3 34 -10 C28 -14 26 -20 26 -28 Z", "#f0a63a"), path("M54 -10 C54 -20 82 -24 82 -14 C78 -4 58 -4 54 -10 Z", "#fff0cc", {width: 2.4}), path("M72 -24 L83 -24 L79 -17 Z", "#5c2b16", {width: 2}), ...spots([[40, -36, 6], [48, -42, 5], [36, -22, 6], [44, -14, 5]], "#3a2016"), ...(p.up > 6 ? [path("M60 -9 C64 2 76 0 76 -11 Z", "#b3323f")] : [])]}
+let SHEEP = {color: "#ffffff", dark: "#4a4552", foot: "#2f2b38", sock_all: "#4a4552", thick: 8, legs: 24, eye: [60, -24], tail: p => [oval(-46, -8 - p.tail / 3, 18, 16, "#ffffff")],
+  body: "M-40 10 C-54 4 -52 -14 -40 -16 C-38 -32 -18 -34 -10 -26 C-2 -36 16 -34 20 -24 C34 -30 46 -18 42 -8 C52 2 44 16 32 16 C26 28 8 28 2 20 C-6 30 -24 28 -28 18 C-34 20 -40 16 -40 10 Z",
+  head: p => [path("M42 -34 C32 -38 24 -30 26 -24 C34 -20 42 -22 46 -26 Z", "#4a4552"), path("M42 -28 C42 -46 72 -46 74 -28 C76 -12 70 -2 60 -2 C50 -2 42 -12 42 -28 Z", "#5c5666"), path("M38 -36 C34 -52 48 -54 54 -48 C62 -56 76 -48 72 -38 C64 -32 48 -30 38 -36 Z", "#ffffff"), line("M58 -10 C62 -7 66 -8 68 -10", INK, 2.4)]}
+let PIG = {color: "#ffa8b8", dark: "#e07f95", foot: "#b8566d", legs: 20, thick: 12, eye: [54, -24], body: "M-50 0 C-50 -28 -26 -30 0 -29 C28 -30 46 -22 46 2 C46 24 28 26 0 26 C-28 26 -50 22 -50 0 Z", tail: p => [line("M-48 -8 C-58 {-14 - p.tail / 2} -64 -4 -56 -2 C-50 0 -52 -14 {-64 - p.tail / 3} -14", INK, 7), line("M-48 -8 C-58 {-14 - p.tail / 2} -64 -4 -56 -2 C-50 0 -52 -14 {-64 - p.tail / 3} -14", "#ffa8b8", 3)],
+  head: p => [path("M32 -44 C28 -58 38 -58 48 -46 Z", "#e07f95"), path("M60 -46 C66 -60 74 -56 70 -42 Z", "#e07f95"), path("M26 -20 C26 -48 74 -50 76 -22 C76 0 56 6 44 4 C32 2 26 -8 26 -20 Z", "#ffa8b8"), rect(76, -16, 17, 23, 8, "#ff8099"), oval(75, -19, 4, 5, INK, soft), oval(75, -11, 4, 5, INK, soft), line("M54 -6 C58 -2 63 -2 66 -4", INK, 2.6)]}
+let GAITS = ["stand", 1, "blink", 1, "walk", 4, "jump", 1, "sleep", 2]
+fn pet(id, name, o) = {id: id, kind: "animals", name: name, turns: "flip", costumes: () => frames(GAITS, (k, i) => beast(o, STEPS[k][i]))}
+
+# ---------- creatures with a way of their own ----------
+let wing_at = [-1, -0.2, 0.8, -0.2]      # up, middle, down, middle
+fn owl(k, i) {
+  let w = k == "fly" ? wing_at[i] : nil
+  let shut = k == "blink" or k == "sleep"
+  let wing = s => w == nil ? path("M{s * 24} -14 C{s * 46} 0 {s * 42} 34 {s * 22} 40 C{s * 26} 20 {s * 26} 4 {s * 24} -14 Z", "#7a5233") : path("M{s * 20} -8 C{s * 50} {-14 + w * 34} {s * 78} {w * 44} {s * 86} {4 + w * 52} C{s * 66} {14 + w * 34} {s * 44} {22 + w * 14} {s * 20} 18 Z", "#7a5233")
+  return [wing(-1), wing(1), ...(w == nil ? [line("M-12 46 L-12 54 M-18 55 L-6 55 M12 46 L12 54 M6 55 L18 55", "#f08c00", 4)] : [line("M-10 42 L-14 52 M10 42 L6 52", "#f08c00", 4)]), path("M-32 -30 C-36 10 -30 48 0 48 C30 48 36 10 32 -30 C20 -44 -20 -44 -32 -30 Z", "#9c6b42"), path("M-20 6 C-22 28 -14 44 0 44 C14 44 22 28 20 6 C10 0 -10 0 -20 6 Z", "#f3dcb8"), line("M-10 14 C-6 19 -4 19 0 14 C4 19 6 19 10 14 M-8 25 C-5 30 -3 30 0 25 C3 30 5 30 8 25", "#b98455", 3), path("M-32 -28 L-38 -54 L-14 -40 Z", "#7a5233"), path("M32 -28 L38 -54 L14 -40 Z", "#7a5233"), oval(-14, -20, 28, 28, "#fff6e2"), oval(14, -20, 28, 28, "#fff6e2"), ...(shut ? [line("M-22 -18 C-18 -12 -10 -12 -6 -18 M22 -18 C18 -12 10 -12 6 -18", INK, 3.4)] : [oval(-13, -20, 14, 14, INK, soft), oval(13, -20, 14, 14, INK, soft), oval(-10, -23, 5, 5, "#fff", soft), oval(16, -23, 5, 5, "#fff", soft)]), path("M-5 -10 L5 -10 L0 0 Z", "#f59f00")]
+}
+fn macaw(k, i) {
+  let w = k == "fly" ? [-1, -0.55, 0.8, 0.3][i] : nil
+  return [
+    path(w == nil ? "M-14 26 C-22 48 -30 66 -40 80 C-28 78 -12 60 0 32 Z" : "M-30 10 C-54 14 -74 24 -90 38 C-70 40 -46 34 -24 22 Z", "#1c7ed6"),
+    ...(w == nil ? [line("M-2 38 L-2 50 M8 38 L8 50 M-8 51 L14 51", INK, 4)] : []),
+    path(w == nil ? "M-22 4 C-22 -26 18 -30 20 -4 C22 22 10 40 -4 40 C-16 38 -22 22 -22 4 Z" : "M-34 14 C-28 -14 14 -26 28 -10 C30 10 10 28 -10 28 C-22 28 -32 24 -34 14 Z", "#e8313e"),
+    ...(w == nil ? [path("M-20 -2 C-34 14 -30 38 -14 50 C-6 34 0 14 -2 0 Z", "#ffc93c"), path("M-26 22 C-28 34 -22 44 -14 50 C-10 42 -7 34 -5 26 Z", "#1c7ed6")] : [path("M-16 0 C-26 {-10 + w * 30} -40 {w * 50} -34 {8 + w * 66} C-16 {8 + w * 48} 4 {4 + w * 20} 10 0 Z", "#ffc93c"), path("M-30 {w * 40} C-38 {w * 52} -38 {4 + w * 62} -34 {8 + w * 66} C-24 {8 + w * 56} -14 {6 + w * 44} -8 {4 + w * 34} Z", "#1c7ed6")]),
+    ...move([path("M-4 -22 C-8 -52 34 -56 34 -28 C34 -12 20 -4 8 -8 C0 -10 -4 -14 -4 -22 Z", "#e8313e"), path("M12 -38 C24 -44 32 -36 32 -26 C28 -16 16 -18 12 -24 Z", "#fff6e2", {width: 2.4}), path("M30 -38 C48 -40 54 -22 44 -8 C42 -18 36 -20 28 -20 Z", "#3a3540"), ...(k == "blink" ? [line("M17 -30 C20 -27 24 -27 27 -30")] : eye(22, -30, 0.8))], w == nil ? 0 : 12, w == nil ? 0 : 8),
+  ]
+}
+fn bat(k, i) {
+  let w = k == "sleep" ? 0 : wing_at[i % 4]
+  let wing = s => path("M{s * 12} -4 C{s * 26} {-22 + w * 26} {s * 50} {-26 + w * 40} {s * 74} {-18 + w * 46} C{s * 66} {-4 + w * 36} {s * 64} {6 + w * 30} {s * 62} {12 + w * 28} C{s * 52} {2 + w * 22} {s * 46} {8 + w * 18} {s * 42} {16 + w * 16} C{s * 34} {6 + w * 10} {s * 26} {10 + w * 8} {s * 14} 16 Z", "#6741d9")
+  return [wing(-1), wing(1), path("M-18 -14 L-20 -38 L-5 -24 Z", "#4c2fa8"), path("M18 -14 L20 -38 L5 -24 Z", "#4c2fa8"), oval(0, 0, 44, 44, "#5f3dc4"), ...eye(-8, -3, 1.1), ...eye(8, -3, 1.1), path("M-8 7 C-4 13 4 13 8 7 Z", "#2b1b52", {width: 2}), path("M-5 8 L-2 8 L-3.5 13 Z", "#fff", soft), path("M5 8 L2 8 L3.5 13 Z", "#fff", soft)]
+}
+fn dragon(k, i) {
+  let w = k == "fly" ? [-1, -0.3, 0.36, -0.3][i] : (k == "attack" ? -0.6 : 0.1)
+  let y = k == "fly" ? [2, 0, -3, 0][i] : 0
+  let step = k == "walk" ? [[18, -16], [0, 6], [-16, 18], [6, 0]][i] : (k == "fly" ? [-34, -26] : [0, 0])
+  let near = limb(-8, 26 + y, 24, step[0], k == "walk" ? 10 : 0, 13, "#37a861")
+  let far = limb(14, 26 + y, 24, step[1], k == "walk" ? 10 : 0, 13, "#2b8a4c")
+  let wing = (dx, c) => path("M{-6 + dx} {-14 + y} C{-20 + dx} {-30 + w * 30} {-44 + dx} {-34 + w * 56} {-66 + dx} {-26 + w * 74} C{-54 + dx} {-18 + w * 50} {-52 + dx} {-8 + w * 40} {-54 + dx} {4 + w * 36} C{-42 + dx} {-6 + w * 26} {-34 + dx} {-2 + w * 20} {-34 + dx} {8 + w * 16} C{-24 + dx} 0 {-14 + dx} 0 {-6 + dx} {6 + y} Z", c)
+  return [
+    wing(20, "#d9480f"), ...far.shapes, rect(far.x + 3, far.y + 3, 22, 10, 5, "#2b8a4c"),
+    path("M-20 14 C-44 24 -62 22 -78 4 C-70 30 -48 44 -16 34 Z", "#37a861", {y: y}), path("M-78 4 L-92 2 L-82 -10 L-72 6 Z", "#ff922b", {y: y}),
+    path("M-28 14 C-32 -10 -8 -22 10 -16 C16 -32 14 -42 18 -52 L42 -36 C36 -20 38 -6 34 14 C30 36 -22 38 -28 14 Z", "#37a861", {y: y}), path("M32 -14 C38 4 34 26 14 31 C2 32 2 16 14 2 C22 -8 28 -12 32 -14 Z", "#ffe8a3", {y: y, width: 2.4}), line("M14 12 L33 10 M10 22 L30 22 M22 2 L35 0", "#e0b84c", 2.4),
+    ...near.shapes, rect(near.x + 3, near.y + 3, 22, 10, 5, "#37a861"), wing(0, "#ff922b"),
+    ...move([path("M10 -58 L-2 -76 L20 -68 Z", "#ffe8a3"), path("M24 -64 L20 -84 L36 -68 Z", "#ffe8a3"), path("M8 -50 C8 -74 44 -74 50 -56 C64 -58 78 -52 76 -42 C74 -34 58 -32 48 -32 C28 -28 8 -34 8 -50 Z", "#37a861"), ...(k == "blink" ? [line("M30 -56 C33 -52 38 -52 41 -56")] : eye(36, -56, 1.1)), oval(70, -50, 4, 4, INK, soft), k == "attack" ? path("M48 -36 C58 -36 70 -38 75 -40 C74 -28 58 -24 48 -30 Z", "#b3323f") : line("M50 -40 C58 -38 66 -39 71 -42", INK, 2.6)], 0, y),
+    ...(k == "attack" ? [path("M76 {-36 + y} C{96 + i * 22} {-58 + y} {112 + i * 26} {-38 + y} {118 + i * 30} {-28 + y} C{108 + i * 22} {-14 + y} {92 + i * 10} {-18 + y} 76 {-30 + y} Z", "#ff922b"), path("M80 {-34 + y} C{94 + i * 12} {-44 + y} {100 + i * 16} {-36 + y} {104 + i * 18} {-29 + y} C{96 + i * 10} {-22 + y} {90 + i * 6} {-26 + y} 80 {-31 + y} Z", "#ffe066", soft)] : []),
+  ]
+}
+fn dino(k, i) {
+  let y = k == "jump" ? -8 : (k == "walk" and i % 2 == 1 ? -3 : 0)
+  let a = k == "walk" ? [[-26, 26], [-2, 14], [26, -26], [14, -2]][i] : (k == "jump" ? [-34, 34] : [0, 0])
+  let b = k == "walk" ? [[-8, 6], [0, 40], [6, -8], [40, 0]][i] : (k == "jump" ? [30, 40] : [0, 0])
+  let far = limb(10, 24 + y, 30, a[1], b[1], 14, "#4d8f3c")
+  let near = limb(-8, 24 + y, 30, a[0], b[0], 14, "#6cbf53")
+  let open = k == "attack" or k == "jump"
+  return [
+    ...far.shapes, rect(far.x + 4, far.y + 3, 24, 10, 5, "#4d8f3c"), path("M-14 0 C-40 4 -62 0 -84 -14 C-74 16 -46 34 -10 30 Z", "#6cbf53", {y: y}),
+    path("M-30 14 C-34 -10 -10 -22 6 -20 C10 -34 10 -44 14 -52 L48 -34 C40 -18 38 -4 34 12 C30 34 -26 36 -30 14 Z", "#6cbf53", {y: y}), path("M34 -8 C36 12 30 28 12 29 C2 28 4 14 14 0 C22 -6 28 -8 34 -8 Z", "#e6f5c3", {y: y, width: 2.4}),
+    ...[[-52, 4], [-36, -4], [-20, -14], [-6, -22], [4, -34]].map(s => path("M-7 5 L0 -9 L7 5 Z", "#f08c00", {x: s[0], y: s[1] + y, rot: -28, width: 2.4})), line("M26 0 L42 4 L46 {k == "attack" ? -4 : 10}", INK, 11), line("M26 0 L42 4 L46 {k == "attack" ? -4 : 10}", "#6cbf53", 6),
+    ...near.shapes, rect(near.x + 4, near.y + 3, 24, 10, 5, "#6cbf53"),
+    ...move([path(open ? "M4 -46 C2 -76 44 -78 54 -64 C70 -66 86 -60 84 -50 L48 -44 L80 -34 C74 -26 50 -24 40 -26 C18 -24 4 -32 4 -46 Z" : "M4 -46 C2 -76 44 -78 54 -64 C70 -66 86 -60 84 -48 C82 -36 60 -34 46 -32 C22 -26 4 -32 4 -46 Z", "#6cbf53"), ...(open ? [path("M56 -46 L60 -40 L64 -47 L69 -42 L73 -48 Z", "#ffffff", {width: 1.6})] : [line("M54 -44 C64 -42 74 -44 80 -48", INK, 2.6)]), ...(k == "blink" ? [line("M31 -58 C34 -54 39 -54 42 -58")] : eye(36, -58, 1.1)), oval(77, -58, 4, 4, INK, soft)], 0, y),
+  ]
+}
+fn penguin(k, i) {
+  let r = k == "walk" ? [-7, 0, 7, 0][i] : 0
+  let y = k == "jump" ? -8 : (k == "walk" and i % 2 == 1 ? -2 : 0)
+  let w = k == "jump" or (k == "cheer" and i == 0) ? 1 : (k == "cheer" ? 0.5 : 0)
+  let wing = s => w == 0 ? path("M{s * 26} -8 C{s * 44} 8 {s * 42} 28 {s * 36} 32 C{s * 28} 24 {s * 26} 12 {s * 24} 8 Z", "#2c3550") : path("M{s * 24} -12 C{s * 40} {-16 - w * 8} {s * 56} {-12 - w * 28} {s * 62} {-10 - w * 30} C{s * 62} {4 - w * 26} {s * 46} {10 - w * 8} {s * 24} 14 Z", "#2c3550")
+  return [
+    path("M-26 52 C-24 42 -6 42 -4 52 Z", "#f59f00", {y: y + (r > 0 ? -4 : 0)}), path("M26 52 C24 42 6 42 4 52 Z", "#f59f00", {y: y + (r < 0 ? -4 : 0)}),
+    ...[wing(-1), wing(1), path("M-30 -10 C-32 -58 32 -58 30 -10 C38 30 24 48 0 48 C-24 48 -38 30 -30 -10 Z", "#2c3550"), path("M-22 4 C-26 34 -14 44 0 44 C14 44 26 34 22 4 C24 -14 20 -32 8 -32 C2 -32 0 -26 0 -24 C0 -26 -2 -32 -8 -32 C-20 -32 -24 -14 -22 4 Z", "#ffffff", soft), ...(k == "blink" ? [line("M-15 -20 C-12 -16 -8 -16 -5 -20 M15 -20 C12 -16 8 -16 5 -20")] : [...eye(-10, -20, 1), ...eye(10, -20, 1)]), path("M-8 -10 C-4 -15 4 -15 8 -10 C4 -4 -4 -4 -8 -10 Z", "#f59f00"), oval(-17, -8, 8, 5, "#ffb3b3", soft), oval(17, -8, 8, 5, "#ffb3b3", soft)].map(s => ({...s, ...lean(s, r, y)})),
+  ]
+}
+# leans a drawing to a side, around its feet
+fn lean(s, deg, dy) {
+  let a = deg * pi / 180
+  let x = s.x ?? 0
+  let y = (s.y ?? 0) - 50
+  return {x: round(x * cos(a) - y * sin(a), 1), y: round(x * sin(a) + y * cos(a) + 50 + dy, 1), rot: (s.rot ?? 0) + deg}
+}
+fn frog(k, i) {
+  if k == "jump" {
+    let up = i == 1
+    return [path(up ? "M-20 8 C-50 14 -66 32 -78 50 L-64 52 C-50 40 -34 30 -10 22 Z" : "M-24 16 C-48 10 -56 34 -44 42 L-20 42 C-30 34 -20 28 -10 26 Z", "#4c9a3f"), path("M-32 10 C-30 -20 20 -40 44 -20 C52 4 20 28 -10 26 C-24 26 -32 20 -32 10 Z", "#66bb4f"), path("M-20 20 C0 22 28 12 44 -8 C48 6 20 28 -10 26 Z", "#e6f5c3", soft), line(up ? "M20 14 L44 26 L56 22" : "M20 16 L30 40 L40 42", INK, 11), line(up ? "M20 14 L44 26 L56 22" : "M20 16 L30 40 L40 42", "#66bb4f", 6), oval(20, -32, 20, 20, "#66bb4f"), oval(38, -28, 18, 18, "#66bb4f"), oval(22, -33, 8, 10, INK, soft), oval(40, -29, 7, 9, INK, soft), line("M24 -8 C34 -6 42 -10 46 -16", INK, 2.8)]
+  }
+  let puff = k == "talk" ? [14, 26][i] : 0
+  return [
+    path("M-30 12 C-54 14 -52 42 -38 44 L-14 44 Z", "#4c9a3f"), path("M30 12 C54 14 52 42 38 44 L14 44 Z", "#4c9a3f"), path("M-34 12 C-36 -20 36 -20 34 12 C36 38 20 42 0 42 C-20 42 -36 38 -34 12 Z", "#66bb4f"), path("M-20 20 C-18 36 -10 41 0 41 C10 41 18 36 20 20 C10 26 -10 26 -20 20 Z", "#e6f5c3", soft),
+    ...(puff > 0 ? [oval(0, 22, puff * 1.7, puff, "#fff3bf")] : []), line("M-16 32 L-18 44 L-26 45 M16 32 L18 44 L26 45", INK, 5), oval(-17, -20, 24, 24, "#66bb4f"), oval(17, -20, 24, 24, "#66bb4f"), ...(k == "blink" ? [line("M-23 -19 C-19 -15 -15 -15 -11 -19 M23 -19 C19 -15 15 -15 11 -19")] : [oval(-17, -21, 11, 14, INK, soft), oval(17, -21, 11, 14, INK, soft), oval(-15, -25, 4, 5, "#fff", soft), oval(19, -25, 4, 5, "#fff", soft)]), line("M-18 6 C-8 15 8 15 18 6"), oval(-25, 4, 8, 5, "#ff9b9b", {...soft, alpha: 0.7}), oval(25, 4, 8, 5, "#ff9b9b", {...soft, alpha: 0.7}),
+  ]
+}
+fn turtle(k, i) {
+  if k == "roll" { return [oval(0, 6, 80, 54, "#8a5a34"), path("M-40 4 C-40 -34 40 -34 40 4 Z", "#b5793f"), line("M-14 -22 L-20 2 M14 -22 L20 2 M-34 -10 L34 -10", "#8a5a34", 3)].map(s => ({...s, ...spin_at(s, 0, 4, i * 90)})) }
+  let s = k == "walk" ? [16, 0, -16, 0][i] : 0
+  let leg = (x, a, c) => limb(x, 20, 20, a, 0, 13, c).shapes
+  return [...leg(-20, s, "#5fa04a"), ...leg(26, -s, "#5fa04a"), path("M-38 18 L-56 24 L-38 26 Z", "#7cc261"), path("M34 10 C44 6 46 -14 58 -18 C76 -20 82 0 72 8 C60 14 48 22 36 24 Z", "#7cc261"), path("M-44 20 C-46 -34 42 -34 42 20 Z", "#b5793f"), path("M-48 16 L46 16 L44 27 L-46 27 Z", "#e0b071"), path("M-14 -20 L10 -20 L18 -2 L8 14 L-12 14 L-22 -2 Z", "#d3954f", {width: 2.6}), line("M-22 -2 L-42 0 M18 -2 L38 0", "#8a5a34", 3), ...leg(-30, -s, "#7cc261"), ...leg(18, s, "#7cc261"), ...(k == "blink" ? [line("M61 -6 C64 -3 68 -3 71 -6")] : eye(66, -7, 0.95)), line("M66 4 C70 5 73 3 74 1", INK, 2.6)]
+}
+fn spin_at(s, cx, cy, deg) {
+  let a = deg * pi / 180
+  let x = (s.x ?? 0) - cx
+  let y = (s.y ?? 0) - cy
+  return {x: round(cx + x * cos(a) - y * sin(a), 1), y: round(cy + x * sin(a) + y * cos(a), 1), rot: (s.rot ?? 0) + deg}
+}
+fn monkey(k, i) {
+  let p = POSES[k][i]
+  let y = -(p.up ?? 0)
+  let l1 = limb(-10, 30 + y, 26, p.l[0][0], p.l[0][1], 10, "#8a5a34")
+  let l2 = limb(10, 30 + y, 26, p.l[1][0], p.l[1][1], 10, "#8a5a34")
+  let a1 = limb(-18, 4 + y, 36, p.a[0][0], p.a[0][1], 9, "#8a5a34")
+  let a2 = limb(18, 4 + y, 36, p.a[1][0], p.a[1][1], 9, "#8a5a34")
+  let tail = "M-14 {28 + y} C-50 {40 + y} -60 {6 + y} -44 {-2 + y} C-32 {-6 + y} -30 {10 + y} -42 {8 + y}"
+  return [line(tail, INK, 11), line(tail, "#8a5a34", 6), ...a1.shapes, oval(a1.x, a1.y, 12, 12, "#f0c19c"), ...l1.shapes, oval(l1.x + 3, l1.y + 2, 19, 10, "#f0c19c"), ...l2.shapes, oval(l2.x + 3, l2.y + 2, 19, 10, "#f0c19c"),
+    ...move([path("M-19 -4 C-24 14 -22 36 0 37 C22 36 24 14 19 -4 Z", "#8a5a34"), oval(0, 19, 27, 30, "#f0c19c", {width: 2.4}), oval(-32, -28, 21, 23, "#8a5a34"), oval(32, -28, 21, 23, "#8a5a34"), oval(-32, -28, 11, 13, "#f0c19c", soft), oval(32, -28, 11, 13, "#f0c19c", soft), path("M-29 -30 C-30 -60 30 -60 29 -30 C29 -8 14 -2 0 -2 C-14 -2 -29 -8 -29 -30 Z", "#8a5a34"), path("M0 -40 C10 -50 26 -40 23 -26 C28 -12 14 -4 0 -4 C-14 -4 -28 -12 -23 -26 C-26 -40 -10 -50 0 -40 Z", "#f0c19c", soft), ...(p.shut == true ? [line("M-14 -27 C-12 -24 -8 -24 -6 -27 M6 -27 C8 -24 12 -24 14 -27")] : [...eye(-10, -28, 1), ...eye(10, -28, 1)]), oval(-3, -19, 3, 3, INK, soft), oval(3, -19, 3, 3, INK, soft), p.glad == true ? path("M-10 -14 C-6 -4 6 -4 10 -14 Z", "#b3323f", {width: 2.4}) : line("M-9 -13 C-4 -8 4 -8 9 -13", INK, 2.8)], 0, y), ...a2.shapes, oval(a2.x, a2.y, 12, 12, "#f0c19c")]
+}
+fn octopus(k, i) {
+  let q = k == "swim" ? i : 0
+  let arms = [-3, -2, -1, 1, 2, 3].map((n, j) => {
+    let s = [0, 7, 0, -7][(q + j) % 4]
+    let out = k == "swim" and q == 2 ? 0.5 : 1
+    return "M{n * 9} 12 C{n * 12} 30 {n * 15 * out + s} 40 {n * 17 * out - s} {52 - abs(n) * 2} C{n * 18 * out - s} 58 {n * 21 * out} 58 {n * 23 * out} 54"
+  })
+  return [...arms.flatMap(d => [line(d, INK, 14), line(d, "#e8590c", 9)]), path("M-34 -6 C-42 -58 42 -58 34 -6 C38 22 24 26 0 26 C-24 26 -38 22 -34 -6 Z", "#fd7e14"), ...spots([[-20, -34, 9, 7], [-8, -42, 6, 5], [22, -30, 8, 6]], "#ffa94d"), ...(k == "blink" ? [line("M-18 -6 C-14 -1 -9 -1 -5 -6 M18 -6 C14 -1 9 -1 5 -6")] : [oval(-12, -8, 18, 20, "#fff"), oval(12, -8, 18, 20, "#fff"), oval(-10, -6, 9, 11, INK, soft), oval(14, -6, 9, 11, INK, soft), oval(-8, -9, 3, 4, "#fff", soft), oval(16, -9, 3, 4, "#fff", soft)]), line("M-8 10 C-4 16 4 16 8 10", INK, 2.8)]
+}
+fn snake(k, i) {
+  let f = k == "walk" ? i : 0
+  let w = x => round(18 + sin((x + f * 17) / 68 * 2 * pi) * 9, 1)
+  var d = "M-76 {w(-76)}"
+  for n in 1..29 { d += " L{-76 + n * 4} {w(-76 + n * 4)}" }
+  let hx = 40
+  let hy = w(36)
+  let up = k == "attack" ? [-34, -18][i] : -22
+  let neck = "M34 {w(34)} C{hx + 12} {hy + 6} {hx + 8} {hy + up + 14} {hx + 14} {hy + up}"
+  return [line(d, INK, 21), line(neck, INK, 21), line(d, "#74b816", 15), line(neck, "#74b816", 15), {k: "path", d: d, stroke: "#c0eb75", width: 5, cap: "butt"}, path("M{hx + 2} {hy + up - 2} C{hx + 2} {hy + up - 22} {hx + 38} {hy + up - 22} {hx + 42} {hy + up - 6} C{hx + 40} {hy + up + 8} {hx + 4} {hy + up + 12} {hx + 2} {hy + up - 2} Z", "#74b816"), ...(k == "blink" ? [line("M{hx + 17} {hy + up - 8} L{hx + 26} {hy + up - 8}")] : eye(hx + 22, hy + up - 8, 0.95)), ...(k == "attack" or f == 1 ? [line("M{hx + 41} {hy + up - 2} L{hx + 54} {hy + up} L{hx + 60} {hy + up - 5} M{hx + 54} {hy + up} L{hx + 60} {hy + up + 5}", "#e03131", 3)] : [])]
+}
+fn shark(k, i) {
+  let s = k == "swim" ? [-8, 0, 8, 0][i] : 0
+  let open = k == "attack"
+  return [path("M-46 0 L-78 {-28 + s} L-68 {0 + s / 2} L-74 {22 + s} Z", "#6c8ba6"), path("M-8 -22 L-14 -52 L16 -24 Z", "#6c8ba6"), path("M-52 0 C-30 -32 36 -34 74 -8 L{open ? "46 4 L70 16" : "72 2"} C36 28 -30 26 -52 0 Z", "#8fb0cc"), path(open ? "M-40 8 C-10 14 20 14 48 6 L70 16 C36 28 -20 26 -40 8 Z" : "M-40 8 C-6 12 40 14 72 2 C40 28 -20 26 -40 8 Z", "#f1f5f9", soft), path("M2 16 L-14 42 L22 20 Z", "#6c8ba6"), line("M22 -8 C18 -2 18 4 22 10 M14 -8 C10 -2 10 4 14 10", "#55728c", 3), ...(open ? [path("M48 3 L53 8 L56 -1 L61 4 L65 -5 Z", "#fff", {width: 1.6}), path("M48 7 L52 3 L56 11 L60 7 L64 14 Z", "#fff", {width: 1.6})] : [line("M46 9 C56 9 64 6 70 2", INK, 2.8)]), ...(k == "blink" ? [line("M42 -11 L52 -11")] : eye(47, -11, 1))]
+}
+fn whale(k, i) {
+  let s = k == "swim" ? [-6, 0, 6, 0][i] : 0
+  return [path("M-52 0 C-66 {-6 + s} -70 {-26 + s} -86 {-28 + s} C-84 {-16 + s} -78 {-12 + s} -74 {-8 + s} C-84 {-4 + s} -90 {4 + s} -88 {12 + s} C-74 {14 + s} -62 12 -48 14 Z", "#3b78c4"), path("M-56 4 C-44 -36 56 -46 66 0 C70 34 -30 44 -56 4 Z", "#4c93e0"), path("M-32 24 C0 26 50 22 66 4 C64 34 0 40 -32 24 Z", "#e7f1fb", soft), line("M-8 34 L-2 27 M8 35 L14 27 M24 33 L30 25", "#a9c7e8", 3), path("M6 18 C2 34 -12 38 -20 36 C-16 26 -12 20 -8 16 Z", "#3b78c4"), ...(k == "blink" ? [line("M37 -2 C40 2 45 2 48 -2")] : eye(43, -3, 1)), line("M52 10 C58 10 62 8 64 5", INK, 2.8), ...(i % 2 == 0 and k == "swim" ? [line("M20 -38 C18 -52 10 -56 4 -52 M20 -38 C22 -54 30 -58 36 -52", "#9fd0ff", 5)] : [])]
+}
+fn jelly(k, i) {
+  let q = [1, 1.12, 1.2, 1.08][i]
+  let long = [40, 34, 28, 36][i]
+  return [...[-21, -10, 0, 10, 21].map((x, j) => line("M{x} 4 C{x - 7} {long * 0.4} {x + 7} {long * 0.7} {x + (j % 2 == 0 ? -4 : 4)} {long + 8}", ["#e599f7", "#f3d9fa"][j % 2], 5)), path("M{-34 * q} 6 C{-36 * q} {-46 / q} {36 * q} {-46 / q} {34 * q} 6 C{26 * q} 14 {20 * q} 2 {12 * q} 8 C{6 * q} 14 {-6 * q} 14 {-12 * q} 8 C{-20 * q} 2 {-26 * q} 14 {-34 * q} 6 Z", "#da77f2"), line("M{-20 * q} -16 C{-14 * q} -26 {-6 * q} -29 0 -29", "#f8e3ff", 4), ...eye(-9, -8, 1), ...eye(9, -8, 1), line("M-5 2 C-2 5 2 5 5 2", INK, 2.6)]
+}
+fn slime(k, i) {
+  let [w, hh] = k == "walk" ? [[1, 1], [1.16, 0.84], [1, 1], [0.86, 1.16]][i] : (k == "jump" ? [0.82, 1.25] : (k == "hurt" ? [1.3, 0.6] : [1, 1]))
+  let y = 34 - 60 * hh
+  return [path("M{-40 * w} 34 C{-46 * w} {y + 14} {-22 * w} {y} 0 {y} C{22 * w} {y} {46 * w} {y + 14} {40 * w} 34 C{30 * w} 40 {-30 * w} 40 {-40 * w} 34 Z", "#38d9a9"), path("M{-28 * w} {y + 24} C{-24 * w} {y + 12} {-14 * w} {y + 7} {-8 * w} {y + 6}", nil, {fill: nil, stroke: "#c3fae8", width: 5}), ...(k == "blink" or k == "hurt" ? [line("M-17 {y + (k == "hurt" ? 16 : 30)} L-8 {y + (k == "hurt" ? 16 : 30)} M17 {y + (k == "hurt" ? 16 : 30)} L8 {y + (k == "hurt" ? 16 : 30)}")] : [...eye(-12, y + 28, 1.25), ...eye(12, y + 28, 1.25)]), k == "jump" ? path("M-7 {y + 40} C-4 {y + 50} 4 {y + 50} 7 {y + 40} Z", "#0b7a5c", {width: 2.4}) : line("M-7 {y + (k == "hurt" ? 25 : 41)} C-3 {y + (k == "hurt" ? 22 : 46)} 3 {y + (k == "hurt" ? 22 : 46)} 7 {y + (k == "hurt" ? 25 : 41)}", INK, 2.8)]
+}
+fn alien(k, i) {
+  let p = POSES[k][i]
+  let y = -(p.up ?? 0)
+  let parts = [limb(-8, 30 + y, 26, p.l[0][0], p.l[0][1], 8, "#a9e34b"), limb(8, 30 + y, 26, p.l[1][0], p.l[1][1], 8, "#a9e34b"), limb(-13, 8 + y, 28, p.a[0][0], p.a[0][1], 7, "#a9e34b"), limb(13, 8 + y, 28, p.a[1][0], p.a[1][1], 7, "#a9e34b")]
+  return [...parts.flatMap(f => f.shapes), ...parts.slice(0, 2).map(f => oval(f.x + 2, f.y + 2, 17, 9, "#74b816")), ...parts.slice(2).map(f => oval(f.x, f.y, 11, 11, "#74b816")),
+    ...move([path("M-14 2 C-18 20 -16 34 0 35 C16 34 18 20 14 2 Z", "#7048e8"), oval(0, 20, 11, 11, "#ffe066", {width: 2.4}), line("M-10 -52 C-12 -62 -18 -66 -22 -70 M10 -52 C12 -62 18 -66 22 -70", INK, 4), oval(-23, -72, 10, 10, "#ff6bcb"), oval(23, -72, 10, 10, "#ff6bcb"), path("M-36 -30 C-38 -62 38 -62 36 -30 C34 -8 14 4 0 4 C-14 4 -34 -8 -36 -30 Z", "#a9e34b"), ...(p.shut == true ? [line("M-24 -28 C-20 -23 -12 -23 -8 -28 M24 -28 C20 -23 12 -23 8 -28")] : [oval(-15, -28, 20, 25, INK, {rot: 18}), oval(15, -28, 20, 25, INK, {rot: -18}), oval(-12, -34, 6, 7, "#fff", soft), oval(18, -34, 6, 7, "#fff", soft)]), p.glad == true ? path("M-7 -9 C-4 -2 4 -2 7 -9 Z", "#5c7c1a", {width: 2.4}) : line("M-6 -7 C-2 -4 2 -4 6 -7", INK, 2.6)], 0, y)]
+}
+fn snowman(k, i) {
+  let y = k == "jump" ? -8 : 0
+  let a = k == "cheer" ? [-44, -30][i] : 0
+  return [line("M-26 {4 + y} L-52 {-8 + y + a} L-60 {-6 + y + a * 1.2} M-52 {-8 + y + a} L-54 {-18 + y + a * 1.2} M26 {4 + y} L52 {-8 + y + a} L60 {-6 + y + a * 1.2} M52 {-8 + y + a} L54 {-18 + y + a * 1.2}", "#7a5233", 5), ...move([oval(0, 34, 70, 58, "#ffffff"), oval(0, -4, 52, 46, "#ffffff"), oval(0, -36, 42, 40, "#ffffff"), path("M-22 -20 C-10 -12 10 -12 22 -20 L22 -12 C10 -4 -10 -4 -22 -12 Z", "#e03131"), path("M10 -12 L24 6 L14 10 L4 -8 Z", "#e03131"), oval(0, 4, 5, 5, INK, soft), oval(0, 26, 6, 6, INK, soft), oval(0, 40, 6, 6, INK, soft), ...(k == "blink" ? [line("M-12 -40 L-4 -40 M4 -40 L12 -40")] : [oval(-8, -40, 6, 7, INK, soft), oval(8, -40, 6, 7, INK, soft)]), path("M0 -35 L24 -30 L0 -28 Z", "#ff922b", {width: 2.4}), line("M-8 -24 C-4 -21 2 -21 5 -23", INK, 2.6), rect(0, -55, 48, 6, 3, "#343a40"), rect(0, -69, 32, 26, 4, "#343a40"), rect(0, -61, 32, 6, 0, "#e03131", {width: 2})], 0, y)]
+}
+fn snail(k, i) {
+  let s = k == "walk" ? [0, 4][i] : 0
+  return [path("M{-50 - s} 34 C-30 22 10 22 {34 + s} 20 C{36 + s} 0 {40 + s} -8 {52 + s} -10 C{66 + s} -8 {66 + s} 14 {58 + s} 28 C{54 + s} 36 40 36 {-50 - s} 36 Z", "#e6b980"), oval(-4, 2, 60, 56, "#d6456b"), {k: "path", d: "M20 6 C20 -18 -22 -20 -22 4 C-22 22 8 22 8 4 C8 -8 -10 -8 -10 3", stroke: "#8f1f43", width: 5}, line("M{50 + s} -8 L{46 + s} {-30 - s} M{58 + s} -8 L{62 + s} {-30 - s}", INK, 4), oval(46 + s, -32 - s, 12, 12, "#fff"), oval(62 + s, -32 - s, 12, 12, "#fff"), ...(k == "blink" ? [line("M{42 + s} {-32 - s} L{50 + s} {-32 - s} M{58 + s} {-32 - s} L{66 + s} {-32 - s}")] : [oval(47 + s, -32 - s, 5, 6, INK, soft), oval(63 + s, -32 - s, 5, 6, INK, soft)]), line("M{50 + s} 10 C{54 + s} 13 {58 + s} 12 {61 + s} 9", INK, 2.6)]
+}
+fn spider(k, i) {
+  let q = k == "walk" ? [0, 6, 0, -6][i] : 0
+  return [...[-1, 1].flatMap(s => [0, 1, 2, 3].map(n => {
+    let m = q * (n % 2 == 0 ? 1 : -1)
+    return line("M{s * 14} {n * 6 - 6} L{s * (38 + m / 2)} {n * 13 - 36 + m} L{s * (50 + m)} {n * 18 - 6 + m}", INK, 5)
+  })), oval(0, 4, 56, 50, "#5c3d8f"), ...spots([[-12, -10, 9, 7], [12, 16, 10, 8], [-14, 14, 7, 6]], "#8a63c9"), oval(-9, 0, 17, 18, "#fff"), oval(9, 0, 17, 18, "#fff"), ...(k == "blink" ? [line("M-14 0 L-4 0 M4 0 L14 0")] : [oval(-7, 1, 8, 9, INK, soft), oval(11, 1, 8, 9, INK, soft)]), line("M-6 15 C-2 19 2 19 6 15", INK, 2.6)]
+}
+fn creature(id, kind, name, turns, plan, draw) = {id: id, kind: kind, name: name, turns: turns, costumes: () => frames(plan, draw)}
+
+pub let FRIENDS = [
+  folk("knight", t("Knight", "Cavaleiro", "Caballero"), KNIGHT, FIGHTS), folk("princess", t("Princess", "Princesa", "Princesa"), PRINCESS, MOVES), folk("wizard", t("Wizard", "Mago", "Mago"), WIZARD, FIGHTS), folk("pirate", t("Pirate", "Pirata", "Pirata"), PIRATE, FIGHTS),
+  folk("ninja", t("Ninja", "Ninja", "Ninja"), NINJA, FIGHTS), folk("hero", t("Superhero", "Super-herói", "Superhéroe"), HERO, FIGHTS), folk("cowhand", t("Cowhand", "Vaqueiro", "Vaquero"), COWHAND, MOVES), folk("chef", t("Cook", "Cozinheiro", "Cocinero"), CHEF, MOVES),
+  folk("scientist", t("Scientist", "Cientista", "Científica"), SCIENTIST, MOVES), folk("player", t("Soccer player", "Jogadora", "Jugadora"), PLAYER, MOVES), folk("zombie", t("Zombie", "Zumbi", "Zombi"), ZOMBIE, MOVES), folk("santa", t("Santa Claus", "Papai Noel", "Papá Noel"), SANTA, MOVES),
+  pet("dog", t("Biscuit the dog", "Biscoito, o cachorro", "Galleta, el perro"), DOG), pet("fox", t("Fox", "Raposa", "Zorro"), FOX), pet("jaguar", t("Jaguar", "Onça", "Jaguar"), JAGUAR), pet("lion", t("Lion", "Leão", "León"), LION), pet("horse", t("Horse", "Cavalo", "Caballo"), HORSE),
+  pet("cow", t("Cow", "Vaca", "Vaca"), COW), pet("sheep", t("Sheep", "Ovelha", "Oveja"), SHEEP), pet("pig", t("Pig", "Porco", "Cerdo"), PIG),
+  creature("monkey", "animals", t("Monkey", "Macaco", "Mono"), "flip", MOVES, monkey), creature("owl", "animals", t("Owl", "Coruja", "Búho"), "flip", ["stand", 1, "blink", 1, "fly", 4], owl), creature("macaw", "animals", t("Macaw", "Arara", "Guacamayo"), "flip", ["stand", 1, "blink", 1, "fly", 4], macaw),
+  creature("penguin", "animals", t("Penguin", "Pinguim", "Pingüino"), "flip", ["stand", 1, "blink", 1, "walk", 4, "jump", 1, "cheer", 2], penguin), creature("frog", "animals", t("Frog", "Sapo", "Rana"), "flip", ["stand", 1, "blink", 1, "talk", 2, "jump", 2], frog), creature("turtle", "animals", t("Turtle", "Tartaruga", "Tortuga"), "flip", ["stand", 1, "blink", 1, "walk", 4, "roll", 4], turtle),
+  creature("snake", "animals", t("Snake", "Cobra", "Serpiente"), "flip", ["stand", 1, "blink", 1, "walk", 4, "attack", 2], snake), creature("snail", "animals", t("Snail", "Caracol", "Caracol"), "flip", ["stand", 1, "blink", 1, "walk", 2], snail), creature("spider", "animals", t("Spider", "Aranha", "Araña"), "none", ["stand", 1, "blink", 1, "walk", 4], spider),
+  creature("bat", "animals", t("Bat", "Morcego", "Murciélago"), "flip", ["fly", 4], bat), creature("shark", "sea", t("Shark", "Tubarão", "Tiburón"), "flip", ["swim", 4, "blink", 1, "attack", 1], shark), creature("whale", "sea", t("Whale", "Baleia", "Ballena"), "flip", ["swim", 4, "blink", 1], whale), creature("octopus", "sea", t("Octopus", "Polvo", "Pulpo"), "none", ["stand", 1, "blink", 1, "swim", 4], octopus), creature("jelly", "sea", t("Jellyfish", "Água-viva", "Medusa"), "none", ["swim", 4], jelly),
+  pet("unicorn", t("Unicorn", "Unicórnio", "Unicornio"), UNICORN), creature("dragon", "magic", t("Dragon", "Dragão", "Dragón"), "flip", ["stand", 1, "blink", 1, "walk", 4, "fly", 4, "attack", 3], dragon), creature("dino", "magic", t("Dinosaur", "Dinossauro", "Dinosaurio"), "flip", ["stand", 1, "blink", 1, "walk", 4, "jump", 1, "attack", 1], dino),
+  creature("alien", "magic", t("Alien", "Extraterrestre", "Extraterrestre"), "flip", MOVES, alien), creature("slime", "magic", t("Slime", "Gosma", "Gelatina"), "flip", ["stand", 1, "blink", 1, "walk", 4, "jump", 1, "hurt", 1], slime), creature("snowman", "magic", t("Snowman", "Boneco de neve", "Muñeco de nieve"), "none", ["stand", 1, "blink", 1, "cheer", 2, "jump", 1], snowman),
+].map(a => a.id == "unicorn" ? {...a, kind: "magic"} : a)

@@ -7,6 +7,7 @@ use "../cordel/core/doc" { find }
 use "../cordel/blocks/data" { params_of }
 use "../cordel/langs/velo" { quote }
 use "./reader" { install_reader }
+use "./actor" { animations }
 use "./synth" { INSTRUMENTS, DRUMS }
 
 # The extra drawers that people turn on when they need them.
@@ -24,7 +25,7 @@ pub let KEYS = [["any", t("any key", "qualquer tecla", "cualquier tecla")], ["sp
 let HOW = [["soft", t("softly", "suave", "suave")], ["straight", t("at a steady speed", "em ritmo constante", "a ritmo constante")], ["spring", t("like a spring", "como mola", "como resorte")], ["bounce", t("bouncing at the end", "quicando no fim", "rebotando al final")]]
 let CHANGE = [["cut", t("at once", "na hora", "al instante")], ["fade", t("fading", "misturando", "mezclando")], ["slide", t("sliding", "deslizando", "deslizando")], ["curtain", t("like a curtain", "como cortina", "como telón")], ["circle", t("closing a circle", "fechando um círculo", "cerrando un círculo")]]
 let EFFECTS = [["color", t("color", "cor", "color")], ["brightness", t("light", "brilho", "brillo")], ["ghost", t("transparency", "transparência", "transparencia")], ["pixelate", t("big pixels", "pixels grandes", "píxeles grandes")], ["whirl", t("whirl", "redemoinho", "remolino")], ["fisheye", t("fisheye", "olho de peixe", "ojo de pez")], ["mosaic", t("mosaic", "mosaico", "mosaico")]]
-let INSTRUMENT_NAMES = {piano: t("piano", "piano", "piano"), sanfona: t("accordion", "sanfona", "acordeón"), viola: t("ten-string guitar", "viola caipira", "viola"), guitar: t("guitar", "violão", "guitarra"), bass: t("bass", "baixo", "bajo"), flute: t("flute", "flauta", "flauta"), violin: t("violin", "violino", "violín"), trumpet: t("trumpet", "trompete", "trompeta"), marimba: t("marimba", "marimba", "marimba"), box: t("music box", "caixinha de música", "caja de música"), bell: t("bell", "sino", "campana"), organ: t("organ", "órgão", "órgano"), choir: t("choir", "coral", "coro"), chip: t("video game", "videogame", "videojuego"), lead: t("synthesizer", "sintetizador", "sintetizador"), pad: t("soft pad", "colchão suave", "colchón suave")}
+pub let INSTRUMENT_NAMES = {piano: t("piano", "piano", "piano"), sanfona: t("accordion", "sanfona", "acordeón"), viola: t("ten-string guitar", "viola caipira", "viola"), guitar: t("guitar", "violão", "guitarra"), bass: t("bass", "baixo", "bajo"), flute: t("flute", "flauta", "flauta"), violin: t("violin", "violino", "violín"), trumpet: t("trumpet", "trompete", "trompeta"), marimba: t("marimba", "marimba", "marimba"), box: t("music box", "caixinha de música", "caja de música"), bell: t("bell", "sino", "campana"), organ: t("organ", "órgão", "órgano"), choir: t("choir", "coral", "coro"), chip: t("video game", "videogame", "videojuego"), lead: t("synthesizer", "sintetizador", "sintetizador"), pad: t("soft pad", "colchão suave", "colchón suave")}
 let DRUM_NAMES = {kick: t("bass drum", "bumbo", "bombo"), snare: t("snare", "caixa", "caja"), hat: t("closed hat", "chimbal fechado", "platillo cerrado"), open_hat: t("open hat", "chimbal aberto", "platillo abierto"), clap: t("clap", "palma", "palmada"), tom: t("tom", "tom", "tom"), crash: t("cymbal", "prato", "platillo"), zabumba: t("zabumba", "zabumba", "zabumba"), triangle: t("triangle", "triângulo", "triángulo"), pandeiro: t("pandeiro", "pandeiro", "pandeiro"), shaker: t("shaker", "chocalho", "maraca"), wood: t("wood block", "bloco de madeira", "bloque de madera"), cowbell: t("cowbell", "agogô", "cencerro")}
 
 pub let MESSAGE_NAMES = t("start round", "começar rodada", "empezar ronda")
@@ -39,17 +40,24 @@ pub fn stage_kit(ctx) {
   let actor = () => ctx.actor()
   let on_stage = () => actor().id == "stage"
   let seen_vars = kind => (project().vars ?? []).filter(v => (v.kind ?? "value") == kind and (v.of == nil or v.of == actor().id))
+  # every sound can be music: the songs come first, then what this actor has, then the others
+  let songs = () => {
+    let all = [...(actor().sounds ?? []), ...(on_stage() ? [] : project().stage?.sounds ?? []), ...(project().actors ?? []).filter(a => a.id != actor().id).flatMap(a => a.sounds ?? [])]
+    return [...all.filter(x => x.song != nil), ...all.filter(x => x.song == nil)]
+  }
   let lists = {
     actor: () => (project().actors ?? []).filter(a => a.id != actor().id).map(a => [a.id, a.name]),
     costume: () => (on_stage() ? project().scenes : actor().costumes ?? []).map(c => [c.id, c.name]),
     scene: () => project().scenes.map(c => [c.id, c.name]),
+    animation: () => keys(animations(actor().costumes)).map(n => [n, n]),
     sound: () => [...(actor().sounds ?? []), ...(on_stage() ? [] : project().stage?.sounds ?? [])].map(c => [c.id, c.name]),
+    music: () => songs().map(c => [c.id, c.name]),
     message: () => (project().messages ?? []).map(m => [m.id, m.name]),
     value: () => seen_vars("value").map(v => [v.id, v.name]),
     list: () => seen_vars("list").map(v => [v.id, v.name]),
   }
-  let empty = {actor: t("(no other actor)", "(nenhum outro ator)", "(ningún otro actor)"), costume: "?", scene: "?", sound: t("(no sound)", "(nenhum som)", "(ningún sonido)"), message: t("(new message)", "(nova mensagem)", "(nuevo mensaje)"), value: t("(new variable)", "(nova variável)", "(nueva variable)"), list: t("(new list)", "(nova lista)", "(nueva lista)")}
-  let make_words = {message: t("New message...", "Nova mensagem...", "Nuevo mensaje..."), value: t("New variable...", "Nova variável...", "Nueva variable..."), list: t("New list...", "Nova lista...", "Nueva lista...")}
+  let empty = {actor: t("(no other actor)", "(nenhum outro ator)", "(ningún otro actor)"), costume: "?", scene: "?", animation: "?", sound: t("(no sound)", "(nenhum som)", "(ningún sonido)"), music: t("(no music)", "(nenhuma música)", "(ninguna música)"), message: t("(new message)", "(nova mensagem)", "(nuevo mensaje)"), value: t("(new variable)", "(nova variável)", "(nueva variable)"), list: t("(new list)", "(nova lista)", "(nueva lista)")}
+  let make_words = {music: t("Choose a song...", "Escolher uma música...", "Elegir una música..."), message: t("New message...", "Nova mensagem...", "Nuevo mensaje..."), value: t("New variable...", "Nova variável...", "Nueva variable..."), list: t("New list...", "Nova lista...", "Nueva lista...")}
   let options = (kind, extra) => (b, doc) => {
     let all = [...(extra ?? []), ...lists[kind]()]
     return all.length > 0 ? all : [["", empty[kind]]]
@@ -57,11 +65,13 @@ pub fn stage_kit(ctx) {
   let more_of = kind => make_words[kind] == nil ? nil : [{label: make_words[kind], icon: "add", run: f => ctx.make(kind, id => f.set(id, false))}]
   # A menu that also takes a value block.
   let menu = (kind, extra = nil) => ({type: ["text", "number"], editor: "choice", ref: kind, options: options(kind, extra), more: more_of(kind)})
+  # The things of the project first, the fixed words at the end.
+  let menu_last = (kind, extra) => ({type: ["text", "number"], editor: "choice", ref: kind, options: (b, doc) => [...lists[kind](), ...extra], more: nil})
   # A menu alone.
   let pick_ = (kind, extra = nil) => ({field: "choice", ref: kind, options: options(kind, extra), more: more_of(kind)})
   # What the code calls it: the name, for people to read.
   let name_of = (kind, id) => {
-    let all = {actor: project().actors, costume: on_stage() ? project().scenes : actor().costumes, scene: project().scenes, sound: [...(actor().sounds ?? []), ...(project().stage?.sounds ?? [])], message: project().messages}[kind] ?? []
+    let all = {actor: project().actors, costume: on_stage() ? project().scenes : actor().costumes, scene: project().scenes, animation: lists.animation().map(x => ({id: x[0], name: x[1]})), sound: [...(actor().sounds ?? []), ...(project().stage?.sounds ?? [])], music: songs(), message: project().messages}[kind] ?? []
     let it = all.find(x => x.id == id)
     if it != nil { return it.name }
     let first = lists[kind]().at(0)
@@ -155,6 +165,10 @@ pub fn stage_kit(ctx) {
   let turns = [["next", t("the next one", "o próximo", "el siguiente")], ["previous", t("the one before", "o anterior", "el anterior")], ["random", t("any of them", "um sorteado", "uno al azar")]]
   step("looks.wear", t("wear the costume (c)", "vestir a fantasia (c)", "ponerse el disfraz (c)"), {c: menu("costume", turns)}, "me.wear($~c)", only)
   step("looks.next", t("next costume", "próxima fantasia", "siguiente disfraz"), {}, "me.next_costume()", only)
+  let every = [["every", t("every drawing", "todos os desenhos", "todos los dibujos")]]
+  step("looks.animate", t("play the animation (a), (n) drawings a second", "tocar a animação (a), (n) desenhos por segundo", "poner la animación (a), (n) dibujos por segundo"), {a: menu_last("animation", every), n: number(8)}, "me.animate($~a, $~n)", {...only, look: {icon: "directions_walk"}, tip: t("Costumes called walk 1, walk 2, walk 3... are the animation walk. It goes on until another one starts, and it can stay inside a loop.", "Fantasias chamadas andar 1, andar 2, andar 3... são a animação andar. Ela continua até outra começar, e pode ficar dentro de um laço.", "Los disfraces llamados andar 1, andar 2, andar 3... son la animación andar. Sigue hasta que empiece otra, y puede estar dentro de un bucle.")})
+  step("looks.animate_once", t("play the animation (a) once, (n) drawings a second", "tocar a animação (a) uma vez, (n) desenhos por segundo", "poner la animación (a) una vez, (n) dibujos por segundo"), {a: menu_last("animation", every), n: number(8)}, "await me.animate_once($~a, $~n)", only)
+  step("looks.animate_stop", t("stop the animation", "parar a animação", "parar la animación"), {}, "me.stop_animation()", only)
   let scene_turns = [["next", t("the next one", "a próxima", "la siguiente")], ["previous", t("the one before", "a anterior", "la anterior")], ["random", t("any of them", "uma sorteada", "una al azar")]]
   step("looks.scene", t("open the scene (s), [how]", "abrir a cena (s), [how]", "abrir la escena (s), [how]"), {s: menu("scene", scene_turns), how: choice("cut", CHANGE)}, "me.scene($~s, \"$how\")", {look: {icon: "theaters"}})
   step("looks.size", t("set my size to (n) %", "mudar meu tamanho para (n) %", "cambiar mi tamaño a (n) %"), {n: number(100)}, "me.size = $~n", only)
@@ -177,6 +191,16 @@ pub fn stage_kit(ctx) {
   step("sound.set", t("set the [k] to (n)", "mudar o [k] para (n)", "poner el [k] en (n)"), {k: knobs, n: number(100)}, "me.$k = $~n", {tip: t("Volume: 0 to 100. Pitch: 120 is one octave. Side: -100 to 100.", "Volume: 0 a 100. Tom: 120 é uma oitava. Lado: -100 a 100.", "Volumen: 0 a 100. Tono: 120 es una octava. Lado: -100 a 100.")})
   step("sound.add", t("add (n) to the [k]", "somar (n) no [k]", "sumar (n) al [k]"), {k: knobs, n: number(-10)}, "me.$k += $~n")
   value("sound.now", "number", t("my [k]", "meu [k]", "mi [k]"), {k: knobs}, "me.$k", {label: t("my volume", "meu volume", "mi volumen")})
+
+  step("sound.music", t("play the music (m) over and over", "tocar a música (m) sem parar", "tocar la música (m) sin parar"), {m: menu("music")}, "me.music($~m)", {look: {icon: "library_music"}, tip: t("One song at a time, with a volume of its own. The game goes on while it plays.", "Uma música por vez, com volume próprio. O jogo continua enquanto ela toca.", "Una música a la vez, con volumen propio. El juego sigue mientras suena.")})
+  step("sound.music_once", t("play the music (m) until the end", "tocar a música (m) até o fim", "tocar la música (m) hasta el final"), {m: menu("music")}, "await me.music_once($~m)")
+  step("sound.music_do", t("[do] the music", "[do] a música", "[do] la música"), {do: choice("stop", [["stop", t("stop", "parar", "parar")], ["pause", t("pause", "pausar", "pausar")], ["resume", t("resume", "continuar", "seguir con")]])}, "me.music_$do()")
+  let dials = choice("volume", [["volume", t("volume", "volume", "volumen")], ["speed", t("speed", "velocidade", "velocidad")]])
+  step("sound.music_set", t("set the music [k] to (n) %", "mudar [k] da música para (n) %", "poner [k] de la música en (n) %"), {k: dials, n: number(60)}, "me.music_$k = $~n", {tip: t("100 is normal. A faster song also sounds higher.", "100 é o normal. Mais rápida, a música também fica mais aguda.", "100 es lo normal. Más rápida, la música también suena más aguda.")})
+  step("sound.music_fade", t("take the music volume to (n) % in (s) seconds", "levar o volume da música para (n) % em (s) segundos", "llevar el volumen de la música a (n) % en (s) segundos"), {n: number(0), s: number(2)}, "await me.music_fade($~n, $~s)")
+  value("sound.music_name", "text", t("name of the music playing", "nome da música que está tocando", "nombre de la música que suena"), {}, "me.music_name")
+  value("sound.music_on", "bool", t("is the music playing?", "a música está tocando?", "¿está sonando la música?"), {}, "me.music_on")
+  value("sound.music_beat", "number", t("beat of the music", "batida da música", "pulso de la música"), {}, "me.music_beat", {tip: t("How many beats went by since the song started: 4.5 is half way after the fourth. Good for dancing and rhythm games.", "Quantas batidas passaram desde o começo da música: 4.5 é meia batida depois da quarta. Bom para danças e jogos de ritmo.", "Cuántos pulsos pasaron desde que empezó la música: 4.5 es medio pulso después del cuarto. Bueno para bailes y juegos de ritmo.")})
 
   # ---------- wait and stop ----------
   step("time.wait", t("wait (s) seconds", "esperar (s) segundos", "esperar (s) segundos"), {s: number(1)}, "await me.wait($~s)", {look: {icon: "hourglass_top"}})

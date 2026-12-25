@@ -3,11 +3,13 @@ use "../cordel/view/el" { h, icon, icon_button }
 use "../cordel/core/util" { uid, clone, pick }
 use "../cordel/themes" { THEMES }
 use "../stage/kit" { EXTENSIONS }
-use "../stage/synth" { make_sound }
+use "../stage/sound" { Player }
+use "../stage/songs" { song_seconds }
 use "../site/common" { remember, recall }
-use "./library" { ACTORS, SCENES }
-use "./looks" { thumb }
-use "./project" { new_project, scene_from, tidy_name, var_key, unique, kept_projects, kept_project, drop_project }
+use "./library" { ACTORS, KINDS, SCENES, SOUNDS, SOUND_KINDS }
+use "./songbook" { SONGS, MOODS }
+use "./looks" { thumb, preview }
+use "./project" { new_project, scene_from, sound_from, song_from, tidy_name, var_key, unique, kept_projects, kept_project, drop_project }
 use "./games" { GAMES }
 use "./export" { export_window }
 
@@ -98,15 +100,40 @@ pub fn surprise(app) { app.add_from_library(ACTORS[Math.floor(Math.random() * AC
 let shelf_looks = {}
 fn look_of(x, scene) {
   let key = (scene ? "s-" : "a-") + x.id
-  if shelf_looks[key] == nil { shelf_looks[key] = scene ? {id: "lib-" + key, art: {shapes: x.shapes()}, fill: x.fill} : {...x.costumes()[0], id: "lib-" + key} }
+  if shelf_looks[key] == nil { shelf_looks[key] = scene ? {id: "lib-" + key, art: {shapes: x.shapes()}, fill: x.fill} : {art: x.costumes()[0].art, id: "lib-" + key} }
   return shelf_looks[key]
 }
 # what: "actor", "scene" or "costume"
 pub fn library(app, what, done = nil) {
   let box = h("div")
   let win = app.ed.dialog(app.say("from_library"), box, [], {class: "wide"})
+  let lang = app.lang
   let card = (x, scene) => {
-    let b = h("button", {type: "button", class: "sd-card" + (scene ? " sd-wide" : "")}, thumb(look_of(x, scene), scene ? {scene: true, w: 160, h: 120} : {w: 120, h: 90}), h("span", {}, pick(x.name, app.lang)))
+    let looks = scene ? [] : x.costumes()
+    let img = thumb(look_of(x, scene), scene ? {scene: true, w: 160, h: 120, later: true} : {w: 120, h: 90, later: true})
+    let b = h("button", {type: "button", class: "sd-card" + (scene ? " sd-wide" : ""), title: pick(x.name, lang)}, img, h("span", {}, pick(x.name, lang)))
+    if looks.length > 1 {
+      b.append(h("small", {class: "sd-moves", title: app.say("drawings_n", looks.length)}, icon("animation", 13), str(looks.length)))
+      # it moves while somebody looks at it
+      var film = nil
+      let go = () => {
+        if film == nil {
+          film = preview(looks.map(c => c.art), 120, 74)
+          img.replaceWith(film.canvas)
+        }
+      }
+      let rest = () => {
+        if film != nil {
+          film.stop()
+          film.canvas.replaceWith(img)
+          film = nil
+        }
+      }
+      b.addEventListener("pointerenter", e => { if e.pointerType == "mouse" { go() } })
+      b.addEventListener("pointerleave", rest)
+      b.addEventListener("focus", go)
+      b.addEventListener("blur", rest)
+    }
     b.addEventListener("click", () => {
       win.close()
       if done != nil { done(x) }
@@ -115,10 +142,118 @@ pub fn library(app, what, done = nil) {
     })
     return b
   }
-  if what == "scene" { box.append(h("div", {class: "sd-lib sd-big"}, ...SCENES.map(s => card(s, true)))) }
-  else {
-    for k in ["who", "thing", "place"] { box.append(h("h3", {class: "sd-dh"}, app.say(k)), h("div", {class: "sd-lib"}, ...ACTORS.filter(a => a.kind == k).map(a => card(a, false)))) }
+  let plain = plain_text
+  let scenes = what == "scene"
+  let all = (scenes ? SCENES : ACTORS).map(x => ({x: x, words: plain("{pick(x.name, lang)} {pick(x.name, "en")} {scenes ? "" : app.say(x.kind)}"), card: nil}))
+  let shelves = h("div", {class: "sd-shelves"})
+  let ask = h("input", {type: "search", class: "cd-line", placeholder: app.say("search"), "aria-label": app.say("search")})
+  let chips = h("div", {class: "sd-chips"})
+  var kind = nil
+  let draw = () => {
+    let q = plain(ask.value.trim())
+    let fits = all.filter(a => (kind == nil or a.x.kind == kind) and a.words.includes(q))
+    for a in fits { if a.card == nil { a.card = card(a.x, scenes) } }
+    shelves.replaceChildren()
+    if scenes { shelves.append(h("div", {class: "sd-lib sd-big"}, ...fits.map(a => a.card))) }
+    else {
+      for k in KINDS {
+        let mine = fits.filter(a => a.x.kind == k)
+        if mine.length > 0 { shelves.append(h("h3", {class: "sd-dh"}, app.say(k)), h("div", {class: "sd-lib"}, ...mine.map(a => a.card))) }
+      }
+    }
+    if fits.length == 0 { shelves.append(h("p", {class: "cd-none"}, app.say("nothing_here"))) }
+    for b in chips.children { b.classList.toggle("cd--on", b.dataset.kind == (kind ?? "")) }
   }
+  if not scenes {
+    for k in [nil, ...KINDS] {
+      let b = h("button", {type: "button", class: "sd-chip"}, app.say(k ?? "all"))
+      b.dataset.kind = k ?? ""
+      b.addEventListener("click", () => {
+        kind = k
+        draw()
+      })
+      chips.append(b)
+    }
+  }
+  ask.addEventListener("input", draw)
+  box.append(h("div", {class: "sd-find"}, ask, chips), shelves)
+  draw()
+}
+fn plain_text(s) = str(s ?? "").toLowerCase().normalize("NFD").replace(RegExp("[\\u0300-\\u036f]", "g"), "")
+pub fn clock(secs) = "{floor(secs / 60)}:{str(floor(secs) % 60).padStart(2, "0")}"
+
+# ---------- the shelf of songs and effects ----------
+let ear = {player: nil}
+# done gets a new sound, ready for the project. what: "song" or "effect", what to show first
+pub fn sounds(app, what, done) {
+  if ear.player == nil { ear.player = Player() }
+  let p = ear.player
+  let lang = app.lang
+  let box = h("div")
+  let win = app.ed.dialog(app.say("choose_sound"), box, [], {class: "wide", closed: () => p.stop()})
+  var tab = what
+  var kind = nil
+  var playing = nil
+  let ask = h("input", {type: "search", class: "cd-line", placeholder: app.say("search"), "aria-label": app.say("search")})
+  let chips = h("div", {class: "sd-chips"})
+  let list = h("div", {class: "sd-tracks sd-shelves"})
+  let hush = () => {
+    p.stop()
+    if playing != nil { playing.replaceChildren(icon("play_arrow", 20)) }
+    playing = nil
+  }
+  let row = x => {
+    let song = x.song != nil
+    let name = pick(x.name, lang)
+    let play = h("button", {type: "button", class: "sd-hear", title: app.say("listen"), "aria-label": "{app.say("listen")}: {name}"}, icon("play_arrow", 20))
+    let hear = () => {
+      let mine = playing != nil and Object.is(playing, play)
+      hush()
+      if mine and song { return nil }
+      playing = play
+      play.replaceChildren(icon(song ? "stop" : "graphic_eq", 20))
+      let it = song ? p.play_music({id: "shelf-" + x.id, name: name, song: x.song}) : p.play(p.buffer({id: "shelf-" + x.id, synth: x.synth}))
+      it.done.then(() => { if playing != nil and Object.is(playing, play) { hush() } })
+    }
+    play.addEventListener("click", hear)
+    let take = h("button", {type: "button", class: "sd-take"}, h("b", {}, name), h("small", {}, song ? "{app.say("mood_" + x.mood)} · {clock(song_seconds(x.song))} · {x.song.bpm} bpm" : app.say("sound_" + x.kind)))
+    take.addEventListener("click", () => {
+      win.close()
+      done(song ? song_from(x.id, lang) : sound_from(x.id, lang))
+    })
+    let r = h("div", {class: "sd-track"}, play, take, icon("add", 20))
+    r.addEventListener("pointerenter", e => { if e.pointerType == "mouse" and not song { p.play(p.buffer({id: "shelf-" + x.id, synth: x.synth})) } })
+    return r
+  }
+  let tabs = h("div", {class: "sd-tabs"})
+  let draw = () => {
+    let q = plain_text(ask.value.trim())
+    let songs = tab == "song"
+    let all = (songs ? SONGS : SOUNDS).filter(x => (kind == nil or (x.mood ?? x.kind) == kind) and plain_text("{pick(x.name, lang)} {pick(x.name, "en")}").includes(q))
+    hush()
+    list.replaceChildren(...all.map(row))
+    if all.length == 0 { list.append(h("p", {class: "cd-none"}, app.say("nothing_here"))) }
+    tabs.replaceChildren(...[["song", "library_music"], ["effect", "graphic_eq"]].map(k => {
+      let b = h("button", {type: "button", class: k[0] == tab ? "on" : ""}, icon(k[1], 18), h("span", {}, app.say("tab_" + k[0])))
+      b.addEventListener("click", () => {
+        tab = k[0]
+        kind = nil
+        draw()
+      })
+      return b
+    }))
+    chips.replaceChildren(...[nil, ...(songs ? MOODS : SOUND_KINDS)].map(k => {
+      let b = h("button", {type: "button", class: "sd-chip" + (k == kind ? " on" : "")}, app.say(k == nil ? "all" : (songs ? "mood_" : "sound_") + k))
+      b.addEventListener("click", () => {
+        kind = k
+        draw()
+      })
+      return b
+    }))
+  }
+  ask.addEventListener("input", draw)
+  box.append(h("div", {class: "sd-find"}, tabs, ask, chips), list)
+  draw()
 }
 # A picture from the computer becomes a drawing with one image. Big photos are made smaller.
 pub fn picture_file(app, done, fill = false) {
@@ -189,6 +324,19 @@ pub fn extensions(app) {
 # ---------- variables, lists, messages ----------
 pub fn make(app, kind, done) {
   let say = (k, n = nil) => app.say(k, n)
+  # a song chosen inside a block goes to the stage, where every actor can use it
+  if kind == "music" {
+    return sounds(app, "song", z => {
+      let home = app.p.stage.sounds ?? []
+      let same = home.find(x => JSON.stringify(x.song ?? x.synth) == JSON.stringify(z.song ?? z.synth))
+      if same == nil {
+        z.name = unique(z.name, home.map(x => x.name))
+        app.p.stage.sounds = [...home, z]
+        app.changed({names: true})
+      }
+      if done != nil { done((same ?? z).id) }
+    })
+  }
   if kind == "message" {
     return app.ed.ask_text(say("new_message"), "", name => {
       let m = app.add_message(name)
@@ -324,7 +472,7 @@ pub fn examples(app) {
   }
   for g in GAMES {
     let c = g.cover()
-    let b = h("button", {type: "button", class: "sd-card sd-wide"}, thumb({id: "game-" + g.id, art: c.art, fill: c.fill}, {scene: true, w: 160, h: 120}), h("b", {}, pick(g.title, app.lang)), h("small", {}, pick(g.about, app.lang)))
+    let b = h("button", {type: "button", class: "sd-card sd-wide"}, thumb({id: "game-" + g.id, art: c.art, fill: c.fill}, {scene: true, w: 160, h: 120, size: c.size, later: true}), h("b", {}, pick(g.title, app.lang)), h("small", {}, pick(g.about, app.lang)))
     b.addEventListener("click", () => {
       win.close()
       app.open_example(g.id)

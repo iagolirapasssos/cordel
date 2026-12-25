@@ -1,0 +1,149 @@
+# Whole songs made with math. A song is plain data, about as big as a paragraph of text:
+#
+#   {bpm: 112, form: "AAB", parts: {A: {chords: "C Am F G", lead: "C5 E5 G5:2 ..."}, B: {...}},
+#    lead: {i: "marimba"}, comp: {i: "guitar", p: "x.x."}, bass: {i: "bass", p: "1.5."}, drums: {kick: "x...x..."}}
+#
+# chords: one for each bar, or "C:2 G:2" for half bars. lead and second: notes like C5:2 (unit says how
+# many beats a note without ":" has). A pattern p is one bar cut in equal pieces: x is the chord, 1 2 3 4
+# its notes from low to high, - holds, . is silence. "|" separates bars that take turns.
+use "./synth" { make_note, make_drum, read_tune, RATE }
+
+let ROOTS = {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11}
+let KINDS = {"": [0, 4, 7], m: [0, 3, 7], "7": [0, 4, 7, 10], m7: [0, 3, 7, 10], M7: [0, 4, 7, 11], dim: [0, 3, 6], sus: [0, 5, 7], "6": [0, 4, 7, 9], "5": [0, 7]}
+pub fn read_chords(text, bar) = str(text ?? "").split(RegExp("[\\s|]+")).filter(w => w != "").map(w => {
+  let m = RegExp("^([A-G])([#b]?)(m7|M7|dim|sus|m|7|6|5)?(?::([0-9.]+))?$").exec(w)
+  if m == nil { return {root: 0, notes: KINDS[""], beats: bar} }
+  return {root: (ROOTS[m[1]] + (m[2] == "#" ? 1 : (m[2] == "b" ? 11 : 0))) % 12, notes: KINDS[m[3] ?? ""], beats: m[4] == nil ? bar : Number(m[4])}
+})
+# The pieces of a pattern: {at, long, what}, in beats.
+fn pieces(p, bar, n) {
+  let bars = str(p ?? "").split("|").map(b => b.replaceAll(" ", ""))
+  let b = bars[n % bars.length]
+  let out = []
+  for i in 0..b.length {
+    let c = b[i]
+    if c == "." { continue }
+    if c == "-" {
+      if out.length > 0 { out.at(-1).long += bar / b.length }
+      continue
+    }
+    out.push({at: i * bar / b.length, long: bar / b.length, what: c})
+  }
+  return out
+}
+pub fn song_beats(song) {
+  let bar = song.bar ?? 4
+  return [...str(song.form ?? "A").slice(0, 16)].reduce((n, k) => n + read_chords(song.parts?.[k]?.chords, bar).reduce((m, c) => m + c.beats, 0), 0)
+}
+pub fn song_seconds(song) = song_beats(song) * 60 / clamp(song.bpm ?? 100, 30, 300)
+
+# Every sound of the song: {t: beat, s: beats, i: instrument, n: note, g: volume} or {t, d: drum, g}.
+pub fn read_song(song) {
+  let bar = song.bar ?? 4
+  let out = []
+  var from = 0
+  for k in str(song.form ?? "A").slice(0, 16) {
+    let part = song.parts?.[k] ?? {}
+    let chords = read_chords(part.chords, bar)
+    let long = chords.reduce((m, c) => m + c.beats, 0)
+    let has = x => song[x] != nil and not (part.mute ?? []).includes(x)
+    let chord_at = t => {
+      var u = 0
+      for c in chords {
+        u += c.beats
+        if t < u - 0.001 { return c }
+      }
+      return chords.at(-1)
+    }
+    for x in ["lead", "second"] {
+      if not has(x) or part[x] == nil { continue }
+      var t = 0
+      for n in read_tune(part[x]) {
+        let beats = n.beats * (song.unit ?? 0.5)
+        if n.note != nil and t < long { out.push({t: from + t, s: min(beats, long - t) * (song[x].short ?? 0.94), i: song[x].i, n: n.note + (song[x].up ?? 0), g: song[x].g ?? 0.8, echo: song[x].echo ?? 0}) }
+        t += beats
+      }
+    }
+    for n in 0..max(1, ceil(long / bar)) {
+      let at = n * bar
+      if has("comp") { for p in pieces(part.comp ?? song.comp.p, bar, n) {
+        if at + p.at >= long { continue }
+        let c = chord_at(at + p.at)
+        let low = song.comp.low ?? 55
+        let notes = c.notes.map(i => low + ((c.root + i - low) % 12 + 12) % 12).sort((a, b) => a - b)
+        let pick = p.what == "x" ? notes : [p.what == "4" and notes.length < 4 ? notes[0] + 12 : (p.what == "5" ? notes[1] + 12 : notes[(Number(p.what) - 1) % notes.length])]
+        for m in pick { out.push({t: from + at + p.at, s: p.long * (song.comp.short ?? 0.9), i: song.comp.i, n: m, g: (song.comp.g ?? 0.5) / Math.sqrt(pick.length), echo: song.comp.echo ?? 0}) }
+      } }
+      if has("bass") { for p in pieces(part.bass ?? song.bass.p, bar, n) {
+        if at + p.at >= long { continue }
+        let c = chord_at(at + p.at)
+        let low = song.bass.low ?? 36
+        let root = low + ((c.root - low) % 12 + 12) % 12
+        out.push({t: from + at + p.at, s: p.long * (song.bass.short ?? 0.92), i: song.bass.i, n: root + (p.what == "3" ? c.notes[1] : (p.what == "5" ? c.notes[min(2, c.notes.length - 1)] : (p.what == "8" ? 12 : 0))), g: song.bass.g ?? 0.8, echo: 0})
+      } }
+      if has("drums") { for d, p in part.drums ?? song.drums { for x in pieces(p, bar, n) { if at + x.at < long { out.push({t: from + at + x.at, d: d, g: (x.what == "o" ? 0.4 : 0.85) * (song.drum_g ?? 0.7)}) } } } }
+    }
+    from += long
+  }
+  if (song.up ?? 0) != 0 { for n in out { if n.d == nil { n.n += song.up } } }
+  # swing: the second half of each beat comes later
+  let swing = song.swing ?? 0
+  if swing > 0 { for n in out { if abs(n.t % 1 - 0.5) < 0.01 { n.t += swing * 0.5 } } }
+  return out
+}
+
+# The song as points. What rings after the end goes back to the start, so it repeats without a gap.
+# It works in slices: between them, rest() lets the page breathe.
+pub async fn make_song(song, rest = nil) {
+  let beat = 60 / clamp(song.bpm ?? 100, 30, 300)
+  # four minutes at most
+  let size = clamp(Math.round(song_beats(song) * beat * RATE), 1, RATE * 240)
+  let out = new globalThis.Float32Array(size)
+  let made = {}
+  var began = globalThis.performance.now()
+  for n in read_song(song) {
+    let secs = n.d != nil ? 0 : round(n.s * beat, 2)
+    let key = n.d ?? "{n.i}/{n.n}/{secs}"
+    if made[key] == nil { made[key] = n.d != nil ? make_drum(n.d) : make_note(n.i, n.n, secs) }
+    let from = Math.round(n.t * beat * RATE) % size
+    lay(out, made[key], from, n.g)
+    if (n.echo ?? 0) > 0 {
+      let gap = Math.round(beat * 0.75 * RATE)
+      lay(out, made[key], (from + gap) % size, n.g * n.echo)
+      lay(out, made[key], (from + gap * 2) % size, n.g * n.echo * n.echo)
+    }
+    if rest != nil and globalThis.performance.now() - began > 14 {
+      await rest()
+      began = globalThis.performance.now()
+    }
+  }
+  # every song ends up about as loud as the others; the few loudest peaks are made round
+  var sum: float = 0.0
+  for i in 0..size {
+    let x: float = out[i]
+    sum += x * x
+  }
+  if sum > 0 {
+    let k: float = 0.13 / Math.sqrt(sum / size)
+    for i in 0..size {
+      let raw: float = out[i]
+      let x: float = raw * k
+      if x > 0.7 { out[i] = 0.7 + 0.25 * Math.tanh((x - 0.7) * 4) }
+      else if x < -0.7 { out[i] = -0.7 - 0.25 * Math.tanh((-0.7 - x) * 4) }
+      else { out[i] = x }
+    }
+  }
+  return out
+}
+fn lay(out, s, from: int, g: float) {
+  let size: int = out.length
+  let n: int = s.length
+  var j: int = from
+  for i in 0..n {
+    let x: float = s[i]
+    let y: float = out[j]
+    out[j] = y + x * g
+    j += 1
+    if j == size { j = 0 }
+  }
+}

@@ -1,7 +1,7 @@
 # The drawing room: every drawing is made of shapes, so it can always be changed and is never blurry.
 use "../cordel/view/el" { h, icon, icon_button }
 use "../cordel/view/fields" { color_picker }
-use "../cordel/core/util" { uid, clone, safe_color }
+use "../cordel/core/util" { uid, clone, safe_color, pick }
 use "../stage/art" { FONTS, art_box }
 use "./looks" { thumb }
 use "./dialogs" as dialogs
@@ -819,7 +819,8 @@ pub class Paint {
       {label: app.say("draw_new"), icon: "draw", run: () => self.add(stage ? dialogs.new_scene(app, "white") : {id: uid("c"), rev: 0, name: self.w("costume"), art: {shapes: []}})},
       {label: app.say("from_library"), icon: stage ? "landscape" : "smart_toy", run: () => dialogs.library(app, stage ? "scene" : "costume", x => {
         if stage { return self.add(dialogs.new_scene(app, x.id)) }
-        for c in x.costumes() { self.add({...c, id: uid("c"), rev: 0, name: x.id}) }
+        let looks = x.costumes()
+        for c in looks { self.add({...c, id: uid("c"), rev: 0, name: pick(looks.length == 1 ? x.name : c.name, app.lang)}) }
       })},
       {label: app.say("from_file"), icon: "image", run: () => dialogs.picture_file(app, (art, name) => self.add(stage ? {...dialogs.new_scene(app, "white"), name: name, art: art} : {id: uid("c"), rev: 0, name: name, art: art}), stage)},
     ]))

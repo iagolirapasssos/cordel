@@ -10,16 +10,18 @@ En Cordel Studio haces juegos e historias con bloques. Todo queda en tu navegado
 4. Haz clic en **Añadir un actor** y elige a alguien de la biblioteca. Cada actor tiene sus propios bloques.
 5. Ponle nombre al proyecto, arriba. Se guarda en este navegador mientras trabajas.
 
-El botón **Ejemplos** tiene 37 juegos completos. Abre uno, juega y cambia los números para ver qué pasa. Es la forma más rápida de aprender.
+El botón **Ejemplos** tiene 40 juegos completos. Abre uno, juega y cambia los números para ver qué pasa. Es la forma más rápida de aprender.
 
 ## El escenario
 
-El centro del escenario es x 0, y 0. En la forma clásica, x va de -240 a 240 e y de -180 a 180. En el menú eliges un escenario ancho, de teléfono o cuadrado.
+El centro del escenario es x 0, y 0. En la forma clásica, x va de -240 a 240 e y de -180 a 180.
 
 - Arrastra un actor en el escenario para cambiar su lugar. El lugar, el tamaño y la dirección están en las casillas de abajo.
 - El ojo muestra u oculta al actor cuando empieza el juego.
 - **Todas las escenas** dice en qué escenas aparece el actor.
 - Haz clic en una escena para ver los bloques del propio escenario.
+- El botón con **4:3** cambia la forma del escenario: 4:3, 16:9 (televisión), 9:16 (teléfono), 4:5 y cuadrado. Las escenas y los actores se adaptan.
+- Los tres botones de al lado dejan el escenario grande, pequeño o minimizado, para dar más espacio a los bloques. Al jugar, vuelve.
 
 ## Bloques que empiezan cosas
 
@@ -34,11 +36,21 @@ Un programa necesita una tarjeta de borde redondo para empezar: cuando empiece e
 
 Cada actor tiene disfraces, y cada escena es un dibujo. En **Dibujos** hay herramientas para dibujar a mano, líneas, rectángulos, círculos, triángulos, estrellas y texto. Cada forma se puede mover, girar, estirar y pintar de nuevo después. También puedes poner una imagen de tu computadora. La crucecita es el punto alrededor del cual gira el actor.
 
+## Animaciones
+
+Muchos actores de la biblioteca traen varios dibujos: los que tienen un número en la esquina se mueven cuando los señalas. Los disfraces **andar 1**, **andar 2**, **andar 3** son la animación **andar**. El bloque **poner la animación** (cajón **Apariencia**) los muestra uno tras otro, y puede estar dentro de un bucle. Pon nombres así a tus disfraces y también serán una animación.
+
 ## Sonidos y música
 
-En **Sonidos** eliges de la biblioteca, grabas con el micrófono, abres un archivo o inventas un efecto. Arrastra sobre la onda para elegir una parte y después córtala o cámbiala: más rápido, más lento, eco, al revés, robot.
+En **Sonidos** eliges entre 24 músicas y 75 efectos, grabas con el micrófono, abres un archivo, o inventas un efecto o una música entera. En un efecto, arrastra sobre la onda para elegir una parte y luego córtala o cámbiala: más rápido, más lento, eco, al revés, robot.
 
-Activa la extensión **Música** para tocar 16 instrumentos y 13 percusiones al ritmo.
+Una música tiene una **mesa de mezcla**: tempo, tono, el volumen y el instrumento de cada parte, y hasta las notas. El botón **Tocarla en el juego** pone los bloques por ti. Los bloques de música están en el cajón **Sonido**:
+
+- **Tocar la música sin parar**, o hasta el final. Suena una a la vez, y el juego sigue.
+- Parar, pausar y seguir. Cambia el volumen y la velocidad, o baja el volumen poco a poco.
+- **Pulso de la música** dice en qué punto va la música, para bailes y juegos de ritmo. El ejemplo **Pista de baile** lo usa.
+
+Activa la extensión **Música** para tocar tus propias notas, con 16 instrumentos y 13 percusiones a ritmo.
 
 ## Extensiones
 
