@@ -93,7 +93,7 @@ pub fn bar(app) {
 }
 
 # ---------- the shape of the stage ----------
-let SHAPES = [["classic", [480, 360], "4:3"], ["wide", [640, 360], "16:9"], ["tall", [360, 640], "9:16"], ["portrait", [400, 500], "4:5"], ["square", [480, 480], "1:1"]]
+let SHAPES = [["classic", [480, 360], "4:3", "crop_3_2"], ["wide", [640, 360], "16:9", "crop_16_9"], ["tall", [360, 640], "9:16", "crop_9_16"], ["portrait", [400, 500], "4:5", "crop_portrait"], ["square", [480, 480], "1:1", "crop_square"]]
 pub fn shape_name(size) = SHAPES.find(s => abs(s[1][0] / s[1][1] - size[0] / size[1]) < 0.01)?.[2] ?? "{size[0]} x {size[1]}"
 pub fn stage_shapes(app) = SHAPES.map(s => ({label: app.say(s[0]), icon: s[3], on: app.p.size[0] == s[1][0] and app.p.size[1] == s[1][1], run: () => app.set_size(s[1])}))
 

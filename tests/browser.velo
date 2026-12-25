@@ -371,6 +371,20 @@ check("the cast and the scenes: badges, menu, order, pictures dropped, and more 
     test.ok(abs(await tall() - before) < 4)
   })
 })
+check("the button of the stage changes its shape: 16:9, 9:16, 4:5, square and 4:3", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    for q in [["16:9", [640, 360]], ["9:16", [360, 640]], ["4:5", [400, 500]], ["1:1", [480, 480]], ["4:3", [480, 360]]] {
+      await page.click(".sd-shape")
+      await page.click(".cd-menu >> text={q[0]}")
+      test.equal(await page.evaluate("[...studio.p.size]"), q[1])
+      test.equal((await page.locator(".sd-shape").textContent()).trim(), q[0])
+      # the whole stage fits in its place, with the same shape
+      let box = await page.locator(".sd-screen iframe").boundingBox()
+      test.ok(abs(box.width / box.height - q[1][0] / q[1][1]) < 0.03, "{q[0]}: {box.width} x {box.height}")
+    }
+  })
+})
 check("the drawing comes closer, up to 1600%, and the space bar moves it", async () => {
   await on_page("studio.html?lang=en", async page => {
     await until(page, "window.studio?.frame != null")
