@@ -1,4 +1,5 @@
 # The Studio: one editor of blocks, a stage that is always alive, and the project around them.
+use "../cordel/core/unplug" { unplug, count_of }
 use "../cordel/view/editor" { Editor }
 use "../cordel/view/find" { find_blocks }
 use "../cordel/view/el" { h, icon, icon_button }
@@ -134,6 +135,47 @@ pub class Studio {
   # Blocks from packs that the person added to this project.
   fn use_packs() {
     for k in self.p.packs { try { self.kit.load(k) } catch e { print(e.message) } }
+  }
+  # ---------- taking an extension away ----------
+  # Which actors use these blocks: [{actor, n}]
+  fn users_of(gone) {
+    self.commit()
+    return [self.p.stage, ...self.p.actors].map(a => ({actor: a, n: count_of(a.doc, gone)})).filter(x => x.n > 0)
+  }
+  # The blocks go away and the rest of every program stays together. Gives a function that brings them back.
+  fn unplug(gone) {
+    self.stop()
+    let ext = self.p.ext.slice()
+    let packs = self.p.packs.slice()
+    let was = self.users_of(gone).map(x => ({id: x.actor.id, text: JSON.stringify(x.actor.doc)}))
+    let put = (id, doc) => {
+      if id == self.at {
+        self.ed.doc = doc
+        self.ed.sel = []
+        self.ed.commit("extension")
+      } else {
+        let a = [self.p.stage, ...self.p.actors].find(q => q.id == id)
+        if a == nil { return nil }
+        a.doc = doc
+        let m = self.memory[id]
+        if m != nil {
+          m.doc = JSON.parse(JSON.stringify(doc))
+          m.hist.push(JSON.stringify(doc), "extension")
+        }
+      }
+    }
+    for q in was {
+      let doc = JSON.parse(q.text)
+      unplug(doc, gone)
+      put(q.id, doc)
+    }
+    return () => {
+      self.p.ext = ext
+      self.p.packs = packs
+      self.use_packs()
+      for q in was { put(q.id, JSON.parse(q.text)) }
+      self.changed({names: true})
+    }
   }
   # Put the blocks on the screen back into the project.
   fn commit() {
@@ -414,7 +456,7 @@ pub class Studio {
   # The frame where games run. It cannot reach this page, only answer messages.
   fn frame_in(holder) {
     let f = document.createElement("iframe")
-    f.setAttribute("sandbox", "allow-scripts allow-modals")
+    f.setAttribute("sandbox", "allow-scripts allow-modals allow-pointer-lock")
     f.setAttribute("allow", "autoplay; gamepad")
     f.title = self.say("stage")
     f.src = "player.html?studio"

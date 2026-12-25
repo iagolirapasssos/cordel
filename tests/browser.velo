@@ -385,6 +385,23 @@ check("the button of the stage changes its shape: 16:9, 9:16, 4:5, square and 4:
     }
   })
 })
+check("an extension can be removed without breaking the program, and brought back", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    # blocks of the pen in the middle of the ones of two actors
+    await page.evaluate("(() => \{ studio.p.ext = ['pen']; studio.changed(\{names: true\}); studio.ed.load(\{format: 'cordel', version: 1, vars: [], sheets: [\{id: 's', name: 'Main', notes: [], threads: []\}]\}); studio.add_code('actor.on_flag(async fn(me) \{\\n  me.move(10)\\n  me.pen(true)\\n  me.next_costume()\\n\})') \})()")
+    let types = () => page.evaluate("studio.ed.doc.sheets[0].threads.map(t => t.blocks.map(b => b.type).join(' ')).join(' | ')")
+    let before = await types()
+    test.ok(before.includes("pen.down"), before)
+    await page.click("text=Extensions")
+    await page.click("[data-ext=pen]")
+    await page.click("text=Remove the blocks")
+    test.equal(await types(), before.replace("pen.down ", ""))
+    test.equal(await page.evaluate("[...studio.p.ext]"), [])
+    await page.click(".sd-took button")
+    test.equal([await types(), await page.evaluate("[...studio.p.ext]")], [before, ["pen"]])
+  })
+})
 check("the drawing comes closer, up to 1600%, and the space bar moves it", async () => {
   await on_page("studio.html?lang=en", async page => {
     await until(page, "window.studio?.frame != null")

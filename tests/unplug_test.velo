@@ -1,0 +1,36 @@
+use test
+use "../src/cordel/core/unplug" { unplug, count_of }
+let b = (kind, more = {}) => ({id: kind, type: kind, vals: {}, slots: {}, bodies: {}, ...more})
+let doc_of = (...threads) => ({sheets: [{id: "s", threads: threads.map((l, i) => ({id: "t{i}", x: i * 100, y: 40, blocks: l})), notes: []}]})
+let gone = t => t.startsWith("pen.")
+let shape = l => l.map(x => x.type)
+
+test.run("a step in the middle goes away and the others stay joined", fn() {
+  let d = doc_of([b("start.flag"), b("move.go"), b("pen.down"), b("pen.color"), b("looks.say")])
+  test.equal(count_of(d, gone), 2)
+  test.equal(unplug(d, gone), 2)
+  test.equal(shape(d.sheets[0].threads[0].blocks), ["start.flag", "move.go", "looks.say"])
+})
+test.run("what was inside a step that goes away takes its place", fn() {
+  let d = doc_of([b("start.flag"), b("pen.draw", {bodies: {do: [b("move.go"), b("pen.down"), b("repeat.times", {bodies: {do: [b("pen.up"), b("move.turn")]}})]}}), b("looks.say")])
+  test.equal(unplug(d, gone), 3)
+  let l = d.sheets[0].threads[0].blocks
+  test.equal(shape(l), ["start.flag", "move.go", "repeat.times", "looks.say"])
+  test.equal(shape(l[2].bodies.do), ["move.turn"])
+})
+test.run("a start block goes away and its steps stay in the same place", fn() {
+  let d = doc_of([b("pen.when"), b("move.go")], [b("pen.when")])
+  test.equal(unplug(d, gone), 2)
+  test.equal(d.sheets[0].threads.length, 1)
+  test.equal([d.sheets[0].threads[0].x, ...shape(d.sheets[0].threads[0].blocks)], [0, "move.go"])
+})
+test.run("a value leaves its place empty, and a calculation that was in it stays loose", fn() {
+  let sum = b("number.math", {slots: {a: b("var.get"), b: b("pen.size")}})
+  let d = doc_of([b("start.flag"), b("looks.say", {slots: {text: b("pen.now")}}), b("move.go", {slots: {n: b("pen.of", {slots: {x: sum}})}})])
+  test.equal(unplug(d, gone), 3)
+  let [main, loose] = d.sheets[0].threads
+  test.equal(main.blocks[1].slots, {})
+  test.equal(main.blocks[2].slots, {})
+  test.equal(shape(loose.blocks), ["number.math"])
+  test.equal(keys(loose.blocks[0].slots), ["a"])
+})

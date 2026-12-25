@@ -328,6 +328,27 @@ fn finder(app, hint, kinds, draw) {
 let every = (words, text) => words.every(w => text.includes(w))
 
 # ---------- extensions ----------
+# An extension goes away. When the project uses its blocks, the person decides what to do with them.
+fn take_away(app, name, gone, off, line, again, can_hide = true) {
+  line.hidden = true
+  let users = app.users_of(gone)
+  let n = users.reduce((a, x) => a + x.n, 0)
+  if n == 0 { return off() }
+  let who = users.map(x => h("li", {}, h("b", {}, x.actor.id == "stage" ? app.say("stage") : x.actor.name), " " + app.say(x.n == 1 ? "block_1" : "blocks_n", x.n)))
+  let go = () => {
+    let back = app.unplug(gone)
+    off()
+    line.replaceChildren(app.say("took").replace("$x", name).replace("$b", app.say(n == 1 ? "block_1" : "blocks_n", n)) + " ", h("button", {type: "button", class: "cd-btn small", onclick: () => {
+      back()
+      line.hidden = true
+      again()
+    }}, app.say("bring_back")))
+    line.hidden = false
+  }
+  app.ed.dialog(app.say("take_ext").replace("$x", name), h("div", {}, h("p", {}, app.say("take_about").replace("$b", app.say(n == 1 ? "block_1" : "blocks_n", n))), h("ul", {class: "sd-took-who"}, ...who)), [
+    {label: app.say("cancel")}, ...(can_hide ? [{label: app.say("only_hide"), run: off}] : []), {label: app.say("take_blocks"), main: true, run: go},
+  ], {})
+}
 pub fn extensions(app) {
   let grid = h("div", {class: "sd-ext"})
   let blocks_of = id => values(app.kit.blocks).filter(b => b.group == id)
@@ -345,11 +366,16 @@ pub fn extensions(app) {
       b.dataset.ext = x.id
       b.style.setProperty("--c", x.color)
       b.addEventListener("click", () => {
-        app.p.ext = on ? app.p.ext.filter(e => e != x.id) : [...app.p.ext, x.id]
-        app.changed({names: true})
-        draw(...last)
-        # keep the keyboard where it was
-        grid.querySelector("[data-ext='{x.id}']")?.focus()
+        let turn = yes => {
+          app.p.ext = yes ? [...app.p.ext.filter(e => e != x.id), x.id] : app.p.ext.filter(e => e != x.id)
+          app.changed({names: true})
+          draw(...last)
+          # keep the keyboard where it was
+          grid.querySelector("[data-ext='{x.id}']")?.focus()
+        }
+        if not on { return turn(true) }
+        let mine = kind => app.kit.blocks[kind]?.group == x.id
+        take_away(app, pick(x.label, app.lang), mine, () => turn(false), line, () => draw(...last))
       })
       return b
     }
@@ -372,11 +398,27 @@ pub fn extensions(app) {
         draw(...last)
       } catch e { app.ed.toast(app.say("bad_pack"), "bad") }
     })))
-    if words.length == 0 { grid.append(h("h3", {class: "sd-dh"}, app.say("ext_yours")), mine) }
+    let yours = app.p.packs.map((pack, i) => {
+      let types = (pack.blocks ?? []).map(q => q.id)
+      let b = h("button", {type: "button", role: "switch", "aria-checked": "true", class: "sd-ex on"}, icon("extension", 30), h("b", {}, str(pack.name ?? app.say("pack"))), icon("delete", 20), h("p", {}, pick(pack.about ?? "", app.lang)), h("small", {}, app.say("blocks_n", types.length)))
+      b.style.setProperty("--c", "#6b7280")
+      b.addEventListener("click", () => take_away(app, str(pack.name ?? app.say("pack")), kind => types.includes(kind), () => {
+        app.p.packs = app.p.packs.filter(q => not Object.is(q, pack))
+        # another pack may have the same block
+        for id in types { if not app.p.packs.some(q => (q.blocks ?? []).some(w => w.id == id)) { app.kit.remove(id) } }
+        app.changed({names: true})
+        draw(...last)
+      }, line, () => draw(...last), false))
+      return b
+    })
+    if words.length == 0 { grid.append(h("h3", {class: "sd-dh"}, app.say("ext_yours")), ...yours, mine) }
   }
+  # what just happened, with a way back
+  let line = h("p", {class: "sd-took", role: "status"})
+  line.hidden = true
   let find = finder(app, app.say("find_ext"), [["on", app.say("ext_on")], ["ai", app.say("ext_short_ai")], ...(EXTENSIONS.some(x => x.deep == true) ? [["3d", "3D"]] : []), ["more", app.say("ext_more")]], draw)
   find.go()
-  app.ed.dialog(app.say("extensions"), h("div", {}, find.el, h("p", {class: "sd-dh"}, app.say("ext_about")), grid), [{label: app.say("ok"), main: true}], {class: "sd-max"})
+  app.ed.dialog(app.say("extensions"), h("div", {}, find.el, h("p", {class: "sd-dh"}, app.say("ext_about")), line, grid), [{label: app.say("ok"), main: true}], {class: "sd-max"})
 }
 
 # ---------- variables, lists, messages ----------
