@@ -10,6 +10,9 @@ use "./art" { Costume, new_canvas, apply_fx, rgb_of, draw_art }
 use "./actor" { Actor, copy_value }
 use "./me" { Me, value_of }
 use "./mind" { Mind }
+use "./deep/world" { World }
+use "./deep/noises" { NOISES, instrument_of }
+use "./synth" { make_sound }
 
 let STEP = 1 / 30
 let MOST_COPIES = 500
@@ -37,6 +40,12 @@ class Role {
   fn on_phase(which, f) { self.add("phase", which, f, {awake: true}) }
   fn on_menu(button, f) { self.add("menu", button, f, {awake: true}) }
   # cond: fn(me) -> bool. Runs f each time it becomes true.
+  # of a 3D world: "left", "right", "fall", "night"...; near: the player touches a thing; meet: this actor touches it
+  fn on_world(what, f) { self.add("world", what, f) }
+  fn on_near(name, f) { self.add("near", name, f) }
+  fn on_meet(name, f) { self.add("meet", name, f) }
+  # a movement of a character seen from many sides ended ("" is any)
+  fn on_clip(name, f) { self.add("clip", name, f) }
   fn on_when(cond, f) { self.add("when", nil, f, {cond: cond}) }
 }
 
@@ -88,13 +97,14 @@ pub class Game {
     self.lessons = []
     self.sure = 0
     self.mind_ = nil
+    self.deep_ = nil
     self.shown_vars = {}
     for v in project.vars ?? [] { self.shown_vars[v.id] = v.show == true }
     self.scene_pics = {}
     self.scene_small = {}
     self.canvas = host.canvas
     # opaque: the browser does not mix it with what is behind
-    self.c = self.canvas.getContext("2d", {alpha: false})
+    self.c = self.canvas.getContext("2d", {alpha: host.clear == true})
     # how the drawing is going: see pace()
     self.owed = 0
     self.pulse = 1 / 60
@@ -117,6 +127,7 @@ pub class Game {
     self.began = performance.now()
     self.audio.wake()
     self.fire("open")
+    self.see_world()
     self.fire("flag")
     self.fire_scene()
   }
@@ -201,6 +212,27 @@ pub class Game {
     if told { self.host.ended?.() }
   }
   fn everyone() = [self.stage, ...self.actors]
+  # The 3D world of this game. It begins the first time that somebody needs it.
+  fn deep() {
+    if self.deep_ == nil { self.deep_ = World(self) }
+    return self.deep_
+  }
+  fn deep_shown() {
+    self.dirty = true
+    self.host.deep_on?.(self.deep_?.on == true)
+  }
+  # The scene in front may have a world of its own.
+  fn see_world() {
+    let def = self.scenes.at(self.scene)?.world
+    if def != nil {
+      if self.deep_ == nil { self.deep() } else if not Object.is(self.deep_.def, def) { self.deep_.open(def) }
+      self.deep_.on = self.deep_.hidden != true
+    } else if self.deep_ != nil and self.deep_.scene_made == true { self.deep_.on = false }
+    if def != nil { self.deep_.scene_made = true }
+    if self.deep_ != nil { self.deep_shown() }
+  }
+  fn deep_sound(name) { if NOISES[name] != nil { self.audio.play(self.audio.keep("deep/" + name, () => self.audio.from_points(make_sound(NOISES[name]))), {volume: 50}) } }
+  fn deep_note(note, block) { self.audio.note(instrument_of(block), note, 0.6) }
   # Starts every script of this type. Gives the scripts that started.
   # While the game waits, only scripts that are awake start: those of menus, those that control the
   # game, and what they send messages to.
@@ -281,6 +313,7 @@ pub class Game {
       a.was_x = a.x
       a.was_y = a.y
       if a.anim != nil and (world or a.anim.awake) { a.show_frame() }
+      if world and a.turns != nil { a.turns.step(dt) }
     }
     self.cam.was_x = self.cam.x
     self.cam.was_y = self.cam.y
@@ -293,6 +326,7 @@ pub class Game {
       for p in pens { if p.a.x != p.x or p.a.y != p.y { self.line(p.a, p.x, p.y) } }
     }
     if world {
+      self.deep_?.step(dt)
       self.watch()
       self.camera_step()
     }
@@ -396,6 +430,7 @@ pub class Game {
     self.actors.splice(self.actors.indexOf(a), 0, b)
     a.fresh = true
     self.dirty = true
+    self.deep_?.copy(a, b)
     for s in b.role.scripts { if s.kind == "copy" { self.launch(b, s) } }
   }
   fn remove(a) {
@@ -434,6 +469,7 @@ pub class Game {
     }
     self.scene = i
     self.place_scene()
+    self.see_world()
     self.dirty = true
     if self.running { self.fire_scene() }
   }
@@ -703,7 +739,9 @@ pub class Game {
       return d * left
     }
     let cam = {x: self.cam.x + back(self.cam.x, self.cam.was_x), y: self.cam.y + back(self.cam.y, self.cam.was_y), z: self.cam.z, used: self.cam.used}
-    self.draw_scene(c, cw, ch, k, cam)
+    let deep = self.deep_?.on == true ? self.deep_ : nil
+    deep?.draw(cw, ch, part)
+    if deep != nil and deep.lens != nil { c.clearRect(0, 0, cw, ch) } else { self.draw_scene(c, cw, ch, k, cam) }
     self.mind_?.draw(c, cw, ch)
     var sx = 0
     var sy = 0
@@ -718,6 +756,11 @@ pub class Game {
     }
     let world = () => c.setTransform(k * cam.z, 0, 0, k * cam.z, cw / 2 + (sx - cam.x * cam.z) * k, ch / 2 + (sy + cam.y * cam.z) * k)
     let screen = () => c.setTransform(k, 0, 0, k, cw / 2, ch / 2)
+    if deep != nil {
+      screen()
+      if deep.lens == nil { self.draw_note(c, ["This device cannot draw in 3D.", "Este aparelho não consegue desenhar em 3D.", "Este aparato no puede dibujar en 3D."][deep.lang]) }
+      deep.hud.draw(c, self.w, self.h)
+    }
     world()
     if self.pen_layer != nil { c.drawImage(self.pen_layer.canvas, -self.w / 2, -self.h / 2, self.w, self.h) }
     for a in self.actors { if a.seen() {
@@ -727,6 +770,13 @@ pub class Game {
     for a in self.actors { if a.bubble != nil and a.shown and a.here {
       screen()
       let z = a.pinned ? 1 : cam.z
+      let b = deep?.being_of(a)
+      if b != nil {
+        # over the head of the 3D body
+        let p = b.gone ? nil : deep.screen_of(b.x, b.y + b.tall() + 0.25, b.z)
+        if p != nil and p.far < 40 { self.draw_bubble(c, a, {l: p.x - 6, r: p.x + 6, t: p.y}) }
+        continue
+      }
       c.translate((back(a.x, a.was_x) - (a.pinned ? 0 : cam.x - self.cam.x)) * z, ((a.pinned ? 0 : cam.y - self.cam.y) - back(a.y, a.was_y)) * z)
       self.draw_bubble(c, a)
     } }
@@ -734,7 +784,7 @@ pub class Game {
       screen()
       self.mind_.draw_ink(c)
     }
-    self.half_way = moved
+    self.half_way = moved or (deep != nil and self.playing())
     if self.change != nil { self.draw_change(c, cw, ch) }
     self.host.drawn?.(self)
   }
@@ -797,7 +847,15 @@ pub class Game {
     self.dirty = true
     if t >= 1 { self.change = nil }
   }
-  fn draw_bubble(c, a) {
+  fn draw_note(c, text) {
+    c.fillStyle = "#14181f"
+    c.fillRect(0 - self.w / 2, 0 - self.h / 2, self.w, self.h)
+    c.font = "600 16px \"Atkinson Hyperlegible\", system-ui, sans-serif"
+    c.textAlign = "center"
+    c.fillStyle = "#ffffff"
+    c.fillText(text, 0, 0)
+  }
+  fn draw_bubble(c, a, spot = nil) {
     let size = 14
     c.font = "600 {size}px \"Atkinson Hyperlegible\", system-ui, sans-serif"
     c.textAlign = "left"
@@ -810,7 +868,7 @@ pub class Game {
     let w = b.w + 22
     let hh = b.lines.length * 18 + 14
     let e = a.edges()
-    let p = a.pinned ? {l: e.l, r: e.r, t: e.t} : {l: self.unpin(e.l, 0).x, r: self.unpin(e.r, 0).x, t: self.unpin(0, e.t).y}
+    let p = spot != nil ? spot : a.pinned ? {l: e.l, r: e.r, t: e.t} : {l: self.unpin(e.l, 0).x, r: self.unpin(e.r, 0).x, t: self.unpin(0, e.t).y}
     let left = p.r + w > self.w / 2 and p.l - w > -self.w / 2
     let x = clamp(left ? p.l - w + 10 : p.r - 10, -self.w / 2 + 3, self.w / 2 - w - 3)
     let y = clamp(-p.t - hh - 10, -self.h / 2 + 3, self.h / 2 - hh - 14)
@@ -877,6 +935,7 @@ pub class Game {
     let n = key_name(k)
     if self.keys.has(n) { return nil }
     self.keys.add(n)
+    if self.running and self.deep_?.hud.key(n) == true { return nil }
     if self.running and self.menus?.key(n) != true { self.fire("key", x => x == "any" or key_name(x) == n, false) }
   }
   fn key_release(k) { self.keys.delete(key_name(k)) }

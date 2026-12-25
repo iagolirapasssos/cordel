@@ -1,0 +1,643 @@
+# What the scripts say to a 3D world: me.world, me.hero, me.aim, me.bag, me.form and me.things.
+use "./figure" { clip_id, look_for }
+use "./lands" { LANDS }
+use "./tiles" { mining, tidy }
+use "./forms" { FORMS }
+use "./ways" { new_way }
+use "./robots" { ROBOTS, COLORS, color_name }
+use "./mat" { rgb, hex }
+use "./city" { PLACES, LEVEL }
+
+fn n(v) {
+  if is_int(v) or is_float(v) { return Number.isFinite(v) ? v : 0 }
+  if v == true { return 1 }
+  let x = Number(str(v ?? "").trim().replace(",", "."))
+  return Number.isFinite(x) ? x : 0
+}
+let r2 = v => round(v, 2)
+let turn = v => ((v % 360) + 360) % 360
+
+class Talk {
+  fn init(me) { self.me = me }
+  fn get_w() = self.me.game.deep()
+  fn get_h() = self.me.game.deep().hero
+}
+# The land, the sky, the texts and the camera.
+pub class WorldTalk extends Talk {
+  fn show(on = true) {
+    self.w.on = on
+    self.w.hidden = not on
+    self.me.game.deep_shown()
+  }
+  fn make(kind, seed = 1, size = 64) { self.start({kind: LANDS.some(l => l.id == str(kind)) ? str(kind) : "hills", seed: round(n(seed)), size: round(n(size))}) }
+  fn make_smooth(kind, seed = 1, size = 96) { self.start({kind: "empty", smooth: str(kind), seed: round(n(seed)), size: round(n(size))}) }
+  fn start(def) {
+    let w = self.w
+    let old = w.def
+    w.open({sky: {hour: w.hour, day: w.day, clouds: w.clouds, look: w.sky_look, far: w.far}, camera: w.cam.mode, tiles: old.tiles, ...def})
+    self.show(true)
+  }
+  fn restart() { self.w.open(self.me.game.scenes.at(self.me.game.scene)?.world ?? self.w.def) }
+  fn place(b, x, y, z) { self.w.put(n(x), n(y), n(z), self.w.tiles.id(b)) }
+  fn fill(x0, y0, z0, x1, y1, z1, b) {
+    let w = self.w
+    let v = [x0, y0, z0, x1, y1, z1].map(k => Math.floor(n(k)))
+    # a mistake in a number should not stop the game for a minute
+    if Math.abs(v[3] - v[0]) * Math.abs(v[5] - v[2]) > 70000 { return nil }
+    w.land.box(v[0], v[1], v[2], v[3], v[4], v[5], w.tiles.id(b))
+    w.power.dirty = true
+    let id = w.tiles.id(b)
+    if id >= 60 and id < 74 or id == 47 { for x in Math.min(v[0], v[3])..Math.max(v[0], v[3]) + 1 { for y in Math.min(v[1], v[4])..Math.max(v[1], v[4]) + 1 { for z in Math.min(v[2], v[5])..Math.max(v[2], v[5]) + 1 { w.power.wake(x, y, z) } } } }
+  }
+  fn block(x, y, z) = self.w.tiles.key(self.w.block_in(n(x), n(y), n(z)))
+  fn height(x, z) = r2(self.w.top(n(x), n(z)))
+  fn size(axis = "x") = axis == "y" ? 64 : self.w.land.size
+  fn grow(by) {
+    let l = self.w.land
+    l.size = clamp(l.size + round(n(by)) * 2, 16, 512)
+    for p in l.pieces.values() { p.stale = true }
+    # the new pieces were empty before
+    for e in [...l.pieces.entries()] { if e[1].meshed != true { l.pieces.delete(e[0]) } }
+    l.last_key = -1
+  }
+  fn endless(on) {
+    let l = self.w.land
+    l.endless = on == true
+    for e in [...l.pieces.entries()] { if e[1].meshed != true { l.pieces.delete(e[0]) } else { e[1].stale = true } }
+    l.last_key = -1
+  }
+  fn save() = JSON.stringify({kind: self.w.land.kind, seed: self.w.land.seed, size: self.w.land.size, smooth: self.w.land.def.smooth, endless: self.w.land.endless, edits: self.w.land.save_edits(), at: [r2(self.h.x), r2(self.h.y), r2(self.h.z)], bag: self.w.bag.slots, hour: r2(self.w.hour), hp: self.h.hp})
+  fn load(text) {
+    try {
+      let d = JSON.parse(str(text))
+      if not is_map(d) or d.kind == nil { return nil }
+      self.start({kind: d.kind, seed: n(d.seed), size: n(d.size), smooth: d.smooth ?? nil, endless: d.endless == true, edits: str(d.edits ?? "")})
+      if is_list(d.at) and d.at.length == 3 { self.h.go(n(d.at[0]), n(d.at[1]), n(d.at[2])) }
+      if is_list(d.bag) { for i, s in d.bag.slice(0, 36) { self.w.bag.slots[i] = is_map(s) and self.w.bag.thing(s.item) != nil ? {item: self.w.bag.thing(s.item).key, n: clamp(floor(n(s.n)), 1, 64), left: s.left == nil ? nil : n(s.left)} : nil } }
+      self.w.hour = n(d.hour)
+      if d.hp != nil { self.h.hp = clamp(n(d.hp), 1, self.h.max) }
+    } catch e { return nil }
+  }
+  # texts
+  fn text(id, text, x, y, z, color = "#ffffff", size = 100, font = nil) { self.w.write(id, text ?? "", n(x), n(y), n(z), {color: str(color), size: clamp(n(size), 5, 2000), font: font}) }
+  fn change_text(id, text) {
+    let t = self.w.texts.get(str(id))
+    if t != nil and t.text != str(text) { self.w.write(id, text ?? "", t.x, t.y, t.z) }
+  }
+  fn move_text(id, x, y, z) {
+    let t = self.w.texts.get(str(id))
+    if t != nil { t.x = n(x); t.y = n(y); t.z = n(z) }
+  }
+  fn erase_text(id) { self.w.texts.delete(str(id)) }
+  # sky
+  fn hour(h) { self.w.hour = ((n(h) % 24) + 24) % 24; self.w.was_night = nil }
+  fn day(secs) { self.w.day = max(0, n(secs)) }
+  fn get_time() = r2(self.w.hour)
+  fn get_night() = self.w.hour < 6 or self.w.hour >= 18.5
+  fn view(far) { self.w.far = clamp(n(far), 16, 200) }
+  fn clouds(on) { self.w.clouds = on == true }
+  fn sky(look) { self.w.sky_look = str(look) }
+  fn rounded(on) {
+    self.w.land.round = on == true
+    for p in self.w.land.pieces.values() { p.stale = true }
+  }
+  # camera
+  fn camera(mode) { self.w.cam.mode = str(mode); self.w.chase = nil }
+  fn camera_far(pct) { self.w.cam.far = clamp(n(pct) / 100, 0.2, 6) }
+  fn camera_at(x, y, z, a, b, c) {
+    let k = self.w.cam
+    k.mode = "fixed"
+    k.at = [n(x), n(y), n(z)]
+    k.to = [n(a), n(b), n(c)]
+  }
+  fn camera_saved(name) {
+    let list = self.w.def.cams ?? []
+    let c = list.find(q => q.name == str(name)) ?? list.at(round(n(name)) - 1)
+    if c != nil { self.camera_at(...c.at, ...c.to) }
+  }
+  fn camera_follow() { self.w.cam.mode = "fixed"; self.w.cam.to = nil }
+  fn lens(fov) { self.w.cam.fov = clamp(n(fov), 20, 120) }
+  fn shake(force, secs) { self.w.shake(clamp(n(force), 0, 60), n(secs)) }
+  fn boom(x, y, z, force = 3) { self.w.boom(n(x), n(y), n(z), n(force)) }
+  fn sparks(color, x, y, z) { self.w.pop(n(x), n(y), n(z), str(color), 16) }
+  fn say(text, secs = 3) { self.w.hud.say(str(text ?? ""), n(secs)) }
+  fn banner(title, text = "") { self.w.hud.say(str(text ?? ""), 4, str(title ?? "")) }
+  # electricity
+  fn energy(x, y, z) = self.w.power.energy(Math.floor(n(x)), Math.floor(n(y)), Math.floor(n(z)))
+  fn lever(how, x, y, z) { self.w.power.use(Math.floor(n(x)), Math.floor(n(y)), Math.floor(n(z)), str(how)) }
+  fn light_fuse(x, y, z) { self.w.power.light(Math.floor(n(x)), Math.floor(n(y)), Math.floor(n(z))) }
+}
+# The player.
+pub class HeroTalk extends Talk {
+  fn get_x() = r2(self.h.x)
+  fn get_y() = r2(self.h.y)
+  fn get_z() = r2(self.h.z)
+  fn get_dir() = r2(turn(self.h.ride != nil ? self.h.face : self.h.dir))
+  fn get_tilt() = r2(self.h.tilt)
+  fn controls(on) { self.h.controls = on == true; if on != true { self.w.hud.unlock() } }
+  fn go(x, y, z) { self.h.go(n(x), n(y), n(z)) }
+  fn home() { let b = self.w.begin; self.h.go(b[0], b[1], b[2]) }
+  fn mark() { self.w.begin = [self.h.x, self.h.y, self.h.z] }
+  fn look(dir, tilt = 0) {
+    self.h.dir = n(dir)
+    self.h.face = n(dir)
+    self.h.tilt = clamp(n(tilt), -89, 89)
+  }
+  fn turn(by) { self.h.dir += n(by); self.h.face += n(by) }
+  fn walk(blocks) {
+    self.h.asked = max(0, n(blocks))
+    return self.me.game.hold(self.me.th, () => self.h.asked <= 0)
+  }
+  fn jump() { self.h.jump() }
+  fn speed(v) { self.h.speed = clamp(n(v), 0, 60) }
+  fn force(v) { self.h.force = clamp(n(v), 0, 60) }
+  fn gravity(v) { self.h.weight = clamp(n(v), 0, 80) }
+  fn wings(on) { self.h.wings = on == true; if on != true { self.h.flying = false } }
+  fn fly(on) { self.h.flying = on == true; self.h.vy = 0.0 }
+  fn steps(on) { self.h.steps = on == true }
+  # who: the id of a form, or the name of an actor that has a 3D character
+  fn dress(who, color = nil) {
+    let w = self.w
+    let a = self.me.game.actors.find(q => q.role.def.name == str(who))
+    let model = a?.role.def.model == nil ? nil : w.model(a.role.def.model)
+    self.h.card = a != nil and model == nil ? a : nil
+    if self.h.card == nil { self.h.fig.wear(look_for(model ?? w.model(str(who)) ?? str(who), color == "" ? nil : color)) }
+  }
+  fn show(on) { self.h.visible = on == true }
+  fn push(x, y, z) { self.h.shove(n(x), n(y), n(z)) }
+  fn is(what) {
+    let h = self.h
+    return match str(what) {
+      "ground" => h.ground
+      "water" => h.wet and not h.burns
+      "lava" => h.burns
+      "moving" => h.moving > 0.4
+      "flying" => h.flying
+      "driving" => h.ride != nil
+      _ => false
+    }
+  }
+  fn get_fell() = r2(h_of(self).fell)
+  fn drive(kind, color = nil) { self.h.drive(str(kind), color == "" ? nil : color) }
+  fn get_fast() = r2(h_of(self).ride != nil ? Math.abs(h_of(self).ride.v) : h_of(self).moving)
+  fn far(x, z) = r2(Math.hypot(self.h.x - n(x), self.h.z - n(z)))
+  fn far_from(name) { let b = self.w.find(str(name)); return b == nil ? 9999 : r2(Math.hypot(self.h.x - b.x, self.h.y - b.y, self.h.z - b.z)) }
+  fn touches(name) { let b = self.w.find(str(name)); return b != nil and not b.gone and b.touching }
+  fn touch(mode) { self.w.hud.touch = str(mode); if mode == "always" { self.w.hud.show_pads() } }
+  fn act(clip, once = true) { self.h.fig.play(str(clip), once == true) }
+  # life
+  fn life(v, most = 20) { self.h.max = max(1, n(most)); self.h.hp = clamp(n(v), 0, self.h.max) }
+  fn change_life(by) {
+    let v = n(by)
+    if v < 0 { self.h.safe = 0; self.h.hurt(0 - v) } else { self.h.hp = Math.min(self.h.max, self.h.hp + v) }
+  }
+  fn get_hp() = r2(h_of(self).hp)
+}
+fn h_of(t) = t.me.game.deep().hero
+# What the player looks at, breaks and places.
+pub class AimTalk extends Talk {
+  fn at() = self.w.aim()
+  fn block_aim() { let a = self.w.aim(); return a?.kind == "block" and a.far <= self.w.reach + 1 ? a : nil }
+  fn button(side) = self.w.held[str(side)] == true
+  fn get_has() = self.block_aim() != nil
+  fn get_block() = self.block_aim() == nil ? "" : (self.block_aim().hill ? "grass" : self.w.tiles.key(self.block_aim().b))
+  fn part(k) {
+    let a = self.w.aim()
+    if a == nil { return 0 }
+    if k == "far" { return r2(a.far) }
+    let i = {x: 0, y: 1, z: 2}[k]
+    return a.kind == "block" ? [a.x, a.y, a.z][i] : r2(a.at[i])
+  }
+  fn crack(pct) { self.w.crack = clamp(n(pct) / 100, 0, 1) }
+  fn break() { self.w.crack = 0; self.w.break_aim(false) }
+  fn get_free() = self.w.can_place() != nil
+  fn place(item) = self.w.place_aim(item)
+  fn reach(far) { self.w.reach = clamp(n(far), 1, 60) }
+  fn get_who() {
+    let a = self.w.aim()
+    return a?.kind == "being" ? a.b.name : ""
+  }
+  fn hard(item) = self.w.tiles.item(item)?.block?.hard ?? 0
+  fn drops(item) = self.w.tiles.item(item)?.block?.drop ?? ""
+  # building: "off", "on" (break, collect and place) or "free" (everything at once, without end)
+  fn building(mode) {
+    self.w.building = str(mode)
+    if mode != "off" { self.w.hud.aim = true; self.w.hud.belt = true; self.w.hud.hand = true }
+    if mode == "free" { self.h.wings = true }
+  }
+  fn auto_use(on) { self.w.auto_use = on == true }
+  fn use() { self.w.use_aim() }
+  fn get_usable() { let a = self.block_aim(); return a != nil and self.w.tiles.at(a.b)?.use != nil }
+}
+pub class BagTalk extends Talk {
+  fn hud(what, on) {
+    let h = self.w.hud
+    if ["belt", "life", "aim", "hand", "coords", "speed"].includes(str(what)) { h[str(what)] = on == true }
+  }
+  fn give(much, item) { self.w.bag.give(item, n(much)) }
+  fn take(much, item) { self.w.bag.take(item, n(much)) }
+  fn count(item) = self.w.bag.count(item)
+  fn get_hand() = self.w.bag.hand()
+  fn pick(i) { self.w.bag.pick(n(i)) }
+  fn get_picked() = self.w.bag.at + 1
+  fn open(on) { self.w.bag.show(on == true) }
+  fn get_opened() = self.w.bag.open
+  fn clear() { self.w.bag.clear() }
+  fn bench() { self.w.bag.show_bench(true) }
+  fn get_made() = self.w.bag.made
+  fn recipe(rows, item, much) { self.w.recipes = [[str(rows).split(RegExp("[/\\n]")).map(r => r.trim().split(RegExp("[ ,]+")).map(k => k == "_" ? "_" : (self.w.tiles.item(k.replaceAll("-", " "))?.key ?? k)).join(" ")), self.w.tiles.item(item)?.key ?? str(item), max(1, round(n(much)))], ...self.w.recipes] }
+  fn tool(what, item = nil) {
+    let t = self.w.bag.item()
+    let b = self.w.tiles.item(item)?.block
+    return match str(what) {
+      "fast" => b == nil or t?.tool == nil or t.tool != b.tool ? 1 : t.fast
+      "secs" => b == nil ? 0 : r2(mining(b, t).secs)
+      "hurts" => t?.hurts ?? 1
+      _ => 0
+    }
+  }
+  fn collects(item) = mining(self.w.tiles.item(item)?.block, self.w.bag.item()).gives
+  fn is_tool(item) = self.w.tiles.item(item)?.tool != nil
+  fn wear(times) { self.w.bag.wear_out(max(0, n(times))) }
+}
+# The 3D body of the actor of the script.
+pub class FormTalk extends Talk {
+  fn get_b() = self.me.game.deep().being_of(self.me.a) ?? self.me.game.deep().become(self.me.a, "person", nil, 100)
+  fn become(form, color = nil, size = 100) { self.w.become(self.me.a, str(form), color == "" ? nil : color, n(size)); self.w.on = self.w.hidden != true; self.me.game.deep_shown() }
+  fn card(size = 100) { self.become("costume", nil, size) }
+  fn leave() { self.w.leave(self.me.a) }
+  fn go(x, y, z) { self.b.go(n(x), n(y), n(z)) }
+  # down on the ground of a place
+  fn drop(x, z) { let q = self.b; q.go(n(x), self.w.top(n(x), n(z)), n(z)) }
+  fn near_hero(far) {
+    let w = self.w
+    for i in 0..24 {
+      let a = Math.random() * Math.PI * 2
+      let [x, z] = [w.hero.x + Math.cos(a) * n(far), w.hero.z + Math.sin(a) * n(far)]
+      if not w.land.inside(Math.floor(x), Math.floor(z)) and w.land.smooth == nil { continue }
+      let y = w.top(x, z)
+      if y <= 0 or w.block_in(x, y, z) == 5 or y < w.sea_at(x, z) or w.hit(x, y, z, 0.8, 1.7) != nil { continue }
+      return self.b.go(x, y, z)
+    }
+    self.b.go(w.hero.x + 1, w.hero.y, w.hero.z)
+  }
+  fn change(axis, by) { let q = self.b; q[str(axis)] += n(by) }
+  fn walk(far) {
+    let q = self.b
+    let a = q.dir * Math.PI / 180
+    self.w.shift(q, Math.sin(a) * n(far), 0, 0 - Math.cos(a) * n(far), 0.56)
+    q.fig.step(0, {moved: Math.abs(n(far)), speed: 2, air: false})
+  }
+  fn turn(by) { self.b.dir += n(by) }
+  fn point(dir) { self.b.dir = n(dir) }
+  fn face(x, z) { let q = self.b; q.dir = Math.atan2(n(x) - q.x, q.z - n(z)) * 180 / Math.PI }
+  fn face_hero() { self.face(self.h.x, self.h.z) }
+  fn face_to(name) { let o = self.w.find(str(name)); if o != nil { self.face(o.x, o.z) } }
+  fn drive(x, z, speed) {
+    let q = self.b
+    var done = false
+    let k = {kind: "to", x: () => n(x), z: () => n(z), speed: n(speed), stop: 0.35, done: () => { done = true; q.walk = nil }}
+    q.walk = k
+    let end = self.me.now() + 60
+    return self.me.game.hold(self.me.th, () => done or not Object.is(q.walk, k) or self.me.now() > end)
+  }
+  fn far(x, z) = r2(Math.hypot(self.b.x - n(x), self.b.z - n(z)))
+  fn follow(speed) { let h = self.h; self.b.walk = {kind: "to", x: () => h.x, z: () => h.z, speed: n(speed), stop: 0.85, until: self.w.time + 0.25} }
+  fn follow_to(name, speed) { let o = self.w.find(str(name)); if o != nil { self.b.walk = {kind: "to", x: () => o.x, z: () => o.z, speed: n(speed), stop: 0.7, until: self.w.time + 0.25} } }
+  fn flee(speed) { let h = self.h; self.b.walk = {kind: "from", x: () => h.x, z: () => h.z, speed: n(speed), until: self.w.time + 0.25} }
+  fn wander(speed) { self.b.walk = n(speed) <= 0 ? nil : {kind: "wander", speed: n(speed), wait: 0} }
+  fn gravity(on) { self.b.heavy = on == true; self.b.vy = 0.0 }
+  fn solid(on) { self.b.solid = on == true }
+  fn jump(force) { let q = self.b; if q.ground or q.wet == true { q.vy = n(force); q.ground = false } }
+  fn is(what) {
+    let q = self.b
+    let h = self.h
+    return match str(what) {
+      "touching" => q.touching
+      "aim" => self.w.aim()?.kind == "being" and Object.is(self.w.aim().b, q)
+      "ground" => q.ground
+      "water" => q.wet == true
+      "sees" => self.sees(q, h)
+      _ => false
+    }
+  }
+  fn sees(q, h) {
+    let [x, y, z] = [h.x - q.x, h.eye() - q.y - q.tall() * 0.85, h.z - q.z]
+    let l = Math.max(0.01, Math.hypot(x, y, z))
+    return l < 40 and self.w.land.ray(q.x, q.y + q.tall() * 0.85, q.z, x / l, y / l, z / l, l - 0.4) == nil
+  }
+  fn info(what) {
+    let q = self.b
+    let h = self.h
+    return match str(what) {
+      "x" => r2(q.x)
+      "y" => r2(q.y)
+      "z" => r2(q.z)
+      "dir" => r2(turn(q.dir))
+      "far" => r2(Math.hypot(q.x - h.x, q.y - h.y, q.z - h.z))
+      "life" => r2(q.hp)
+      _ => 0
+    }
+  }
+  fn shove(force) {
+    let [q, h] = [self.b, self.h]
+    let l = Math.max(0.2, Math.hypot(q.x - h.x, q.z - h.z))
+    q.kick[0] += (q.x - h.x) / l * n(force)
+    q.kick[1] += (q.z - h.z) / l * n(force)
+    if q.heavy { q.vy = Math.min(7, n(force) * 0.6); q.ground = false }
+  }
+  fn shove_hero(force) {
+    let [q, h] = [self.b, self.h]
+    let l = Math.max(0.2, Math.hypot(q.x - h.x, q.z - h.z))
+    h.shove((h.x - q.x) / l * n(force), Math.min(7, n(force) * 0.5), (h.z - q.z) / l * n(force))
+  }
+  fn blink() { self.b.flash = 0.25 }
+  fn animate(clip, once = false) {
+    let q = self.b
+    q.fig.play(str(clip), once == true)
+    return nil
+  }
+  fn animate_wait(clip) {
+    let f = self.b.fig
+    f.play(str(clip), true)
+    return self.me.game.hold(self.me.th, () => f.over or f.clip != clip_id(clip))
+  }
+  fn auto(still, moves) { self.b.fig.auto = [clip_id(still), clip_id(moves)]; self.b.fig.asked = false }
+  fn get_acted() = not self.b.fig.asked
+  fn act_speed(pct) { self.b.fig.speed = clamp(n(pct) / 100, 0, 10) }
+  fn life(v) { self.b.hp = n(v) }
+  fn change_life(by) { self.b.hp += n(by); if n(by) < 0 { self.b.flash = 0.25 } }
+  fn touches(name) { let o = self.w.beings.filter(k => k.name == str(name) or k.group == str(name)); return o.some(k => not Object.is(k, self.b) and self.w.meet(self.b, k)) }
+  fn far_from(name) { let o = self.w.find(str(name)); return o == nil ? 9999 : r2(Math.hypot(self.b.x - o.x, self.b.y - o.y, self.b.z - o.z)) }
+}
+# The things of the world: coins, trees, boxes...
+pub class ThingTalk extends Talk {
+  fn all(name) = self.w.things(str(name)).filter(b => not b.gone)
+  fn make(form, name, x, y, z, color = nil, size = 100) {
+    let q = self.w.thing({form: str(form), name: str(name) == "" ? str(form) : str(name), x: n(x), y: n(y), z: n(z), color: color == "" ? nil : color, size: n(size)})
+    self.w.on = self.w.hidden != true
+    self.me.game.deep_shown()
+    self.me.last_thing = q
+  }
+  fn move(name, x, y, z) { for b in self.all(name) { b.go(n(x), n(y), n(z)) } }
+  fn glide(secs, name, x, y, z) {
+    let list = self.all(name).map(b => ({b: b, from: [b.x, b.y, b.z]}))
+    let t0 = self.me.now()
+    let long = max(0.001, n(secs))
+    return self.me.game.hold(self.me.th, () => {
+      let k = min(1, (self.me.now() - t0) / long)
+      for q in list {
+        q.b.x = q.from[0] + (n(x) - q.from[0]) * k
+        q.b.y = q.from[1] + (n(y) - q.from[1]) * k
+        q.b.z = q.from[2] + (n(z) - q.from[2]) * k
+        q.b.home = [q.b.x, q.b.y, q.b.z]
+      }
+      return k >= 1
+    })
+  }
+  fn get(what, name) {
+    let b = self.all(name)[0]
+    if b == nil { return 0 }
+    return match str(what) {
+      "x" => r2(b.x)
+      "y" => r2(b.y)
+      "z" => r2(b.z)
+      "dir" => r2(turn(b.dir))
+      "size" => r2(b.size * 100)
+      "far" => r2(Math.hypot(b.x - self.h.x, b.y - self.h.y, b.z - self.h.z))
+      _ => 0
+    }
+  }
+  fn set(name, what, v) {
+    let yes = v == true or v == 1 or str(v) == "1" or str(v) == "true"
+    for b in self.w.things(str(name)) {
+      match str(what) {
+        "dir" => { b.dir = n(v) }
+        "size" => { b.size = clamp(n(v) / 100, 0.05, 30) }
+        "shown" => { b.shown = yes }
+        "solid" => { b.solid = yes }
+        "x" => { b.x = n(v); b.home[0] = b.x }
+        "y" => { b.y = n(v); b.home[1] = b.y }
+        "z" => { b.z = n(v); b.home[2] = b.z }
+        "seen" => { b.op = clamp(n(v) / 100, 0, 1) }
+        _ => { nil }
+      }
+    }
+  }
+  fn way(name, way, number = nil) { for b in self.w.things(str(name)) {
+    let q = new_way(str(way))
+    if q == nil { continue }
+    if number != nil and str(number) != "" and q.def.ask.length > 0 { q[q.def.ask[0][0]] = n(number) }
+    b.ways = [...b.ways.filter(k => k.id != q.id), q]
+  } }
+  fn no_ways(name) { for b in self.w.things(str(name)) { b.ways = []; b.heavy = false } }
+  fn erase(name) { for b in self.w.things(str(name)) { b.lost = true } }
+  # the one that somebody is touching goes away
+  fn erase_touched(name) { for b in self.all(name) { if b.touching { b.lost = true } } }
+  fn count(name) = self.all(name).length
+  fn list(name) = self.all(name).map(b => b.group)
+  fn touching(name) { let q = self.w.being_of(self.me.a); return self.all(name).some(b => q != nil ? self.w.meet(q, b) : b.touching) }
+  fn meet(a, b) = self.all(a).some(p => self.all(b).some(q => not Object.is(p, q) and self.w.meet(p, q)))
+}
+
+# The body of the actor as a robot: motors, parts that turn and sensors.
+pub class RobotTalk extends Talk {
+  fn get_r() {
+    let w = self.w
+    if not w.robots.has(self.me.a) { self.make(self.me.a.role.def.model ?? "rover") }
+    return w.robots.get(self.me.a)
+  }
+  fn get_b() = self.r.b
+  fn make(model, x = nil, y = nil, z = nil) {
+    let w = self.w
+    let it = w.model(str(model))
+    let id = it?.robot != nil ? it.id : "rover"
+    let b = w.become(self.me.a, id.startsWith("robot-") ? id.slice(6) : id, nil, 100)
+    if x != nil { b.go(n(x), y == nil ? w.top(n(x), n(z)) : n(y), n(z)) }
+    w.on = w.hidden != true
+    self.me.game.deep_shown()
+  }
+  fn go(x, y, z, dir = nil) {
+    self.b.go(n(x), n(y), n(z))
+    if dir != nil { self.b.dir = n(dir); self.b.was_dir = n(dir) }
+    self.r.task = nil
+  }
+  fn camera() { self.w.cam.who = self.b; self.w.cam.mode = "third" }
+  # parts. axis: "x", "y" or "z"
+  fn turn(part, by, axis) { self.r.by(str(part))["r" + axis] += n(by) }
+  fn set(part, angle, axis) { self.r.by(str(part))["r" + axis] = n(angle) }
+  fn pose(part, x, y, z) { let q = self.r.by(str(part)); q.rx = n(x); q.ry = n(y); q.rz = n(z) }
+  fn glide(part, angle, axis, secs) {
+    let q = self.r.by(str(part))
+    let k = "r" + axis
+    let [from, to, t0, long] = [q[k], n(angle), self.me.now(), max(0.001, n(secs))]
+    return self.me.game.hold(self.me.th, () => {
+      let p = min(1, (self.me.now() - t0) / long)
+      q[k] = from + (to - from) * (p * p * (3 - 2 * p))
+      return p >= 1
+    })
+  }
+  fn spin(part, speed, axis) { let r = self.r; r.turning.set(r.part(str(part))?.id ?? str(part), {axis: "r" + axis, speed: n(speed)}) }
+  fn stop_part(part) { let r = self.r; r.turning.delete(r.part(str(part))?.id ?? str(part)) }
+  fn reset() {
+    let r = self.r
+    r.turning.clear()
+    for q in r.hand.values() { q.rx = 0.0; q.ry = 0.0; q.rz = 0.0 }
+  }
+  fn paint(part, color) { self.r.paint(str(part), str(color)) }
+  fn show(part, on) { self.r.by(str(part)).hidden = on != true }
+  fn angle(part, axis) = r2(self.r.by(str(part))["r" + axis])
+  fn place(part, axis) {
+    let r = self.r
+    let m = r.matrix(str(part))
+    return r2(m[{x: 12, y: 13, z: 14}[axis]])
+  }
+  # motors
+  fn motors(left, right) { let r = self.r; r.task = nil; r.left = n(left); r.right = n(right) }
+  fn walk(blocks) { let r = self.r; r.left = 0.0; r.right = 0.0; r.task = {far: n(blocks)}; return self.finish(r) }
+  fn rotate(angle) { let r = self.r; r.left = 0.0; r.right = 0.0; r.task = {turn: n(angle)}; return self.finish(r) }
+  fn finish(r) {
+    let t = r.task
+    return self.me.game.hold(self.me.th, () => not Object.is(r.task, t))
+  }
+  fn stop() { let r = self.r; r.left = 0.0; r.right = 0.0; r.task = nil; r.keys = nil; r.turning.clear() }
+  fn top(v) { self.r.top = clamp(n(v), 0, 30) }
+  # which: "arrows", "letters" or "both"
+  fn keys(which = "both", speed = 80, curve = 45) { self.r.keys = {which: str(which), speed: n(speed), curve: n(curve)}; self.w.hero.controls = false }
+  fn jump(force = 8) { let q = self.r.b; if q.ground { q.vy = n(force); q.ground = false } }
+  fn rise(speed) { let r = self.r; r.flies = true; r.b.vy = n(speed) }
+  fn get(what) {
+    let q = self.r.b
+    return match str(what) {
+      "x" => r2(q.x)
+      "y" => r2(q.y)
+      "z" => r2(q.z)
+      "dir" => r2(turn(q.dir))
+      "tilt" => r2(q.lean.x * 180 / Math.PI)
+      "speed" => r2(Math.abs(self.r.left + self.r.right) / 200 * self.r.top)
+      _ => 0
+    }
+  }
+  # sensors
+  fn far(part = "") = r2(self.r.scan(str(part)).far)
+  fn found(part = "") = self.r.scan(str(part)).name
+  fn sees(what, part = "") {
+    let got = self.r.scan(str(part)).name
+    return got != "" and (str(what) == "any" or got == str(what))
+  }
+  fn color(part = "") = hex(self.r.color(str(part)))
+  fn color_name(part = "") = color_name(self.r.color(str(part)))
+  fn is_color(name, part = "") = color_name(self.r.color(str(part))) == str(name)
+  fn light(part = "") {
+    let c = self.r.color(str(part))
+    return round((c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 2.55)
+  }
+  fn touch(part = "") = self.r.touch(str(part))
+  fn heat(part = "") = self.r.heat(str(part))
+  fn beams(on) { self.r.beams = on == true }
+  # a claw holds what is near it, until it opens
+  fn grab(part = "") {
+    let r = self.r
+    let m = r.matrix(str(part))
+    let list = self.w.beings.filter(o => not Object.is(o, r.b) and not o.gone and Math.hypot(o.x - m[12], o.y + o.tall() / 2 - m[13], o.z - m[14]) < 1.1 + o.wide()[0] / 2)
+    r.holds = list.length == 0 ? nil : {b: list[0], part: str(part)}
+  }
+  fn release() { self.r.holds = nil }
+  fn get_holds() = self.r.holds?.b.name ?? ""
+}
+# The open city.
+pub class CityTalk extends Talk {
+  fn get_c() {
+    if self.w.city == nil { self.open("") }
+    return self.w.city
+  }
+  # name: a city of the project, or "" for the ready one
+  fn open(name = "") {
+    let w = self.w
+    let own = (w.game.project.cities ?? []).find(q => q.name == str(name) or q.id == str(name))
+    w.hud.life = true
+    self.me.world.start({kind: "empty", city: own ?? {name: str(name) == "" ? "Cordel" : str(name)}, camera: "third", seed: 1})
+  }
+  fn close() { let w = self.w; w.city?.close_menu(); w.open({kind: "hills", seed: 7, size: 64}); w.on = false; self.me.game.deep_shown() }
+  fn menu(tab = "map") { self.c.open_menu(str(tab)) }
+  fn quality(level) { let w = self.w; w.quality = str(level); w.good = {low: 0, medium: 1, high: 2}[str(level)] ?? 2; if w.quality == "auto" { w.quality = nil } }
+  fn place(name) { let p = self.c.spot(str(name)); if p != nil { self.w.hero.drive("none"); self.w.hero.go(p.x, self.w.top(p.x, p.z) + 0.3, p.z) } }
+  fn place_x(name) = r2(self.c.spot(str(name))?.x ?? 0)
+  fn place_z(name) = r2(self.c.spot(str(name))?.z ?? 0)
+  fn where(x, z) = self.c.place_name(n(x), n(z))
+  fn go(x, z) { self.w.hero.go(n(x), self.w.top(n(x), n(z)) + 0.3, n(z)) }
+  fn gps(x, z) { let c = self.c; c.gps = {x: n(x), z: n(z)}; c.route = nil }
+  fn no_gps() { self.c.gps = nil }
+  fn vehicle(kind, x, z, color = nil) { let c = self.c; c.add_car(str(kind), color == "" ? nil : color, n(x), n(z), 0).keep = true }
+  fn robots(many, x, z) { self.c.add_robots(n(many), n(x), n(z)); self.c.items.blaster = true }
+  fn money(by) { let c = self.c; c.money = max(0, c.money + n(by)) }
+  fn set_money(v) { self.c.money = max(0, n(v)) }
+  fn give(what, on = true) {
+    let c = self.c
+    match str(what) {
+      "blaster" => { c.items.blaster = on == true }
+      "vest" => { c.items.vest = on == true ? 10 : 0 }
+      "life" => { self.h.hp = self.h.max }
+      _ => { nil }
+    }
+  }
+  fn wanted(stars) { let c = self.c; c.stars = clamp(round(n(stars)), 0, 5); c.calm = 0.0 }
+  fn traffic(cars, people) { let c = self.c; c.traffic = clamp(round(n(cars)), 0, 40); c.people = clamp(round(n(people)), 0, 40) }
+  fn get(what) {
+    let c = self.c
+    let h = self.h
+    return match str(what) {
+      "money" => floor(c.money)
+      "stars" => c.stars
+      "x" => r2(h.x)
+      "z" => r2(h.z)
+      "life" => r2(h.hp / h.max * 100)
+      "speed" => round(Math.abs(h.ride?.v ?? h.moving) * 3.6)
+      "robots" => c.beaten
+      "hour" => r2(self.w.hour)
+      "place" => c.place_name(h.x, h.z)
+      "mission" => c.now?.m.name ?? ""
+      _ => 0
+    }
+  }
+  fn is(what) {
+    let c = self.c
+    let h = self.h
+    return match str(what) {
+      "driving" => h.ride != nil
+      "foot" => h.ride == nil and c.riding != true
+      "train" => c.riding == true
+      "swimming" => h.wet and h.ride == nil
+      "wanted" => c.stars > 0
+      _ => false
+    }
+  }
+  # missions
+  fn mission(name, about, money, x, z) { self.c.add_mission(name, about, n(money), n(x), n(z)) }
+  fn after(name, other) { let m = self.c.mission(name); if m != nil { m.after = str(other) } }
+  fn limit(name, secs) { let m = self.c.mission(name); if m != nil { m.limit = n(secs) } }
+  fn goal_go(name, text, x, z, how = "any") { self.c.add_goal(name, {kind: "go", text: str(text), x: n(x), z: n(z), how: str(how)}) }
+  fn goal_place(name, text, place) { let p = self.c.spot(str(place)) ?? {x: 0, z: 0}; self.c.add_goal(name, {kind: "go", text: str(text), x: p.x, z: p.z, how: "any"}) }
+  fn goal_ride(name, text, kind, x, z) { self.c.add_goal(name, {kind: "ride", text: str(text), ride: str(kind), x: n(x), z: n(z)}) }
+  fn goal_bring(name, text, x, z, x2, z2) { self.c.add_goal(name, {kind: "bring", text: str(text), x: n(x), z: n(z), x2: n(x2), z2: n(z2)}) }
+  # points: "10,20 / 30,40" or a list
+  fn goal_race(name, text, points) {
+    let list = is_list(points) ? points : str(points).split(RegExp("[/;]"))
+    self.c.add_goal(name, {kind: "race", text: str(text), points: list.map(q => is_list(q) ? q : str(q).trim().split(RegExp("[ ,]+"))).map(q => [n(q[0]), n(q.at(1))])})
+  }
+  fn goal_robots(name, text, many, x, z) { self.c.add_goal(name, {kind: "robots", text: str(text), much: max(1, round(n(many))), x: n(x), z: n(z)}) }
+  fn goal_train(name, text, station) { self.c.add_goal(name, {kind: "train", text: str(text), station: str(station)}) }
+  fn goal_police(name, text, stars) { self.c.add_goal(name, {kind: "police", text: str(text), much: clamp(round(n(stars)), 1, 5)}) }
+  fn start(name) { self.c.start(name) }
+  fn cancel() { self.c.fail() }
+  fn done(name) = self.c.done.has(str(name))
+  fn save() = JSON.stringify(self.c.save())
+  fn load(text) { try { self.c.load(JSON.parse(str(text))) } catch e { return nil } }
+  # The 3D character of this actor walks in the streets, or is one of the thieves. who: "player", "folk" or "thief"
+  fn cast(who) {
+    let w = self.w
+    let model = w.model(self.me.a.role.def.model ?? "")
+    let look = model ?? w.being_of(self.me.a)?.form ?? "person"
+    if who == "player" { self.h.card = nil; self.h.fig.wear(look_for(look, w.being_of(self.me.a)?.color)) } else { self.c.roles[str(who) == "thief" ? "thief" : "folk"].push(look) }
+  }
+}

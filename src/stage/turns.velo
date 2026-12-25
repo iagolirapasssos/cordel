@@ -1,0 +1,167 @@
+# Characters seen from many sides: costumes named "walk-down-1", "walk-down-2", "walk-right-1"...
+# The costume in front depends on the movement, on where the actor looks and on the time.
+let SIDES = [["up", "cima", "arriba", "n"], ["up-right", "cima-dir", "arriba-der", "ne"], ["right", "dir", "der", "e"], ["down-right", "baixo-dir", "abajo-der", "se"], ["down", "baixo", "abajo", "s"], ["down-left", "baixo-esq", "abajo-izq", "sw"], ["left", "esq", "izq", "w"], ["up-left", "cima-esq", "arriba-izq", "nw"]]
+let WORDS = SIDES.flatMap((l, i) => l.map(w => ["-" + w, i])).sort((a, b) => b[0].length - a[0].length)
+pub fn side_name(i, lang = "en") = SIDES[i][["en", "pt", "es"].indexOf(lang) < 0 ? 0 : ["en", "pt", "es"].indexOf(lang)]
+# "walk-down-2" -> {clip: "walk", side: 4, frame: 2}. side is nil when the name has none
+pub fn read_name(name) {
+  var s = str(name).trim()
+  let m = s.match(RegExp("[-_ ]([0-9]+)$"))
+  var frame = 1
+  if m != nil {
+    frame = Number(m[1])
+    s = s.slice(0, s.length - m[0].length)
+  }
+  for w in WORDS { if s.length > w[0].length and s.toLowerCase().endsWith(w[0]) { return {clip: s.slice(0, s.length - w[0].length), side: w[1], frame: frame} } }
+  return {clip: s, side: nil, frame: frame}
+}
+# {clip: {sides: {4: [costume, costume]}, n}}. A name in one language finds the same movement in the others.
+let SAME = [["idle", "parado", "quieto"], ["walk", "andar", "caminar"], ["run", "correr", "correr"], ["jump", "pular", "saltar"], ["attack", "atacar", "atacar"], ["wave", "acenar", "saludar"], ["dance", "dançar", "bailar"], ["cheer", "comemorar", "celebrar"], ["sit", "sentar", "sentarse"], ["fall", "cair", "caer"]]
+
+pub class Turns {
+  fn init(actor) {
+    self.a = actor
+    self.table = {}
+    self.clips = []
+    for i, c in actor.def.costumes ?? [] {
+      let q = read_name(c.name)
+      if self.table[q.clip] == nil {
+        self.table[q.clip] = {sides: {}, n: 0}
+        self.clips.push(q.clip)
+      }
+      let t = self.table[q.clip]
+      let side = q.side ?? "one"
+      if t.sides[side] == nil { t.sides[side] = [] }
+      t.sides[side].push([q.frame, i])
+      t.n = Math.max(t.n, t.sides[side].length)
+    }
+    for t in values(self.table) { for l in values(t.sides) { l.sort((a, b) => a[0] - b[0]) } }
+    self.clip = nil
+    self.t = 0.0
+    self.fps = 10.0
+    self.once = false
+    self.over = false
+    self.auto = nil
+    self.side = nil        # nil: the direction of the actor
+    self.paused = false
+    self.at = [actor.x, actor.y]
+    self.quiet = 0.0
+  }
+  fn find(name) {
+    let k = str(name).trim()
+    if self.table[k] != nil { return k }
+    let low = self.clips.find(c => c.toLowerCase() == k.toLowerCase())
+    if low != nil { return low }
+    let row = SAME.find(l => l.includes(k.toLowerCase()))
+    return row == nil ? nil : self.clips.find(c => row.includes(c.toLowerCase()))
+  }
+  fn play(name, fps, once = false) {
+    let k = self.find(name)
+    if k == nil { return false }
+    if self.clip != k or once or self.once { self.t = 0.0 }
+    self.clip = k
+    self.fps = clamp(fps, 0.5, 60)
+    self.once = once
+    self.over = false
+    self.auto = nil
+    self.paused = false
+    self.show()
+    return true
+  }
+  fn frame() = floor(self.t * self.fps + 0.001)
+  fn count(k) = self.table[k ?? ""]?.n ?? 0
+  fn step(dt) {
+    let a = self.a
+    let far = Math.hypot(a.x - self.at[0], a.y - self.at[1])
+    self.at = [a.x, a.y]
+    self.quiet = far > 0.15 ? 0.0 : self.quiet + dt
+    if self.auto != nil {
+      let want = self.find(self.auto[self.quiet < 0.12 ? 1 : 0]) ?? self.clip
+      if want != self.clip { self.clip = want; self.t = 0.0 }
+    }
+    if self.clip == nil { return nil }
+    if not self.paused { self.t += dt }
+    let n = self.count(self.clip)
+    if self.once and not self.over and self.frame() >= n {
+      self.over = true
+      self.t = (n - 1) / self.fps
+      for s in a.role.scripts { if s.kind == "clip" and (s.arg == "" or self.find(s.arg) == self.clip) { a.game.launch(a, s, false) } }
+    }
+    if self.once and self.over { self.t = (n - 1) / self.fps }
+    self.show()
+  }
+  fn show(at = nil) {
+    let t = self.table[self.clip ?? ""]
+    if t == nil { return nil }
+    let have = keys(t.sides)
+    var side = have[0]
+    if have.length > 1 {
+      let want = ((((self.side ?? self.a.dir) % 360) + 360) % 360) / 45
+      var best = 99.0
+      for k in have { if k != "one" {
+        let d = Math.abs(((Number(k) - want) % 8 + 12) % 8 - 4)
+        if d < best - 0.001 { best = d; side = k }
+      } }
+    }
+    let l = t.sides[side]
+    let i = l[(at ?? self.frame()) % l.length][1]
+    if i != self.a.costume {
+      self.a.anim = nil
+      self.a.costume = i
+      self.a.changed()
+    }
+  }
+  fn go(which) {
+    let n = Math.max(1, self.count(self.clip))
+    let f = self.frame() % n
+    let to = match which {
+      "next" => f + 1
+      "previous" => f + n - 1
+      "last" => n - 1
+      "random" => floor(Math.random() * n)
+      _ => 0
+    }
+    self.t = (to % n) / self.fps
+    self.paused = true
+    self.show()
+  }
+  fn swap(which) {
+    if self.clips.length == 0 { return nil }
+    let i = Math.max(0, self.clips.indexOf(self.clip ?? ""))
+    let n = self.clips.length
+    self.play(self.clips[which == "random" ? floor(Math.random() * n) : (i + (which == "previous" ? n - 1 : 1)) % n], self.fps)
+  }
+}
+# What the scripts say: me.sides
+pub class SidesTalk {
+  fn init(me) { self.me = me }
+  fn get_t() {
+    let a = self.me.a
+    if a.turns == nil { a.turns = Turns(a) }
+    return a.turns
+  }
+  fn play(clip, fps = 10) { self.t.play(clip, Number(fps)) }
+  fn play_once(clip, fps = 10) { self.t.play(clip, Number(fps), true) }
+  fn play_wait(clip, fps = 10) {
+    let t = self.t
+    if not t.play(clip, Number(fps), true) { return nil }
+    let k = t.clip
+    return self.me.game.hold(self.me.th, () => t.over or t.clip != k)
+  }
+  fn auto(still, moves) { let t = self.t; t.auto = [str(still), str(moves)]; t.once = false; t.over = false; t.paused = false }
+  fn stop() { let t = self.t; t.auto = nil; t.clip = nil }
+  fn frame_of(n, clip) { let t = self.t; if t.play(clip, t.fps) { t.t = (max(1, floor(Number(n))) - 1) / t.fps; t.paused = true; t.show() } }
+  # way: "auto" or degrees, 0 is up and 90 is right
+  fn way(way) { self.t.side = str(way) == "auto" ? nil : Number(way); self.t.show() }
+  fn go(which) { self.t.go(str(which)) }
+  fn swap(which) { self.t.swap(str(which)) }
+  fn speed(fps) { let t = self.t; let f = t.frame(); t.fps = clamp(Number(fps), 0.5, 60); t.t = f / t.fps }
+  fn pause(on) { self.t.paused = on == true }
+  fn get_now() = self.t.clip ?? ""
+  fn has(clip) = self.t.find(clip) != nil
+  fn get_over() = self.t.over
+  fn get_frame() { let t = self.t; return t.clip == nil ? 0 : t.frame() % Math.max(1, t.count(t.clip)) + 1 }
+  fn frames(clip) = self.t.count(self.t.find(clip))
+  fn get_list() = self.t.clips.slice()
+  fn get_paused() = self.t.paused
+}

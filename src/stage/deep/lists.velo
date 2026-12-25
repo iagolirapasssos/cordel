@@ -1,0 +1,4 @@
+# Lists of numbers of one size, the ones that a graphics card reads.
+pub let Int8 = globalThis.Int8Array
+pub let Uint16 = globalThis.Uint16Array
+pub let Uint32 = globalThis.Uint32Array

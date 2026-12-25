@@ -1,0 +1,12 @@
+# Words over the picture, that can be read on any color.
+pub fn label(c, text, x, y, size, side = "left", color = "#ffffff") {
+  c.font = "750 {size}px \"Atkinson Hyperlegible\", system-ui, sans-serif"
+  c.textAlign = side
+  c.textBaseline = "middle"
+  c.lineJoin = "round"
+  c.lineWidth = size * 0.28
+  c.strokeStyle = "#0b0e16d8"
+  c.strokeText(text, x, y)
+  c.fillStyle = color
+  c.fillText(text, x, y)
+}

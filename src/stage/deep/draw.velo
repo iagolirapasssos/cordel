@@ -1,0 +1,495 @@
+# The painter of the 3D worlds. The shapes are those of g3d, the 3D library of Velo; on top of it this
+# file adds what a game needs: a sky with sun, moon and clouds, shadows, fog, lamps, textures made by
+# formulas and thousands of blocks in a few drawings.
+use "./mat" { mul, trs, lens, flat_lens, looks, eye, sides, sees, ident }
+
+# What a corner of a shape says about its surface: color.a holds one of these numbers.
+pub let LOOKS = {plain: 0, speck: 1, brick: 2, plank: 3, turf: 4, ore: 5, bark: 6, leaves: 7, rings: 8, water: 9, cobble: 10, glass: 11, windows: 12, flower: 13, blades: 14, torch: 15, glow: 16, lava: 17, check: 18, wire: 19, wool: 20, bench: 21, boom: 22, frame: 23, cracks: 24, metal: 25, crate: 26, lever: 27, note: 28, soft: 29, piston: 30, gate: 31, shop: 32, lane: 33, cross: 34, drum: 35, pic: 36}
+# 128 or more: the same, and the color of who wears it is mixed in
+pub let TINT = 128
+
+let SKY = r"""
+uniform vec3 uTop,uLow,uSunC,uSunD;uniform float uNight,uClouds,uTime;
+float hs(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+vec3 sky(vec3 d){float k=clamp(d.y*1.7,0.,1.);vec3 c=mix(uLow,uTop,pow(k,.6));
+float s=max(dot(d,uSunD),0.);c+=uSunC*(pow(s,350.)*1.4+pow(s,12.)*.16)*(1.-uNight*.8);return c;}
+"""
+let VS = r"""
+attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 t;varying vec2 vT;uniform mat4 uM,uVP,uSM;varying highp vec3 vW;varying vec3 vN;varying vec4 vC;varying highp vec3 vS;varying highp vec3 vL;varying vec3 vO;
+void main(){vO=n;vT=t;vec4 w=uM*vec4(p,1.);vW=w.xyz;vN=mat3(uM[0].xyz,uM[1].xyz,uM[2].xyz)*n;vC=c;vL=p;vS=(uSM*vec4(w.xyz+normalize(vN+1e-5)*.06,1.)).xyz*.5+.5;gl_Position=uVP*w;}
+"""
+let FS = r"""
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying highp vec3 vW;varying vec3 vN;varying vec4 vC;varying highp vec3 vS;varying highp vec3 vL;varying vec3 vO;
+uniform vec3 uCam,uAmbT,uAmbB,uTint;uniform vec4 uFlash;uniform float uOp,uFar,uShade,uGlow,uCrack,uLocal;uniform sampler2D uSh;
+uniform sampler2D uAt,uTx;uniform float uTxOn;varying vec2 vT;uniform int uLn;uniform vec4 uLp[8];uniform vec3 uLc[8];
+""" + SKY + r"""
+float un(vec4 v){return dot(v,vec4(1.,1./255.,1./65025.,1./16581375.));}
+float shade(float nl){if(uShade<.5||vS.x<.01||vS.x>.99||vS.y<.01||vS.y>.99||vS.z>1.)return 1.;
+float b=.0012+.002*(1.-nl);float s=0.;float o=.7/1024.;
+s+=step(vS.z-b,un(texture2D(uSh,vS.xy+vec2(-o,-o*.4))));s+=step(vS.z-b,un(texture2D(uSh,vS.xy+vec2(o*.4,-o))));s+=step(vS.z-b,un(texture2D(uSh,vS.xy+vec2(o,o*.4))));s+=step(vS.z-b,un(texture2D(uSh,vS.xy+vec2(-o*.4,o))));
+float e=max(abs(vS.x-.5),abs(vS.y-.5));return mix(s*.25,1.,smoothstep(.42,.49,e));}
+void main(){
+float kf=floor(vC.a*255.+.5);vec3 b=vC.rgb;if(kf>127.5){kf-=128.;b*=uTint;}int k=int(kf+.5);if(uTxOn>.5){vec4 tx=texture2D(uTx,vT);if(tx.a<.4)discard;b*=tx.rgb;}
+vec3 N=normalize(vN);vec3 V=uCam-vW;float ds=length(V);V/=ds;
+#ifdef TWO
+if(dot(N,V)<0.)N=-N;
+#endif
+vec3 q=mix(vW,vL,uLocal);vec3 aN=abs(uLocal>.5?normalize(vO):N);vec2 uv=aN.y>.5?q.xz:(aN.x>.5?q.zy:q.xy);
+float fade=clamp(1.3-ds/55.,0.,1.);vec2 px=floor(uv*16.+.001);float r=hs(px+floor(q.x+q.y*3.)*0.);float op=uOp;float em=uGlow;float shine=0.;
+if(k==0||k==29){}
+else if(k==1){b*=1.+(r-.5)*.26*fade;}
+else if(k==20){b*=1.+(r-.5)*.12*fade;}
+else if(k==2){float row=floor(uv.y*4.);vec2 m=vec2(fract(uv.x*2.+mod(row,2.)*.5),fract(uv.y*4.));float l=step(m.x,.07)+step(m.y,.16);b=mix(b*(.9+.2*hs(vec2(floor(uv.x*2.+mod(row,2.)*.5),row))),vec3(.78,.74,.68)*(.4+b.r*.6),min(l,1.)*max(fade,.25));}
+else if(k==3){float row=floor(uv.y*4.);b*=.92+.16*hs(vec2(row,floor(uv.x+hs(vec2(row,3.))*2.)));b*=1.+(hs(vec2(floor(uv.x*4.),px.y))-.5)*.16*fade;b*=1.-.35*step(fract(uv.y*4.),.1)*max(fade,.2);}
+else if(k==4){float t=fract(uv.y);float g=.74+floor(hs(vec2(px.x,floor(uv.y)))*4.)/16.;if(t>g){b=vec3(.40,.66,.26)*(1.+(r-.5)*.24*fade)*(vC.g/.42);}else b*=1.+(r-.5)*.26*fade;}
+else if(k==5){vec2 c4=floor(uv*8.);float o=step(.80,hs(c4+7.));vec3 st=vec3(.52,.52,.55)*(1.+(r-.5)*.22*fade);b=mix(st*max(vC.r,max(vC.g,vC.b)),b*(1.+(r-.5)*.3),o);}
+else if(k==6){b*=1.+(hs(vec2(px.x,floor(uv.y*4.)))-.5)*.42*fade;}
+else if(k==7){b*=.82+.42*hs(floor(uv*8.)+floor(q.y))*fade+.2*(1.-fade);}
+else if(k==8){vec2 m=abs(fract(uv)-.5);float d=max(m.x,m.y);b=mix(b,b*.62,step(.5,fract(d*7.))*.6);if(d>.43)b=vec3(.36,.25,.15);}
+else if(k==9){float w=sin(q.x*1.3+uTime*1.4)+sin(q.z*1.7-uTime*1.1)+sin((q.x+q.z)*.7+uTime*.8);N=normalize(vec3(cos(q.x*1.3+uTime*1.4)*.09,1.,cos(q.z*1.7-uTime*1.1)*.09));b*=1.+w*.045;shine=1.;op=.8;}
+else if(k==10){vec2 c=uv*4.;c.x+=mod(floor(c.y),2.)*.5;vec2 m=fract(c);float l=max(abs(m.x-.5),abs(m.y-.5));b*=(.78+.36*hs(floor(c)))*(1.+(r-.5)*.14*fade);b*=1.-.42*step(.42,l)*max(fade,.3);}
+else if(k==11){vec2 m=abs(fract(uv)-.5);float e=step(.44,max(m.x,m.y));op=mix(.22,.95,e);float s=fract((uv.x+uv.y)*2.);op+=.16*step(.8,s)*(1.-e);shine=.6;}
+else if(k==12){vec2 g=vec2(uv.x/2.2,uv.y/3.2);vec2 m=fract(g);float in1=step(.2,m.x)*step(m.x,.8)*step(.3,m.y)*step(m.y,.82);if(aN.y>.5)in1=0.;float l=hs(floor(g)+floor(q.x*.02+q.z*.02));vec3 gl=mix(vec3(.16,.24,.34),sky(reflect(-V,N))*.75,.55);
+b=mix(b*(1.-.08*step(.94,m.y)),gl,in1);if(in1>.5){shine=.5;if(l>.52){float o=uNight;b=mix(b,vec3(1.,.82,.5)*(.8+l*.3),o);em=max(em,o);}}}
+else if(k==13){vec2 m=floor(fract(vL.xz+.0001)*16.);float x=floor(fract(uv.x)*16.);float y=floor(fract(q.y)*16.);float d=max(abs(x-7.5),abs(y-10.));if(d<2.6){b=d<1.?vec3(1.,.85,.25):b;}else if(abs(x-7.5)<1.&&y<8.)b=vec3(.24,.52,.2);else if(abs(y-3.)<1.&&abs(x-7.5)<3.6)b=vec3(.28,.58,.22);else discard;}
+else if(k==14){float x=floor(fract(uv.x)*16.);float y=fract(q.y)*16.;float t=3.+hs(vec2(x,floor(q.x+q.z)))*11.;if(y>t||mod(x,2.)<.5)discard;b*=.7+y*.03;}
+else if(k==15){float x=floor(fract(uv.x)*16.);float y=floor(fract(q.y)*16.);if(abs(x-7.5)>1.||y>10.)discard;if(y>8.){b=vec3(1.,.85,.45);em=1.;}else b=vec3(.45,.32,.18);}
+else if(k==16){em=1.;b*=1.+(r-.5)*.1*fade;}
+else if(k==17){float w=sin(uv.x*3.+uTime*.7)+sin(uv.y*4.-uTime*.5)+sin((uv.x-uv.y)*2.+uTime*.4);b*=.85+.13*w+.2*hs(floor(uv*8.)+floor(uTime*1.5));em=1.;}
+else if(k==18){b*=1.-.22*mod(floor(uv.x)+floor(uv.y),2.);}
+else if(k==19){vec2 m=abs(fract(uv)-.5);if(min(m.x,m.y)>.07&&max(m.x,m.y)>.16)discard;b*=.8+.3*r;}
+else if(k==21){vec2 m=abs(fract(uv)-.5);if(aN.y>.5){float l=step(.42,max(m.x,m.y))+step(abs(fract(uv.x*3.)-.5),.06)+step(abs(fract(uv.y*3.)-.5),.06);b*=1.-.4*min(l,1.);}else{b*=.9+.2*hs(vec2(floor(uv.x*4.),floor(uv.y)));if(fract(uv.y)>.8)b*=.6;}}
+else if(k==22){float t=fract(uv.y);if(aN.y<.5){if(t>.36&&t<.64)b=vec3(.95);else b*=.86+.2*step(.5,fract(uv.x*4.));}else{vec2 m=fract(uv)-.5;b=dot(m,m)<.02?vec3(.2):b*.8;}}
+else if(k==23){vec3 m=abs(vL);float a=step(.485,m.x)+step(.485,m.y)+step(.485,m.z);if(a<1.5)discard;}
+else if(k==24){vec2 m=floor(uv*16.);float l=hs(floor(m/3.)+1.)*.6+hs(m)*.4;float d=length(fract(uv)-.5);if(l>uCrack*.62||d>uCrack*.8+.12)discard;op=.55;}
+else if(k==25){b*=1.+(hs(vec2(px.y,3.))-.5)*.12*fade;vec2 m=abs(fract(uv)-.5);b*=1.-.25*step(.46,max(m.x,m.y))*max(fade,.2);shine=.5;}
+else if(k==26){vec2 m=fract(uv);vec2 a=abs(m-.5);float e=step(.4,max(a.x,a.y));float x=step(abs(a.x-a.y),.06);b*=1.-.3*step(.36,max(a.x,a.y))*step(max(a.x,a.y),.4);b*=mix(.82,1.08,max(e,x));b*=1.+(hs(vec2(px.x,floor(uv.y*5.)))-.5)*.14*fade;}
+else if(k==28){vec2 m=fract(uv)-.5;b*=.9+.14*hs(vec2(floor(uv.y*5.),1.));float n=step(length(m-vec2(-.12,-.18)),.1)+step(length(m-vec2(.16,-.12)),.1)+step(abs(m.x+.05),.025)*step(-.18,m.y)*step(m.y,.24)+step(abs(m.x-.23),.025)*step(-.12,m.y)*step(m.y,.28);if(aN.y<.5)b=mix(b,vec3(.12,.1,.14),min(n,1.));}
+else if(k==30){if(aN.y<.5){float t=fract(uv.y);b=t>.75?vec3(.72,.56,.35)*(1.+(r-.5)*.1):b*(1.+(r-.5)*.24*fade);}else b=vec3(.72,.56,.35)*(1.+(r-.5)*.1);}
+else if(k==31){vec2 m=abs(fract(uv*vec2(4.,1.))-.5);if(m.x>.2&&m.y<.4)b*=.45;shine=.3;}
+else if(k==32){vec2 g=vec2(uv.x/3.,uv.y/3.2);vec2 m=fract(g);if(aN.y<.5&&g.y<1.){float w=step(.08,m.x)*step(m.x,.92)*step(.12,m.y)*step(m.y,.7);b=mix(m.y>.76?vC.rgb*.55:vec3(.8),mix(vec3(.25,.33,.4),vec3(1.,.86,.6),uNight*.8+.15),w);em=max(em,w*uNight);if(m.y>.72&&m.y<.95)b=mix(vec3(.95),vC.bgr,step(.5,fract(uv.x*1.5)));}}
+else if(k==33){b*=1.+(r-.5)*.1*fade;}
+else if(k==36){float t=floor(vC.r*255.+.5);vec2 f=fract(uv);f.y=1.-f.y;f=(vec2(mod(t,16.),floor(t/16.))+clamp(floor(f*16.)+.5,.5,15.5)/16.)/16.;vec4 a=texture2D(uAt,f);if(a.a<.3)discard;b=a.rgb*vC.g;em=max(em,vC.b>.9?1.:0.);}
+else if(k==35){b*=1.-.3*step(abs(fract(uv.y*2.)-.5),.06);b*=1.+(r-.5)*.1*fade;shine=.25;}
+float nl=max(dot(N,uSunD),0.);float sh=nl>0.?shade(nl):0.;
+vec3 am=mix(uAmbB,uAmbT,N.y*.5+.5);vec3 li=am+uSunC*nl*sh;
+for(int i=0;i<8;i++){if(i>=uLn)break;vec3 L=uLp[i].xyz-vW;float d=length(L);float a=max(0.,1.-d/uLp[i].w);li+=uLc[i]*a*a*(.35+.65*max(dot(N,L/max(d,.01)),0.));}
+vec3 col=b*mix(li,vec3(1.),em);
+if(shine>0.){vec3 H=normalize(uSunD+V);float f=pow(1.-max(dot(N,V),0.),3.);col=mix(col,sky(reflect(-V,N)),f*shine*.6);col+=uSunC*pow(max(dot(N,H),0.),60.)*shine*sh;}
+col=mix(col,uFlash.rgb,uFlash.a);
+float f=clamp((ds-uFar*.55)/(uFar*.43),0.,1.);f=f*f;vec3 vd=-V;col=mix(col,sky(normalize(vec3(vd.x,max(vd.y,0.)*.3,vd.z))),f);
+gl_FragColor=vec4(col,mix(op,1.,f*step(uOp,.99)*0.));}
+"""
+let SKY_VS = r"""attribute vec2 p;varying vec2 vP;void main(){vP=p;gl_Position=vec4(p,.99999,1.);}"""
+let SKY_FS = r"""
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 vP;uniform vec3 uR,uU,uB;uniform vec2 uT;
+""" + SKY + r"""
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+void main(){vec3 d=normalize(uR*vP.x*uT.x+uU*vP.y*uT.y-uB);vec3 c=sky(d);
+if(uNight>.01&&d.y>0.){vec2 s=floor(d.xz/(d.y+.35)*150.);float h=hs(s);c+=step(.9965,h)*uNight*(.5+.5*sin(uTime*2.+h*900.))*clamp(d.y*4.,0.,1.);
+vec3 M=normalize(vec3(-uSunD.x,max(-uSunD.y,.25),-uSunD.z));float m=dot(d,M);c+=vec3(.86,.9,1.)*(smoothstep(.9988,.9992,m)*.9+pow(max(m,0.),90.)*.12)*uNight;}
+float a=dot(d,uSunD);c=mix(c,vec3(1.,.97,.86),smoothstep(.9982,.9988,a)*(1.-uNight));
+if(uClouds>.01&&d.y>.02){vec2 u=d.xz/(d.y+.08)*1.1+uTime*.012;float n=ns(u*1.3)*.55+ns(u*2.9+7.)*.3+ns(u*6.3)*.15;float k=smoothstep(.52,.72,n)*smoothstep(.02,.22,d.y)*uClouds;vec3 w=mix(vec3(1.),vec3(.16,.18,.26),uNight);w=mix(w,uLow+.1,.3);c=mix(c,w*(.86+.2*n),k*.85);}
+gl_FragColor=vec4(c,1.);}
+"""
+let SH_VS = r"""attribute vec3 p;attribute vec4 c;uniform mat4 uM,uVP;varying float vZ;varying float vK;void main(){vK=c.a;gl_Position=uVP*uM*vec4(p,1.);vZ=gl_Position.z*.5+.5;}"""
+let SH_FS = r"""
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying float vZ;varying float vK;void main(){float k=floor(vK*255.+.5);if(k==9.||k==11.||(k>12.5&&k<15.5)||k==19.)discard;vec4 e=fract(vZ*vec4(1.,255.,65025.,16581375.));e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}
+"""
+let PIC_VS = r"""attribute vec2 p;uniform mat4 uM,uVP;varying vec2 vT;varying highp vec3 vW;void main(){vT=vec2(p.x+.5,.5-p.y);vec4 w=uM*vec4(p,0.,1.);vW=w.xyz;gl_Position=uVP*w;}"""
+let PIC_FS = r"""
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 vT;varying highp vec3 vW;uniform sampler2D uT;uniform vec3 uCam,uLi;uniform vec4 uFlash;uniform float uOp,uFar;
+""" + SKY + r"""
+void main(){vec4 t=texture2D(uT,vT);if(t.a<.12)discard;vec3 c=t.rgb/t.a*uLi;c=mix(c,uFlash.rgb,uFlash.a);vec3 V=vW-uCam;float ds=length(V);V/=ds;float f=clamp((ds-uFar*.55)/(uFar*.43),0.,1.);c=mix(c,sky(normalize(vec3(V.x,max(V.y,0.)*.3,V.z))),f*f);gl_FragColor=vec4(c,t.a*uOp);}
+"""
+
+let SHADOW = 1024
+
+# A shape ready to draw: corners, where each one looks, colors (r, g, b and the look) and triangles.
+pub class Shape {
+  fn init(pos, nor, col, idx) {
+    self.pos = pos
+    self.nor = nor
+    self.col = col
+    self.idx = idx
+    self.own = nil
+    self.uv = nil
+    # a ball around everything, to know if it is in the picture
+    var r = 0.0
+    var i = 0
+    while i < pos.length {
+      r = Math.max(r, pos[i] * pos[i] + pos[i + 1] * pos[i + 1] + pos[i + 2] * pos[i + 2])
+      i += 3
+    }
+    self.r = Math.sqrt(r)
+  }
+}
+
+pub class Lens3 {
+  fn init(canvas) {
+    self.canvas = canvas
+    let o = {antialias: true, alpha: false, powerPreference: "high-performance"}
+    let gl = canvas.getContext("webgl2", o) ?? canvas.getContext("webgl", o)
+    if gl == nil { throw Error("webgl") }
+    self.gl = gl
+    self.big = gl.getParameter(gl.VERSION).includes("WebGL 2") or gl.getExtension("OES_element_index_uint") != nil
+    self.lost = false
+    let who = gl.getExtension("WEBGL_debug_renderer_info")
+    self.soft = who != nil and RegExp("swiftshader|llvmpipe|softpipe|software|basic render", "i").test(str(gl.getParameter(who.UNMASKED_RENDERER_WEBGL)))
+    canvas.addEventListener("webglcontextlost", e => {
+      e.preventDefault()
+      self.lost = true
+    })
+    canvas.addEventListener("webglcontextrestored", () => {
+      self.lost = false
+      self.round = (self.round ?? 0) + 1
+      self.setup()
+    })
+    self.round = 0
+    self.pv = new Float32Array(16)
+    self.see = new Float32Array(16)
+    self.vp = new Float32Array(16)
+    self.sm = new Float32Array(16)
+    self.one = ident()
+    self.tmp = new Float32Array(16)
+    self.setup()
+  }
+  fn setup() {
+    let gl = self.gl
+    self.main = self.program(VS, FS)
+    self.air = self.program(SKY_VS, SKY_FS)
+    self.dark = self.program(SH_VS, SH_FS)
+    self.pic = self.program(PIC_VS, PIC_FS)
+    self.square = self.buffer(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]))
+    self.card = self.buffer(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]))
+    self.shadow = nil
+    let t = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, t)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SHADOW, SHADOW, 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+    for k in [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER] { gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST) }
+    for k in [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T] { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE) }
+    let f = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
+    let d = gl.createRenderbuffer()
+    gl.bindRenderbuffer(gl.RENDERBUFFER, d)
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHADOW, SHADOW)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d)
+    self.shadow = {t: t, f: f}
+    gl.bindFramebuffer(gl.FRAMEBUFFER, nil)
+  }
+  fn program(vs, fs) {
+    let gl = self.gl
+    let p = gl.createProgram()
+    for k, src in [vs, fs] {
+      let s = gl.createShader(k == 0 ? gl.VERTEX_SHADER : gl.FRAGMENT_SHADER)
+      gl.shaderSource(s, src.trim())
+      gl.compileShader(s)
+      if not gl.getShaderParameter(s, gl.COMPILE_STATUS) and not gl.isContextLost() { throw Error(gl.getShaderInfoLog(s)) }
+      gl.attachShader(p, s)
+    }
+    for i, n in ["p", "n", "c", "t"] { gl.bindAttribLocation(p, i, n) }
+    gl.linkProgram(p)
+    let u = {}
+    let n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) ?? 0
+    for i in 0..n {
+      let name = gl.getActiveUniform(p, i).name.replace("[0]", "")
+      u[name] = gl.getUniformLocation(p, name)
+    }
+    return {p: p, u: u}
+  }
+  fn buffer(kind, data) {
+    let gl = self.gl
+    let b = gl.createBuffer()
+    gl.bindBuffer(kind, b)
+    gl.bufferData(kind, data, gl.STATIC_DRAW)
+    return b
+  }
+  fn upload(s) {
+    let gl = self.gl
+    let o = s.own?.get(self)
+    if o != nil and o.round == self.round { return o }
+    let made = {round: self.round, p: self.buffer(gl.ARRAY_BUFFER, s.pos), n: self.buffer(gl.ARRAY_BUFFER, s.nor), c: self.buffer(gl.ARRAY_BUFFER, s.col), t: s.uv == nil ? nil : self.buffer(gl.ARRAY_BUFFER, s.uv), i: self.buffer(gl.ELEMENT_ARRAY_BUFFER, s.idx), many: s.idx.length, kind: s.idx.BYTES_PER_ELEMENT == 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, whole: s.nor.BYTES_PER_ELEMENT == 4 ? gl.FLOAT : gl.BYTE, step: s.nor.BYTES_PER_ELEMENT == 4 ? 0 : 4}
+    if s.own == nil { s.own = new globalThis.WeakMap() }
+    s.own.set(self, made)
+    return made
+  }
+  # Shapes that are not needed any more give their memory back.
+  fn forget(s) {
+    let o = s?.own?.get(self)
+    if o == nil { return nil }
+    for k in ["p", "n", "c", "i", "t"] { if o[k] != nil { self.gl.deleteBuffer(o[k]) } }
+    s.own.delete(self)
+  }
+  fn attach(o, full) {
+    let gl = self.gl
+    gl.bindBuffer(gl.ARRAY_BUFFER, o.p)
+    gl.enableVertexAttribArray(0)
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0)
+    if full {
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.n)
+      gl.enableVertexAttribArray(1)
+      gl.vertexAttribPointer(1, 3, o.whole, true, o.step, 0)
+    } else { gl.disableVertexAttribArray(1) }
+    gl.bindBuffer(gl.ARRAY_BUFFER, o.c)
+    gl.enableVertexAttribArray(2)
+    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0)
+    if full and o.t != nil {
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.t)
+      gl.enableVertexAttribArray(3)
+      gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0)
+    } else { gl.disableVertexAttribArray(3) }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.i)
+  }
+  fn texture(t) {
+    # t: {cv, rev, own}. The picture goes to the graphics card again when rev changes
+    let gl = self.gl
+    if t.own == nil or t.own.round != self.round {
+      t.own = {round: self.round, tex: gl.createTexture(), rev: nil}
+    }
+    gl.bindTexture(gl.TEXTURE_2D, t.own.tex)
+    if t.own.rev != t.rev {
+      t.own.rev = t.rev
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.cv)
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+      for k in [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER] { gl.texParameteri(gl.TEXTURE_2D, k, t.dots == true ? gl.NEAREST : gl.LINEAR) }
+      for k in [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T] { gl.texParameteri(gl.TEXTURE_2D, k, t.again == true ? gl.REPEAT : gl.CLAMP_TO_EDGE) }
+    }
+  }
+  fn sky_values(u, v) {
+    let gl = self.gl
+    let s = v.sky
+    gl.uniform3fv(u.uTop, s.top)
+    gl.uniform3fv(u.uLow, s.low)
+    gl.uniform3fv(u.uSunC, s.sun)
+    gl.uniform3fv(u.uSunD, s.dir)
+    gl.uniform1f(u.uNight, s.night)
+    if u.uClouds != nil { gl.uniform1f(u.uClouds, s.clouds) }
+    if u.uTime != nil { gl.uniform1f(u.uTime, v.time % 1000) }
+  }
+  # v: {cam {x, y, z, tx, ty, tz, fov, tip}, sky {top, low, sun, dir, night, clouds, high, floor}, far, time, lights,
+  #     fixed: [{s, x, y, z, c, r}], items: [{s, m, tint, flash, op, glow, local}], pics: [{t, m, op, light, flash}], shadows, focus, bare}
+  fn draw(v) {
+    let gl = self.gl
+    if self.lost { return nil }
+    let w = self.canvas.width
+    let h = self.canvas.height
+    let c = v.cam
+    let far = v.far
+    let d = looks(c.x, c.y, c.z, c.tx, c.ty, c.tz, c.tip ?? 0)
+    self.dirs = d
+    if c.flat != nil { flat_lens(c.flat, 0 - far, far, self.see); self.see[0] = self.see[0] * h / w } else { lens(c.fov, w / h, c.near ?? 0.08, far * 1.15, self.see) }
+    mul(self.see, eye(c.x, c.y, c.z, d, self.tmp), self.vp)
+    let seen = sides(self.vp)
+    let fixed = v.fixed.filter(f => f.r == nil or sees(seen, f.x + f.c[0], f.y + f.c[1], f.z + f.c[2], f.r))
+    let items = []
+    let clear = []
+    for it in v.items {
+      let m = it.m
+      let big = Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]))
+      it.near = sees(seen, m[12], m[13], m[14], it.s.r * big)
+      if it.near { if (it.op ?? 1) < 1 { clear.push(it) } else { items.push(it) } }
+    }
+
+    # ---------- what the sun sees ----------
+    let dark = v.shadows == true and v.sky.night < 0.85
+    if dark {
+      let half = v.shade_size ?? 34
+      let s = v.sky.dir
+      let f = v.focus ?? [c.x, c.y, c.z]
+      # steps of one dot, so the shadows do not shiver when the camera moves
+      let q = looks(s[0], s[1], s[2], 0, 0, 0)
+      let dot = half * 2 / SHADOW
+      let along = a => Math.round((a[0] * f[0] + a[1] * f[1] + a[2] * f[2]) / dot) * dot
+      let [a, b] = [along(q.r), along(q.u)]
+      let k = q.b[0] * f[0] + q.b[1] * f[1] + q.b[2] * f[2]
+      let at = [0, 1, 2].map(i => q.r[i] * a + q.u[i] * b + q.b[i] * (k + 90))
+      flat_lens(half, 1, 190, self.pv)
+      mul(self.pv, eye(at[0], at[1], at[2], q, self.tmp), self.sm)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, self.shadow.f)
+      gl.viewport(0, 0, SHADOW, SHADOW)
+      gl.clearColor(1, 1, 1, 1)
+      gl.disable(gl.BLEND)
+      gl.enable(gl.DEPTH_TEST)
+      gl.depthMask(true)
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      let p = self.dark
+      gl.useProgram(p.p)
+      gl.uniformMatrix4fv(p.u.uVP, false, self.sm)
+      gl.enable(gl.CULL_FACE)
+      gl.cullFace(gl.BACK)
+      let lit = sides(self.sm)
+      for it in v.fixed { if it.water != true and (it.r == nil or sees(lit, it.x + it.c[0], it.y + it.c[1], it.z + it.c[2], it.r)) {
+        self.shift(it)
+        gl.uniformMatrix4fv(p.u.uM, false, self.tmp)
+        let o = self.upload(it.s)
+        self.attach(o, false)
+        gl.drawElements(gl.TRIANGLES, o.many, o.kind, 0)
+      } }
+      for it in v.items { if it.shade != false and (it.op ?? 1) > 0.6 and sees(lit, it.m[12], it.m[13], it.m[14], it.s.r * 2) {
+        gl.uniformMatrix4fv(p.u.uM, false, it.m)
+        let o = self.upload(it.s)
+        self.attach(o, false)
+        gl.drawElements(gl.TRIANGLES, o.many, o.kind, 0)
+      } }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, nil)
+    gl.viewport(0, 0, w, h)
+    gl.disable(gl.CULL_FACE)
+
+    # ---------- the sky ----------
+    gl.disable(gl.BLEND)
+    gl.depthMask(true)
+    if v.bare != nil { gl.clearColor(v.bare[0], v.bare[1], v.bare[2], v.bare[3] ?? 1) }
+    gl.clear(gl.DEPTH_BUFFER_BIT | (v.bare != nil ? gl.COLOR_BUFFER_BIT : 0))
+    if v.bare == nil {
+      gl.disable(gl.DEPTH_TEST)
+      let p = self.air
+      gl.useProgram(p.p)
+      self.sky_values(p.u, v)
+      let t = Math.tan(c.fov * Math.PI / 360)
+      gl.uniform2f(p.u.uT, t * w / h, t)
+      gl.uniform3fv(p.u.uR, d.r)
+      gl.uniform3fv(p.u.uU, d.u)
+      gl.uniform3fv(p.u.uB, d.b)
+      gl.bindBuffer(gl.ARRAY_BUFFER, self.square)
+      gl.enableVertexAttribArray(0)
+      gl.disableVertexAttribArray(1)
+      gl.disableVertexAttribArray(2)
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
+    gl.enable(gl.DEPTH_TEST)
+    gl.depthFunc(gl.LEQUAL)
+
+    # ---------- everything else ----------
+    let p = self.main
+    let u = p.u
+    gl.useProgram(p.p)
+    self.sky_values(u, v)
+    gl.uniformMatrix4fv(u.uVP, false, self.vp)
+    gl.uniformMatrix4fv(u.uSM, false, self.sm)
+    gl.uniform3f(u.uCam, c.x, c.y, c.z)
+    gl.uniform3fv(u.uAmbT, v.sky.high)
+    gl.uniform3fv(u.uAmbB, v.sky.floor)
+    gl.uniform1f(u.uFar, v.bare != nil ? 1e6 : far)
+    gl.uniform1f(u.uShade, dark ? 1 : 0)
+    gl.uniform1f(u.uCrack, v.crack ?? 0)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, self.shadow.t)
+    gl.uniform1i(u.uSh, 0)
+    gl.uniform1i(u.uAt, 1)
+    gl.uniform1i(u.uTx, 2)
+    if v.atlas != nil {
+      gl.activeTexture(gl.TEXTURE1)
+      self.texture(v.atlas)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, self.shadow.t)
+    }
+    let lamps = (v.lights ?? []).slice(0, 8)
+    gl.uniform1i(u.uLn, lamps.length)
+    if lamps.length > 0 {
+      gl.uniform4fv(u.uLp, new Float32Array(lamps.flatMap(l => [l.x, l.y, l.z, l.r])))
+      gl.uniform3fv(u.uLc, new Float32Array(lamps.flatMap(l => l.c)))
+    }
+    self.wear({})
+    gl.enable(gl.CULL_FACE)
+    gl.cullFace(gl.BACK)
+    for it in fixed { if it.water != true { self.put(it) } }
+    for it in items {
+      self.wear(it)
+      self.put(it)
+    }
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    self.wear({})
+    gl.disable(gl.CULL_FACE)
+    for it in fixed { if it.water == true { self.put(it) } }
+    for it in clear {
+      self.wear(it)
+      self.put(it)
+    }
+    if (v.pics ?? []).length > 0 { self.draw_pics(v, c) }
+    gl.disable(gl.BLEND)
+    gl.disable(gl.CULL_FACE)
+  }
+  fn wear(it) {
+    let gl = self.gl
+    let u = self.main.u
+    let t = it.tint
+    if t == nil { gl.uniform3f(u.uTint, 1, 1, 1) } else { gl.uniform3f(u.uTint, t[0], t[1], t[2]) }
+    let f = it.flash
+    if f == nil { gl.uniform4f(u.uFlash, 0, 0, 0, 0) } else { gl.uniform4f(u.uFlash, f[0], f[1], f[2], f[3]) }
+    gl.uniform1f(u.uOp, it.op ?? 1)
+    gl.uniform1f(u.uGlow, it.glow ?? 0)
+    gl.uniform1f(u.uLocal, it.local == true ? 1 : 0)
+    gl.uniform1f(u.uTxOn, it.pic != nil ? 1 : 0)
+    if it.pic != nil {
+      gl.activeTexture(gl.TEXTURE2)
+      self.texture(it.pic)
+      gl.activeTexture(gl.TEXTURE0)
+    }
+  }
+  fn shift(it) {
+    self.tmp.set(self.one)
+    self.tmp[12] = it.x
+    self.tmp[13] = it.y
+    self.tmp[14] = it.z
+  }
+  fn put(it) {
+    let gl = self.gl
+    if it.m == nil { self.shift(it) }
+    gl.uniformMatrix4fv(self.main.u.uM, false, it.m ?? self.tmp)
+    let o = self.upload(it.s)
+    self.attach(o, true)
+    gl.drawElements(gl.TRIANGLES, o.many, o.kind, 0)
+  }
+  fn draw_pics(v, c) {
+    let gl = self.gl
+    let p = self.pic
+    gl.useProgram(p.p)
+    self.sky_values(p.u, v)
+    gl.uniformMatrix4fv(p.u.uVP, false, self.vp)
+    gl.uniform3f(p.u.uCam, c.x, c.y, c.z)
+    gl.uniform1f(p.u.uFar, v.bare != nil ? 1e6 : v.far)
+    gl.uniform1i(p.u.uT, 0)
+    gl.disableVertexAttribArray(3)
+    gl.bindBuffer(gl.ARRAY_BUFFER, self.card)
+    gl.enableVertexAttribArray(0)
+    gl.disableVertexAttribArray(1)
+    gl.disableVertexAttribArray(2)
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+    let far = it => Math.hypot(it.m[12] - c.x, it.m[13] - c.y, it.m[14] - c.z)
+    for it in v.pics.slice().sort((a, b) => far(b) - far(a)) {
+      self.texture(it.t)
+      gl.uniformMatrix4fv(p.u.uM, false, it.m)
+      let l = it.light ?? [1, 1, 1]
+      gl.uniform3f(p.u.uLi, l[0], l[1], l[2])
+      let f = it.flash ?? [0, 0, 0, 0]
+      gl.uniform4f(p.u.uFlash, f[0], f[1], f[2], f[3])
+      gl.uniform1f(p.u.uOp, it.op ?? 1)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    }
+  }
+}

@@ -1,0 +1,195 @@
+# Electricity: wires carry energy from batteries, levers, buttons and plates to bulbs, doors, pistons,
+# music blocks and dynamite. A wire loses one of its 15 steps of energy at each block.
+let AROUND = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]]
+let [WIRE, LEVER, BUTTON, BATTERY, BULB, BULB_ON, GATE, GATE_OPEN, PLATE, PISTON, PISTON_UP, TOP, MUSIC, NOT, TNT] = [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 47]
+let USES = new Set([60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 47])
+let key = (x, y, z) => "{x},{y},{z}"
+
+pub class Power {
+  fn init(w) {
+    self.w = w
+    self.parts = new Map()      # key -> [x, y, z]
+    self.on = new Set()         # levers that are on
+    self.until = new Map()      # buttons: when they go up again
+    self.level = new Map()
+    self.had = new Set()        # music blocks and dynamite that already had energy
+    self.fuses = new Set()
+    self.dirty = true
+    self.next = 0.0
+    for e in w.land.edits.entries() {
+      let [cx, cz] = [floor(e[0] / 1024) - 512, e[0] % 1024 - 512]
+      for q in e[1].entries() { if USES.has(q[1]) { self.note(cx * 16 + (q[0] & 15), floor(q[0] / 256), cz * 16 + ((q[0] >> 4) & 15)) } }
+    }
+  }
+  fn note(x, y, z) { self.parts.set(key(x, y, z), [x, y, z]) }
+  # A block changed here.
+  fn wake(x, y, z) {
+    let k = key(x, y, z)
+    let b = self.w.land.get(x, y, z)
+    if USES.has(b) { self.note(x, y, z) } else if self.parts.has(k) {
+      self.parts.delete(k)
+      self.on.delete(k)
+      self.until.delete(k)
+    }
+    if self.parts.size > 0 { self.dirty = true }
+  }
+  fn block(p) = self.w.land.get(p[0], p[1], p[2])
+  fn source(p, b) {
+    let k = key(p[0], p[1], p[2])
+    if b == BATTERY { return 15 }
+    if b == LEVER { return self.on.has(k) ? 15 : 0 }
+    if b == BUTTON { return (self.until.get(k) ?? -1) > self.w.time ? 15 : 0 }
+    if b == PLATE { return self.pressed.has(k) ? 15 : 0 }
+    if b == NOT { return self.under(p) > 0 ? 0 : 15 }
+    return 0
+  }
+  # The energy that the block under a torch gets, one moment ago.
+  fn under(p) = self.old?.get(key(p[0], p[1] - 1, p[2])) ?? 0
+  fn step(dt) {
+    let w = self.w
+    if self.parts.size == 0 or w.time < self.next { return nil }
+    self.next = w.time + 0.1
+    let pressed = new Set()
+    for p in self.parts.values() { if self.block(p) == PLATE {
+      let on = b => b.y < p[1] + 0.4 and b.y > p[1] - 0.3 and Math.abs(b.x - p[0] - 0.5) < 0.75 and Math.abs(b.z - p[2] - 0.5) < 0.75
+      if on(w.hero) or w.beings.some(b => not b.gone and b.heavy and on(b)) { pressed.add(key(p[0], p[1], p[2])) }
+    } }
+    let same = self.pressed != nil and self.pressed.size == pressed.size and [...pressed].every(k => self.pressed.has(k))
+    self.pressed = pressed
+    let ends = [...self.until.entries()].filter(e => e[1] <= w.time)
+    for e in ends { self.until.delete(e[0]) }
+    let nots = [...self.parts.values()].some(p => self.block(p) == NOT)
+    if same and ends.length == 0 and not self.dirty and not nots { return nil }
+    self.dirty = false
+    self.flow()
+  }
+  fn flow() {
+    let w = self.w
+    let wires = new Map()
+    let queue = []
+    # what each block gets: the strongest neighbor
+    let gets = new Map()
+    let give = (p, n) => { for d in AROUND {
+      let q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
+      let k = key(q[0], q[1], q[2])
+      if n > (gets.get(k) ?? 0) { gets.set(k, n) }
+      if self.block(q) == WIRE and n > (wires.get(k) ?? 0) {
+        wires.set(k, n)
+        queue.push(q)
+      }
+    } }
+    for p in self.parts.values() {
+      let n = self.source(p, self.block(p))
+      if n > 0 { give(p, n) }
+    }
+    var i = 0
+    while i < queue.length and i < 20000 {
+      let p = queue[i]
+      i += 1
+      let n = (wires.get(key(p[0], p[1], p[2])) ?? 0) - 1
+      if n <= 0 { continue }
+      give(p, n)
+      # a wire goes up and down one step
+      for d in AROUND.slice(0, 4) { for dy in [1, -1] {
+        let q = [p[0] + d[0], p[1] + dy, p[2] + d[2]]
+        let k = key(q[0], q[1], q[2])
+        if self.block(q) == WIRE and n > (wires.get(k) ?? 0) { wires.set(k, n); queue.push(q) }
+      } }
+    }
+    # wires also give energy to the block under them
+    for e in wires.entries() {
+      let p = e[0].split(",").map(Number)
+      let k = key(p[0], p[1] - 1, p[2])
+      if e[1] > (gets.get(k) ?? 0) { gets.set(k, e[1]) }
+    }
+    self.level = wires
+    self.old = gets
+    let now = new Set()
+    for p in [...self.parts.values()] {
+      let b = self.block(p)
+      let k = key(p[0], p[1], p[2])
+      let n = gets.get(k) ?? 0
+      if b == BULB and n > 0 { w.put(p[0], p[1], p[2], BULB_ON) }
+      else if b == BULB_ON and n == 0 { w.put(p[0], p[1], p[2], BULB) }
+      else if b == GATE and n > 0 { w.put(p[0], p[1], p[2], GATE_OPEN); w.sound("door") }
+      else if b == GATE_OPEN and n == 0 { w.put(p[0], p[1], p[2], GATE); w.sound("door") }
+      else if b == PISTON and n > 0 { self.push(p) }
+      else if b == PISTON_UP and n == 0 { self.pull(p) }
+      else if b == MUSIC or b == TNT {
+        if n > 0 {
+          now.add(k)
+          if not self.had.has(k) { if b == MUSIC { self.ring(p) } else { self.light(p[0], p[1], p[2]) } }
+        }
+      }
+    }
+    self.had = now
+    self.dirty = false
+  }
+  fn push(p) {
+    let w = self.w
+    # up to eight blocks go up with the piston
+    var n = 1
+    while n < 10 and w.land.get(p[0], p[1] + n, p[2]) != 0 { n += 1 }
+    if n >= 10 or w.land.get(p[0], p[1] + 1, p[2]) == 50 { return nil }
+    while n > 1 {
+      w.land.set(p[0], p[1] + n, p[2], w.land.get(p[0], p[1] + n - 1, p[2]))
+      n -= 1
+    }
+    w.land.set(p[0], p[1] + 1, p[2], TOP)
+    w.put(p[0], p[1], p[2], PISTON_UP)
+    w.sound("door")
+    for b in [w.hero, ...w.beings] { if Math.abs(b.x - p[0] - 0.5) < 0.8 and Math.abs(b.z - p[2] - 0.5) < 0.8 and b.y > p[1] + 0.8 and b.y < p[1] + 3 { b.y += 1.05 } }
+  }
+  fn pull(p) {
+    let w = self.w
+    if w.land.get(p[0], p[1] + 1, p[2]) == TOP {
+      let up = w.land.get(p[0], p[1] + 2, p[2])
+      w.land.set(p[0], p[1] + 1, p[2], up)
+      if up != 0 { w.land.set(p[0], p[1] + 2, p[2], 0) }
+    }
+    w.put(p[0], p[1], p[2], PISTON)
+    w.sound("door")
+  }
+  # The block under a music block chooses the instrument; how high it is, the note.
+  fn ring(p) {
+    let under = self.w.tiles.key(self.w.land.get(p[0], p[1] - 1, p[2]))
+    self.w.game.deep_note(48 + (p[1] * 2 + p[0] * 2 + p[2]) % 25, under)
+    self.w.pop(p[0] + 0.5, p[1] + 1.2, p[2] + 0.5, "#8ad0ff", 4)
+  }
+  # Somebody used this block: gives true when something happened.
+  fn use(x, y, z, how = "toggle") {
+    let k = key(x, y, z)
+    let b = self.w.land.get(x, y, z)
+    if b == LEVER {
+      let want = how == "toggle" ? not self.on.has(k) : how == "on"
+      if want { self.on.add(k) } else { self.on.delete(k) }
+      self.w.sound("click")
+    } else if b == BUTTON {
+      self.until.set(k, self.w.time + 1)
+      self.w.sound("click")
+    } else if b == MUSIC { self.ring([x, y, z]) } else { return false }
+    self.note(x, y, z)
+    self.dirty = true
+    return true
+  }
+  fn light(x, y, z) {
+    let k = key(x, y, z)
+    let w = self.w
+    if w.land.get(x, y, z) != TNT or self.fuses.has(k) { return nil }
+    self.fuses.add(k)
+    w.sound("fuse")
+    for i in 0..6 { w.after(i * 0.24, () => { if w.land.get(x, y, z) == TNT { w.pop(x + 0.5, y + 1.1, z + 0.5, "#ffd27a", 3) } }) }
+    w.after(1.5, () => {
+      self.fuses.delete(k)
+      if w.land.get(x, y, z) != TNT { return nil }
+      w.put(x, y, z, 0)
+      w.boom(x + 0.5, y + 0.5, z + 0.5, 3.6)
+    })
+  }
+  fn energy(x, y, z) {
+    let k = key(x, y, z)
+    let b = self.w.land.get(x, y, z)
+    self.pressed = self.pressed ?? new Set()
+    return Math.max(self.level.get(k) ?? 0, self.old?.get(k) ?? 0, b == 0 ? 0 : self.source([x, y, z], b))
+  }
+}

@@ -157,7 +157,25 @@ pub fn install(ed) {
         x.addEventListener("click", () => b.run(ed))
         part.append(x)
       }
-      for it in rows { part.append(card_of(it)) }
+      # a long drawer has parts with a title, and a row at the top that goes to each one
+      let title_of = it => pick(kit.spec(it.type)?.part ?? "", ed.lang)
+      let titles = found == nil ? [...set(rows.map(title_of))].filter(x => x != "") : []
+      let heads = {}
+      if titles.length > 3 {
+        part.append(h("div", {class: "cd-jumps"}, ...titles.map(x => {
+          let b = h("button", {type: "button"}, x)
+          b.addEventListener("click", () => heads[x]?.scrollIntoView({block: "start", behavior: "smooth"}))
+          return b
+        })))
+      }
+      for it in rows {
+        let x = title_of(it)
+        if titles.includes(x) and heads[x] == nil {
+          heads[x] = h("h4", {class: "cd-part"}, x)
+          part.append(heads[x])
+        }
+        part.append(card_of(it))
+      }
       list.append(part)
     }
     # buttons after the drawers: {label, icon, run: fn(editor, element)}

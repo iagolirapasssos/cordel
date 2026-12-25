@@ -1,0 +1,246 @@
+# The blocks, the things that people carry, the tools and the recipes of the 3D worlds.
+use "./draw" { LOOKS }
+use "./mat" { rgb }
+
+# id, name in scripts, names for people, color of the top, color of the sides, look of the top, look of the sides, and more:
+#   hard: seconds to break with the hand. drop: what stays in the hand ("" is nothing). tool: which one is faster.
+#   level: the tool that it needs to give something. thin: people pass through. see: light passes. light: it is a lamp
+let ROWS = [
+  [1, "grass", ["grass", "grama", "césped"], "#5f9d3f", "#86603f", "speck", "turf", {hard: 0.6, drop: "dirt", tool: "shovel", land: true}],
+  [2, "dirt", ["dirt", "terra", "tierra"], "#86603f", "#86603f", "speck", "speck", {hard: 0.5, tool: "shovel", land: true}],
+  [3, "stone", ["stone", "pedra", "piedra"], "#8b8c92", "#8b8c92", "speck", "speck", {hard: 1.6, drop: "cobble", tool: "pick", level: 1, land: true}],
+  [4, "sand", ["sand", "areia", "arena"], "#e3d29a", "#e3d29a", "speck", "speck", {hard: 0.5, tool: "shovel", land: true, falls: true}],
+  [5, "water", ["water", "água", "agua"], "#2f7fc4", "#2f7fc4", "water", "water", {hard: 99, liquid: true, thin: true, see: true}],
+  [6, "log", ["log", "tronco", "tronco"], "#a98250", "#6b4a2b", "rings", "bark", {hard: 1.4, tool: "axe"}],
+  [7, "leaves", ["leaves", "folhas", "hojas"], "#4d8a35", "#4d8a35", "leaves", "leaves", {hard: 0.25, drop: "", lucky: "apple"}],
+  [8, "planks", ["planks", "tábuas", "tablas"], "#b98a53", "#b98a53", "plank", "plank", {hard: 1.2, tool: "axe"}],
+  [9, "brick", ["bricks", "tijolos", "ladrillos"], "#a94b3a", "#a94b3a", "brick", "brick", {hard: 1.8, tool: "pick", level: 1}],
+  [10, "glass", ["glass", "vidro", "vidrio"], "#cfe8f2", "#cfe8f2", "glass", "glass", {hard: 0.3, drop: "", see: true}],
+  [11, "cobble", ["cobblestone", "pedregulho", "adoquín"], "#83848a", "#83848a", "cobble", "cobble", {hard: 1.7, tool: "pick", level: 1}],
+  [12, "snow", ["snow", "neve", "nieve"], "#f3f8fc", "#f3f8fc", "wool", "wool", {hard: 0.3, tool: "shovel", land: true}],
+  [13, "ice", ["ice", "gelo", "hielo"], "#a9d6f2", "#a9d6f2", "metal", "metal", {hard: 0.6, tool: "pick", slip: true, drop: ""}],
+  [14, "lava", ["lava", "lava", "lava"], "#ff7a1c", "#ff7a1c", "lava", "lava", {hard: 99, liquid: true, thin: true, light: [1.5, 0.62, 0.2], burns: true}],
+  [15, "coal_ore", ["coal ore", "minério de carvão", "mineral de carbón"], "#2a2a2e", "#2a2a2e", "ore", "ore", {hard: 2, drop: "coal", tool: "pick", level: 1}],
+  [16, "iron_ore", ["iron ore", "minério de ferro", "mineral de hierro"], "#d9a07c", "#d9a07c", "ore", "ore", {hard: 2.4, drop: "iron", tool: "pick", level: 2}],
+  [17, "gold_ore", ["gold ore", "minério de ouro", "mineral de oro"], "#f4c531", "#f4c531", "ore", "ore", {hard: 2.6, drop: "gold", tool: "pick", level: 3}],
+  [18, "diamond_ore", ["diamond ore", "minério de diamante", "mineral de diamante"], "#55e0dc", "#55e0dc", "ore", "ore", {hard: 3, drop: "diamond", tool: "pick", level: 3}],
+  [19, "obsidian", ["obsidian", "obsidiana", "obsidiana"], "#2a2140", "#2a2140", "metal", "metal", {hard: 8, tool: "pick", level: 4}],
+  [20, "clay", ["clay", "argila", "arcilla"], "#a3a9b8", "#a3a9b8", "wool", "wool", {hard: 0.6, tool: "shovel", land: true}],
+  [21, "gravel", ["gravel", "cascalho", "grava"], "#8d8783", "#8d8783", "cobble", "speck", {hard: 0.6, tool: "shovel", land: true, falls: true}],
+  [22, "white", ["white wool", "lã branca", "lana blanca"], "#f2f2f0", "#f2f2f0", "wool", "wool", {hard: 0.5}],
+  [23, "red", ["red wool", "lã vermelha", "lana roja"], "#d23a3a", "#d23a3a", "wool", "wool", {hard: 0.5}],
+  [24, "orange", ["orange wool", "lã laranja", "lana naranja"], "#f08a24", "#f08a24", "wool", "wool", {hard: 0.5}],
+  [25, "yellow", ["yellow wool", "lã amarela", "lana amarilla"], "#f4cf3a", "#f4cf3a", "wool", "wool", {hard: 0.5}],
+  [26, "green", ["green wool", "lã verde", "lana verde"], "#4aa84a", "#4aa84a", "wool", "wool", {hard: 0.5}],
+  [27, "blue", ["blue wool", "lã azul", "lana azul"], "#3b6fd8", "#3b6fd8", "wool", "wool", {hard: 0.5}],
+  [28, "purple", ["purple wool", "lã roxa", "lana morada"], "#8a4bd0", "#8a4bd0", "wool", "wool", {hard: 0.5}],
+  [29, "pink", ["pink wool", "lã rosa", "lana rosa"], "#f08fb8", "#f08fb8", "wool", "wool", {hard: 0.5}],
+  [30, "black", ["black wool", "lã preta", "lana negra"], "#26262c", "#26262c", "wool", "wool", {hard: 0.5}],
+  [31, "brown", ["brown wool", "lã marrom", "lana marrón"], "#7a4e2a", "#7a4e2a", "wool", "wool", {hard: 0.5}],
+  [32, "gray", ["gray wool", "lã cinza", "lana gris"], "#8a8d94", "#8a8d94", "wool", "wool", {hard: 0.5}],
+  [33, "lamp", ["lamp", "luminária", "lámpara"], "#ffe39a", "#ffe39a", "glow", "glow", {hard: 0.4, light: [1.5, 1.25, 0.8]}],
+  [34, "workbench", ["workbench", "mesa de trabalho", "mesa de trabajo"], "#b07d45", "#94683a", "bench", "plank", {hard: 1.4, tool: "axe", use: "bench"}],
+  [35, "cactus", ["cactus", "cacto", "cactus"], "#6fa83f", "#4c8a36", "speck", "bark", {hard: 0.5, hurts: 1}],
+  [36, "pumpkin", ["pumpkin", "abóbora", "calabaza"], "#d9822b", "#e08a2a", "rings", "bark", {hard: 0.8, tool: "axe"}],
+  [37, "asphalt", ["asphalt", "asfalto", "asfalto"], "#4a4d55", "#4a4d55", "speck", "speck", {hard: 1.6, tool: "pick", level: 1}],
+  [38, "sidewalk", ["concrete", "concreto", "hormigón"], "#b9bcc2", "#b9bcc2", "check", "speck", {hard: 1.6, tool: "pick", level: 1}],
+  [39, "marble", ["marble", "mármore", "mármol"], "#eceae6", "#eceae6", "check", "metal", {hard: 1.6, tool: "pick", level: 1}],
+  [40, "metal", ["iron block", "bloco de ferro", "bloque de hierro"], "#cfd3da", "#cfd3da", "metal", "metal", {hard: 3, tool: "pick", level: 2}],
+  [41, "gold_block", ["gold block", "bloco de ouro", "bloque de oro"], "#f5cc3c", "#f5cc3c", "metal", "metal", {hard: 3, tool: "pick", level: 3}],
+  [42, "diamond_block", ["diamond block", "bloco de diamante", "bloque de diamante"], "#5fe3de", "#5fe3de", "metal", "metal", {hard: 4, tool: "pick", level: 3}],
+  [43, "flower", ["flower", "flor", "flor"], "#e5484d", "#e5484d", "flower", "flower", {hard: 0.05, thin: true, see: true, cross: true}],
+  [44, "blue_flower", ["blue flower", "flor azul", "flor azul"], "#5b7cf0", "#5b7cf0", "flower", "flower", {hard: 0.05, thin: true, see: true, cross: true}],
+  [45, "weeds", ["tall grass", "capim", "pasto alto"], "#5f9e3c", "#5f9e3c", "blades", "blades", {hard: 0.05, thin: true, see: true, cross: true, drop: ""}],
+  [46, "torch", ["torch", "tocha", "antorcha"], "#ffd27a", "#ffd27a", "torch", "torch", {hard: 0.05, thin: true, see: true, cross: true, light: [1.4, 0.95, 0.5]}],
+  [47, "tnt", ["dynamite", "dinamite", "dinamita"], "#cf3a30", "#cf3a30", "boom", "boom", {hard: 0.1, use: "boom"}],
+  [48, "crate", ["crate", "caixote", "caja"], "#b5894f", "#b5894f", "crate", "crate", {hard: 1, tool: "axe"}],
+  [49, "hay", ["hay", "feno", "heno"], "#d8b13e", "#d8b13e", "rings", "bark", {hard: 0.5, tool: "shovel"}],
+  [50, "bedrock", ["bedrock", "rocha do fundo", "roca madre"], "#3a3b42", "#3a3b42", "cobble", "cobble", {hard: 1e9, drop: ""}],
+  [51, "pine", ["pine leaves", "folhas de pinheiro", "hojas de pino"], "#2f6b46", "#2f6b46", "leaves", "leaves", {hard: 0.25, drop: ""}],
+  [52, "blossom", ["blossom", "folhas de cerejeira", "hojas de cerezo"], "#f3a8c6", "#f3a8c6", "leaves", "leaves", {hard: 0.25, drop: ""}],
+  [53, "stone_brick", ["stone bricks", "tijolos de pedra", "ladrillos de piedra"], "#8f9097", "#8f9097", "brick", "brick", {hard: 1.8, tool: "pick", level: 1}],
+  [54, "sandstone", ["sandstone", "arenito", "arenisca"], "#d8c283", "#d8c283", "check", "plank", {hard: 1.2, tool: "pick", level: 1}],
+  [55, "moon", ["moon ground", "solo lunar", "suelo lunar"], "#b4b5bd", "#a3a4ad", "speck", "speck", {hard: 1, tool: "shovel", land: true}],
+  [56, "neon", ["neon", "neon", "neón"], "#41e0ff", "#41e0ff", "glow", "glow", {hard: 0.4, light: [0.3, 1.1, 1.4]}],
+  # electricity
+  [60, "wire", ["wire", "fio", "cable"], "#7a1f1f", "#7a1f1f", "wire", "wire", {hard: 0.05, flat: true, thin: true, see: true, wire: true}],
+  [61, "lever", ["lever", "alavanca", "palanca"], "#8b8c92", "#8b8c92", "speck", "speck", {hard: 0.2, small: [0.3, 0.3, 0.36], thin: true, see: true, use: "lever"}],
+  [62, "button", ["button", "botão", "botón"], "#c94f3c", "#c94f3c", "plain", "plain", {hard: 0.2, small: [0.3, 0.3, 0.14], thin: true, see: true, use: "button"}],
+  [63, "battery", ["battery", "bateria", "batería"], "#c93434", "#c93434", "metal", "metal", {hard: 1, power: 15}],
+  [64, "bulb", ["light bulb", "lâmpada", "bombilla"], "#7d6a4a", "#7d6a4a", "crate", "crate", {hard: 0.4}],
+  [65, "bulb_on", ["light bulb on", "lâmpada acesa", "bombilla encendida"], "#ffd98a", "#ffd98a", "glow", "glow", {hard: 0.4, drop: "bulb", light: [1.6, 1.3, 0.8], hidden: true}],
+  [66, "gate", ["automatic door", "porta automática", "puerta automática"], "#aab0bb", "#aab0bb", "gate", "gate", {hard: 2, tool: "pick"}],
+  [67, "gate_open", ["open door", "porta aberta", "puerta abierta"], "#aab0bb", "#aab0bb", "gate", "gate", {hard: 2, drop: "gate", flat: true, thin: true, see: true, hidden: true}],
+  [68, "plate", ["pressure plate", "placa de pressão", "placa de presión"], "#9a9ba3", "#9a9ba3", "speck", "speck", {hard: 0.3, small: [0.8, 0.8, 0.08], thin: true, see: true}],
+  [69, "piston", ["piston", "pistão", "pistón"], "#8b8c92", "#8b8c92", "piston", "piston", {hard: 1.4, tool: "pick"}],
+  [70, "piston_up", ["piston up", "pistão esticado", "pistón estirado"], "#8b8c92", "#8b8c92", "piston", "piston", {hard: 1.4, drop: "piston", hidden: true}],
+  [71, "piston_top", ["top of the piston", "ponta do pistão", "punta del pistón"], "#b98f59", "#b98f59", "plank", "plank", {hard: 1e9, drop: "", hidden: true}],
+  [72, "music", ["music block", "bloco musical", "bloque musical"], "#8a5a34", "#8a5a34", "note", "note", {hard: 0.8, tool: "axe", use: "note"}],
+  [73, "not_gate", ["inverter torch", "tocha inversora", "antorcha inversora"], "#ff5a4a", "#ff5a4a", "torch", "torch", {hard: 0.05, thin: true, see: true, cross: true, invert: true}],
+  [74, "power_ore", ["electric ore", "minério elétrico", "mineral eléctrico"], "#e03a3a", "#e03a3a", "ore", "ore", {hard: 2.4, drop: "wire", many: 4, tool: "pick", level: 2}],
+]
+
+let T3 = [["wood", ["wooden", "de madeira", "de madera"], "#a2824e", 1, 2, 60, 0], ["stone", ["stone", "de pedra", "de piedra"], "#8e8e94", 2, 4, 132, 1], ["iron", ["iron", "de ferro", "de hierro"], "#e4e6ea", 3, 6, 251, 2], ["gold", ["golden", "de ouro", "de oro"], "#f5cf3a", 1, 12, 33, 0], ["diamond", ["diamond", "de diamante", "de diamante"], "#5ae6dc", 4, 8, 1562, 3]]
+let KINDS = [["pick", ["pickaxe", "picareta", "pico"], 2], ["axe", ["axe", "machado", "hacha"], 4], ["shovel", ["shovel", "pá", "pala"], 1], ["sword", ["sword", "espada", "espada"], 5]]
+let LOOSE = [
+  ["coal", ["coal", "carvão", "carbón"], "#2b2b2f"], ["iron", ["iron bar", "barra de ferro", "lingote de hierro"], "#d8dade"], ["gold", ["gold bar", "barra de ouro", "lingote de oro"], "#f5cf3a"], ["diamond", ["diamond", "diamante", "diamante"], "#5ae6dc"],
+  ["stick", ["stick", "graveto", "palo"], "#7a5a34"], ["apple", ["apple", "maçã", "manzana"], "#d8302a", 4], ["bread", ["bread", "pão", "pan"], "#c98b45", 5], ["meat", ["meat", "carne", "carne"], "#d9695c", 3], ["roast", ["roast meat", "carne assada", "carne asada"], "#9a4f2c", 8], ["egg", ["egg", "ovo", "huevo"], "#f3e6cf", 2], ["key", ["key", "chave", "llave"], "#f0c234"], ["coin", ["coin", "moeda", "moneda"], "#ffc93c"], ["gem", ["gem", "joia", "gema"], "#c45cf0"], ["potion", ["potion", "poção", "poción"], "#e05a8a", 10],
+]
+
+pub let BLOCKS = {}     # by name
+pub let ITEMS = {}      # everything that fits in a hand, blocks too
+let NAMES = {}
+let plain = s => str(s ?? "").toLowerCase().normalize("NFD").replace(RegExp("[\u0300-\u036f]", "g"), "").trim()
+fn known(key, names) { for n in [key, ...names] { if NAMES[plain(n)] == nil { NAMES[plain(n)] = key } } }
+for r in ROWS {
+  let b = {id: r[0], key: r[1], names: r[2], color: r[3], side: r[4], ...r[7]}
+  b.top_rgb = rgb(r[3])
+  b.side_rgb = rgb(r[4])
+  b.top_look = LOOKS[r[5]]
+  b.side_look = LOOKS[r[6]]
+  b.solid = b.thin != true
+  b.drop = r[7].drop ?? r[1]
+  BLOCKS[r[1]] = b
+  if b.hidden != true { ITEMS[r[1]] = {key: r[1], names: r[2], color: r[3], block: b, most: 64} }
+  known(r[1], r[2])
+}
+for l in LOOSE {
+  ITEMS[l[0]] = {key: l[0], names: l[1], color: l[2], food: l.at(3), most: 64}
+  known(l[0], l[1])
+}
+for k in KINDS { for m in T3 {
+  let key = "{m[0]}_{k[0]}"
+  let names = ["{m[1][0]} {k[1][0]}", "{k[1][1]} {m[1][1]}", "{k[1][2]} {m[1][2]}"]
+  ITEMS[key] = {key: key, names: names, color: m[2], tool: k[0], level: m[3], fast: k[0] == "sword" ? 1.5 : m[4], uses: m[5], hurts: k[2] + m[6], most: 1}
+  known(key, names)
+} }
+
+# The blocks of a project: the ones above and those that people drew. own: [{name, color, side, look, hard, light, pics}]
+pub class Tiles {
+  fn init(own = []) {
+    self.by_id = Array.from({length: 256}, () => nil)
+    self.own = {}
+    self.drawn = false
+    self.sheet = nil
+    self.list = own ?? []
+    self.solid = new Uint8Array(256)
+    self.see = new Uint8Array(256)
+    self.liquid = new Uint8Array(256)
+    for k, b in BLOCKS { self.add(b) }
+    for i, o in own ?? [] {
+      let c = o.color ?? "#c0c0c0"
+      let look = LOOKS[o.look ?? "speck"] ?? 1
+      let b = {id: 100 + i, key: o.name, names: [o.name, o.name, o.name], color: c, side: o.side ?? c, top_rgb: rgb(c), side_rgb: rgb(o.side ?? c), top_look: look, side_look: LOOKS[o.side_look ?? o.look ?? "speck"] ?? look, hard: o.hard ?? 1, drop: o.name, solid: o.thin != true, thin: o.thin == true, see: o.look == "glass" or o.thin == true, own: true}
+      if o.glow == true {
+        let l = rgb(c)
+        b.light = l.map(v => v / 190)
+        b.top_look = LOOKS.glow
+        b.side_look = LOOKS.glow
+      }
+      # drawings of 16 x 16 dots, made in the editor of the world: they go to one picture with all of them
+      if o.pics != nil and i < 80 {
+        b.top_look = LOOKS.pic
+        b.side_look = LOOKS.pic
+        b.slot = i * 3
+        self.drawn = true
+      }
+      self.own[o.name] = b
+      self.add(b)
+    }
+  }
+  fn add(b) {
+    self.by_id[b.id] = b
+    self.solid[b.id] = b.solid ? 1 : 0
+    # what lets the neighbor be seen: glass, plants, water
+    self.see[b.id] = (b.see == true or b.liquid == true or b.small != nil or b.flat == true) ? 1 : 0
+    self.liquid[b.id] = b.liquid == true ? 1 : 0
+  }
+  # One picture of 256 x 256 with the drawings of the blocks that people made: {cv, rev, dots}
+  fn atlas() {
+    if not self.drawn { return nil }
+    if self.sheet == nil {
+      let cv = document.createElement("canvas")
+      cv.width = 256
+      cv.height = 256
+      let c = cv.getContext("2d")
+      for i, o in self.list { if o.pics != nil and i < 80 {
+        for f, face in ["top", "side", "low"] {
+          let dots = o.pics[face] ?? o.pics.side ?? o.pics.top ?? []
+          let slot = i * 3 + f
+          for n, color in dots { if color != nil and color != "" {
+            c.fillStyle = color
+            c.fillRect(slot % 16 * 16 + n % 16, floor(slot / 16) * 16 + floor(n / 16), 1, 1)
+          } }
+        }
+      } }
+      self.sheet = {cv: cv, rev: 1, dots: true}
+    }
+    return self.sheet
+  }
+  # Any name in any of the three languages. 0 is air
+  fn id(name) {
+    if is_int(name) { return self.by_id[name] != nil ? name : 0 }
+    let s = str(name ?? "")
+    if self.own[s] != nil { return self.own[s].id }
+    let b = BLOCKS[s] ?? BLOCKS[NAMES[plain(s)] ?? ""]
+    return b == nil ? 0 : b.id
+  }
+  fn at(id) = self.by_id[id]
+  fn key(id) = self.by_id[id]?.key ?? "air"
+  fn item(name) {
+    let s = str(name ?? "")
+    let o = self.own[s]
+    if o != nil { return {key: o.key, names: o.names, color: o.color, block: o, most: 64} }
+    return ITEMS[s] ?? ITEMS[NAMES[plain(s)] ?? ""]
+  }
+}
+# The name that people read, in their language: 0 English, 1 Portuguese, 2 Spanish.
+pub fn title_of(x, lang) = x == nil ? "" : x.names[lang] ?? x.names[0]
+
+# ---------- recipes ----------
+# rows of a square of up to 3 x 3, with the names of the things. "_" is an empty place
+pub let RECIPES = [
+  [["log"], "planks", 4], [["planks", "planks"], "stick", 4], [["planks planks", "planks planks"], "workbench", 1], [["coal", "stick"], "torch", 4],
+  [["stone stone", "stone stone"], "stone_brick", 4], [["sand sand", "sand sand"], "sandstone", 2], [["cobble cobble", "cobble cobble"], "stone", 2], [["clay clay", "clay clay"], "brick", 4],
+  [["planks planks planks", "planks _ planks", "planks planks planks"], "crate", 1], [["sand coal sand", "coal sand coal", "sand coal sand"], "tnt", 1], [["sand", "coal"], "glass", 2],
+  [["iron iron iron", "iron iron iron", "iron iron iron"], "metal", 1], [["gold gold gold", "gold gold gold", "gold gold gold"], "gold_block", 1], [["diamond diamond diamond", "diamond diamond diamond", "diamond diamond diamond"], "diamond_block", 1],
+  [["metal"], "iron", 9], [["gold_block"], "gold", 9], [["diamond_block"], "diamond", 9], [["meat", "coal"], "roast", 1], [["hay hay hay"], "bread", 2],
+  [["torch torch", "torch torch"], "lamp", 1], [["wire", "stick"], "not_gate", 1], [["stick", "cobble"], "lever", 1], [["stone"], "button", 1], [["stone stone"], "plate", 1],
+  [["_ wire _", "wire torch wire", "_ wire _"], "bulb", 1], [["wire wire wire", "wire wire wire", "wire wire wire"], "battery", 1], [["battery"], "wire", 9],
+  [["planks planks planks", "cobble iron cobble", "cobble wire cobble"], "piston", 1], [["iron iron", "iron iron", "iron iron"], "gate", 2], [["planks planks planks", "planks wire planks", "planks planks planks"], "music", 1],
+]
+let MATTER = {wood: "planks", stone: "cobble", iron: "iron", gold: "gold", diamond: "diamond"}
+for m in T3 {
+  let x = MATTER[m[0]]
+  RECIPES.push([["{x} {x} {x}", "_ stick _", "_ stick _"], "{m[0]}_pick", 1], [["{x} {x}", "{x} stick", "_ stick"], "{m[0]}_axe", 1], [[x, "stick", "stick"], "{m[0]}_shovel", 1], [[x, x, "stick"], "{m[0]}_sword", 1])
+}
+# A square of names (nil is empty) without the empty rows and columns around it, as a text.
+pub fn tidy(rows) {
+  let g = rows.map(r => (is_list(r) ? r : str(r).trim().split(RegExp("[ ,]+"))).map(x => x == nil or x == "_" or x == "" ? nil : x))
+  let wide = Math.max(0, ...g.map(r => r.length))
+  let full = g.filter(r => r.some(x => x != nil))
+  let first = g.findIndex(r => r.some(x => x != nil))
+  let last = g.findLastIndex(r => r.some(x => x != nil))
+  if full.length == 0 { return "" }
+  let body = g.slice(first, last + 1)
+  let used = [i for i in 0..wide if body.some(r => r.at(i) != nil)]
+  let [a, b] = [used[0], used.at(-1)]
+  return body.map(r => [r.at(i) ?? "_" for i in a..b + 1].join(" ")).join("/")
+}
+pub fn make(rows, recipes) {
+  let t = tidy(rows)
+  if t == "" { return nil }
+  let turned = t.split("/").map(r => r.split(" ").reverse().join(" ")).join("/")
+  for r in recipes {
+    let k = tidy(r[0])
+    if k == t or k == turned { return {item: r[1], n: r[2]} }
+  }
+  return nil
+}
+# How long it takes to break a block with what is in the hand, and if it gives something.
+pub fn mining(b, item) {
+  if b == nil { return {secs: 0, gives: false} }
+  let right = item?.tool != nil and item.tool == b.tool
+  let gives = b.level == nil or (right and item.level >= b.level)
+  return {secs: b.hard / (right ? item.fast : 1) * (gives ? 1 : 2.4), gives: gives}
+}

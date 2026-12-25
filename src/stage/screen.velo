@@ -8,11 +8,12 @@ use "./engine" { Game }
 use "./sound" { Player }
 use "./synth" { make_sound }
 use "./art" { load_pictures }
+use "./deep/hud" { DEEP_STYLE }
 use "./menus" { Menus }
 
-pub let SCREEN = r"""
+pub let SCREEN = DEEP_STYLE + r"""
 .st{position:relative;overflow:hidden;background:#fff;touch-action:none;user-select:none;-webkit-user-select:none;margin:auto;container-type:size}
-.st>canvas{display:block;width:100%;height:100%;outline:0}
+.st>canvas{display:block;width:100%;height:100%;outline:0}.st>canvas:not(.st-deep){position:relative}.st>canvas[hidden]{display:none}
 .st .st-vals[hidden]{display:none}.st .st-vals{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .st .st-val{position:absolute;display:flex;align-items:center;gap:6px;font:600 12px/1 "Atkinson Hyperlegible",system-ui,sans-serif;color:#1c2230;background:#ffffffee;border:1px solid #1c223030;border-radius:8px;padding:4px 5px 4px 8px;white-space:nowrap}
 .st .st-val b{background:var(--c,#d9622b);color:#fff;border-radius:5px;padding:3px 7px;min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
@@ -63,6 +64,8 @@ pub class Screen {
     self.game = nil
     self.project = nil
     self.canvas = tag("canvas")
+    self.deep_canvas = nil
+    self.lens = nil
     self.canvas.tabIndex = 0
     self.canvas.setAttribute("role", "img")
     self.vals = tag("div", "st-vals")
@@ -82,6 +85,9 @@ pub class Screen {
       focus: () => self.canvas.focus?.({preventScroll: true}),
       click: () => self.audio.play(self.audio.keep("menu/click", () => self.audio.from_points(make_sound(CLICK))), {volume: 45}),
     })
+    # what 3D worlds put over the stage: the bag, the stick for fingers
+    self.over = tag("div", "st-over")
+    el.append(self.over)
     self.stop_button = tag("button", "st-stop", [svg_of(PAUSE)])
     self.stop_button.type = "button"
     self.stop_button.hidden = true
@@ -116,12 +122,16 @@ pub class Screen {
   }
   fn fresh_game() {
     let o = self.opts
+    self.game?.deep_?.end()
+    if self.deep_canvas != nil { self.deep_canvas.hidden = true }
+    self.over.replaceChildren()
     self.game = Game(self.project, {
       canvas: self.canvas, audio: self.audio, looks: self.looks, kept: o.kept ?? {}, keep: o.keep, error: o.error, drawn: o.drawn, want: o.want,
       ended: () => {
         self.stop()
         o.ended?.()
       },
+      clear: o.pick != nil or (self.project.ext ?? []).some(x => ["deep", "folk", "town", "bot"].includes(x)) or (self.project.scenes ?? []).some(s => s.world != nil), lens: () => self.lens, layer: lens => self.layer(lens), over: x => self.over.append(x), deep_on: on => { if self.deep_canvas != nil { self.deep_canvas.hidden = not on } },
       again: home => self.again(home), close: () => self.close(), phase: o.phase,
       asking: (text, done) => self.ask(text, done),
       sharp: () => self.sharp,
@@ -136,6 +146,15 @@ pub class Screen {
     self.vals.replaceChildren()
     self.val_els = new Map()
     self.fit()
+  }
+  # The picture of a 3D world lives under the canvas of the actors.
+  fn layer(lens) {
+    self.lens = lens
+    if not Object.is(self.deep_canvas, lens.canvas) {
+      self.deep_canvas = lens.canvas
+      self.el.insertBefore(lens.canvas, self.canvas)
+    }
+    self.deep_canvas.hidden = false
   }
   # home: begin at the first menu, when there is one. fresh: forget what was chosen in the menus
   async fn play(programs, home = true, fresh = true) {
@@ -196,6 +215,19 @@ pub class Screen {
     self.game?.stop()
     if self.pad != nil { self.pad.hidden = true }
   }
+  # What shows now, as one picture.
+  fn picture() {
+    let g = self.game
+    if g.deep_?.on != true { return self.canvas.toDataURL("image/png") }
+    g.draw()
+    let cv = tag("canvas")
+    cv.width = self.canvas.width
+    cv.height = self.canvas.height
+    let c = cv.getContext("2d")
+    if self.deep_canvas != nil { c.drawImage(self.deep_canvas, 0, 0, cv.width, cv.height) }
+    c.drawImage(self.canvas, 0, 0)
+    return cv.toDataURL("image/png")
+  }
   # Back to how the project is.
   fn reset() {
     self.stop()
@@ -224,8 +256,12 @@ pub class Screen {
   fn listen() {
     let c = self.canvas
     c.addEventListener("pointerdown", e => {
-      if self.game == nil or e.button > 0 { return nil }
+      if self.game == nil or (e.button > 0 and self.game.deep_?.on != true) { return nil }
       c.focus({preventScroll: true})
+      if self.game.running and self.game.deep_?.hud.pointer("down", e, c) == true {
+        e.preventDefault()
+        return nil
+      }
       try { c.setPointerCapture(e.pointerId) } catch x { x }
       let [x, y] = self.place(e)
       if self.game.running { self.game.press(x, y) } else { self.opts.pick?.("down", x, y) }
@@ -233,15 +269,19 @@ pub class Screen {
     })
     c.addEventListener("pointermove", e => {
       if self.game == nil { return nil }
+      if self.game.running and self.game.deep_?.hud.pointer("move", e, c) == true { return nil }
       let [x, y] = self.place(e)
       if self.game.running { self.game.drag(x, y) } else { self.opts.pick?.("move", x, y) }
     })
     for n in ["pointerup", "pointercancel"] {
       c.addEventListener(n, e => {
         if self.game == nil { return nil }
+        if self.game.running and self.game.deep_?.hud.pointer("up", e, c) == true { return nil }
         if self.game.running { self.game.release() } else { self.opts.pick?.("up", 0, 0) }
       })
     }
+    c.addEventListener("contextmenu", e => { if self.game?.deep_?.on == true { e.preventDefault() } })
+    c.addEventListener("wheel", e => { if self.game?.running == true and self.game.deep_?.hud.pointer("wheel", e, c) == true { e.preventDefault() } }, {passive: false})
     window.addEventListener("keydown", e => {
       if self.game?.running != true or e.ctrlKey or e.metaKey or e.altKey { return nil }
       if e.key == "Escape" and not e.repeat and self.menus.escape() {

@@ -1,0 +1,438 @@
+# How each kind of world is made. A world is made column by column, so it can grow to any side.
+use "./tiles" { BLOCKS }
+use "./noise" { dice, dice3, wave, hills, wave3 }
+
+pub let TALL = 64
+
+pub let SEA = 16
+let id = k => BLOCKS[k].id
+let [GRASS, DIRT, STONE, SAND, WATER, LOG, LEAVES] = [1, 2, 3, 4, 5, 6, 7]
+
+# kinds of land, with names for people. ready: a whole place, with an end
+pub let LANDS = [
+  {id: "hills", names: ["hills", "colinas", "colinas"]}, {id: "flat", names: ["flat", "plano", "plano"]}, {id: "mountains", names: ["mountains", "montanhas", "montañas"]},
+  {id: "forest", names: ["forest", "floresta", "bosque"]}, {id: "island", names: ["island", "ilha", "isla"]}, {id: "desert", names: ["desert", "deserto", "desierto"]},
+  {id: "snow", names: ["snow", "neve", "nieve"]}, {id: "caves", names: ["deep caves", "cavernas profundas", "cuevas profundas"]}, {id: "sky", names: ["islands in the sky", "ilhas no céu", "islas en el cielo"]},
+  {id: "volcano", names: ["volcano", "vulcão", "volcán"]}, {id: "empty", names: ["empty", "vazio", "vacío"]},
+  {id: "city", ready: true, names: ["city (streets and buildings)", "cidade (ruas e prédios)", "ciudad (calles y edificios)"]}, {id: "arena", ready: true, names: ["battle arena", "arena de batalha", "arena de batalla"]},
+  {id: "maze", ready: true, names: ["maze", "labirinto", "laberinto"]}, {id: "obby", ready: true, names: ["platforms in the air", "plataformas no ar", "plataformas en el aire"]},
+  {id: "castle", ready: true, names: ["castle with walls", "castelo com muralhas", "castillo con murallas"]}, {id: "field", ready: true, names: ["soccer field", "campo de futebol", "campo de fútbol"]},
+  {id: "track", ready: true, names: ["race track", "pista de corrida", "pista de carreras"]}, {id: "moon", names: ["moon with craters", "lua com crateras", "luna con cráteres"]},
+]
+
+# The land in one place: {h: the highest block, top, under, sea}. The rest of the column comes from it.
+fn natural(kind, seed, half) {
+  let far = (x, z) => Math.hypot(x, z) / Math.max(8, half)
+  if kind == "flat" or kind == "empty" { return (x, z) => ({h: 9, top: GRASS, under: DIRT, sea: -1}) }
+  if kind == "mountains" {
+    return (x, z) => {
+      let k = hills(x / 46, z / 46, seed)
+      let r = 1 - Math.abs(hills(x / 60 + 40, z / 60, seed + 9) * 2 - 1)
+      let h = floor(10 + k * 16 + Math.pow(r, 3) * 34 * k)
+      return {h: Math.min(h, 58), top: h > 40 ? 12 : (h > 33 ? STONE : (h <= SEA ? SAND : GRASS)), under: h > 33 ? STONE : (h <= SEA ? SAND : DIRT), sea: SEA}
+    }
+  }
+  if kind == "island" {
+    return (x, z) => {
+      let d = far(x, z)
+      let h = floor(8 + (1 - Math.pow(Math.min(1.15, d * 1.25), 2)) * 14 + hills(x / 22, z / 22, seed) * 9 - 2)
+      return {h: Math.max(4, h), top: h <= SEA + 1 ? SAND : GRASS, under: h <= SEA + 1 ? SAND : DIRT, sea: SEA}
+    }
+  }
+  if kind == "desert" {
+    return (x, z) => ({h: floor(16 + hills(x / 40, z / 40, seed) * 10 + Math.abs(Math.sin(x / 9 + wave(x / 20, z / 20, seed) * 5)) * 1.6), top: SAND, under: 54, sea: -1})
+  }
+  if kind == "snow" {
+    return (x, z) => {
+      let h = floor(11 + hills(x / 38, z / 38, seed) * 18)
+      return {h: h, top: h <= SEA ? 21 : 12, under: DIRT, sea: SEA, ice: true}
+    }
+  }
+  if kind == "caves" {
+    return (x, z) => ({h: floor(34 + hills(x / 40, z / 40, seed) * 10), top: GRASS, under: DIRT, sea: -1, caves: 2})
+  }
+  if kind == "sky" {
+    return (x, z) => {
+      let k = hills(x / 26, z / 26, seed) - 0.5 + (Math.hypot(x, z) < 9 ? 0.25 : 0)
+      return {h: k < 0.04 ? -1 : floor(28 + hills(x / 30, z / 30, seed + 5) * 9), low: 27 - floor(k * 44), top: GRASS, under: DIRT, sea: -1}
+    }
+  }
+  if kind == "volcano" {
+    return (x, z) => {
+      let d = far(x, z)
+      let cone = Math.max(0, 1 - d * 1.5)
+      let h = floor(9 + hills(x / 26, z / 26, seed) * 9 + cone * 34)
+      if cone > 0.8 { return {h: floor(9 + 0.8 * 34) - 3, top: 14, under: 19, sea: -1} }
+      return {h: h, top: cone > 0.35 ? 19 : (cone > 0.12 ? STONE : (h <= SEA - 2 ? SAND : GRASS)), under: STONE, sea: SEA - 2}
+    }
+  }
+  if kind == "moon" {
+    return (x, z) => {
+      var h = 18 + hills(x / 34, z / 34, seed) * 7
+      let gx = Math.floor(x / 24)
+      let gz = Math.floor(z / 24)
+      for a in -1..2 { for b in -1..2 {
+        if dice(gx + a, gz + b, seed + 3) < 0.6 {
+          let r = 4 + dice(gx + a, gz + b, seed + 4) * 7
+          let d = Math.hypot(x - (gx + a + 0.2 + dice(gx + a, gz + b, seed + 5) * 0.6) * 24, z - (gz + b + 0.2 + dice(gx + a, gz + b, seed + 6) * 0.6) * 24) / r
+          if d < 1 { h -= (1 - d * d) * r * 0.55 } else if d < 1.35 { h += (1.35 - d) * r * 0.45 }
+        }
+      } }
+      return {h: Math.max(3, floor(h)), top: 55, under: 55, sea: -1}
+    }
+  }
+  # hills and forest
+  let wild = kind == "forest" ? 8 : 13
+  return (x, z) => {
+    let h = floor(12 + hills(x / 44, z / 44, seed) * wild + (hills(x / 17, z / 17, seed + 77, 2) - 0.5) * 3)
+    return {h: h, top: h <= SEA ? SAND : GRASS, under: h <= SEA ? SAND : DIRT, sea: SEA}
+  }
+}
+# trees: how many of each 100 squares of 6 x 6 have one, and which
+let WOODS = {hills: [24, "oak"], mountains: [22, "pine"], forest: [86, "mixed"], island: [34, "palm"], desert: [16, "cactus"], snow: [34, "pine"], caves: [18, "oak"], sky: [40, "blossom"], volcano: [14, "oak"], flat: [0, "oak"], moon: [0, ""], empty: [0, ""]}
+
+pub class LandMaker {
+  fn init(kind, seed, size) {
+    self.kind = kind
+    self.ready = LANDS.find(l => l.id == kind)?.ready == true
+    self.seed = seed
+    self.half = size / 2
+    self.land = natural(self.ready ? "flat" : kind, seed, size / 2)
+    self.woods = self.ready ? [0, ""] : WOODS[kind] ?? [0, ""]
+    self.kept = new Map()
+  }
+  fn column(x, z) {
+    let k = (x + 40000) * 80000 + z + 40000
+    let had = self.kept.get(k)
+    if had != nil { return had }
+    if self.kept.size > 60000 { self.kept.clear() }
+    let c = self.land(x, z)
+    self.kept.set(k, c)
+    return c
+  }
+  # Fills a piece of 16 x 16. d: Uint8Array of 16 * 16 * TALL
+  fn fill(cx, cz, d: any) {
+    let sky = self.kind == "sky"
+    let wild = self.kind == "flat" or self.kind == "empty" or self.ready
+    for z in 0..16 { for x in 0..16 {
+      let wx = cx * 16 + x
+      let wz = cz * 16 + z
+      let c = self.column(wx, wz)
+      let low = c.low ?? 0
+      for y in Math.max(0, low)..c.h + 1 {
+        var b = STONE
+        if y == c.h { b = c.top } else if y > c.h - 4 { b = c.under } else if not wild {
+          let r = dice3(wx, y, wz, self.seed + 5)
+          # ores come in groups
+          let g = dice3(wx >> 1, y >> 1, wz >> 1, self.seed + 8)
+          if g > 0.965 and r > 0.35 { b = 15 }
+          else if g < 0.022 and r > 0.4 { b = 16 }
+          else if y < 18 and g > 0.5 and g < 0.51 and r > 0.4 { b = 17 }
+          else if y < 12 and g > 0.7 and g < 0.7055 and r > 0.35 { b = 18 }
+          else if y < 20 and g > 0.3 and g < 0.308 and r > 0.3 { b = 74 }
+        }
+        if y == 0 and not sky { b = 50 } else if not wild and not sky and y > 0 {
+          # tunnels: where two waves are in the middle at the same time
+          let deep = c.caves ?? 1
+          if (y < c.h - 3 or (deep > 1 and y < c.h + 1)) and (c.top != SAND or y < c.h - 5) {
+            let a = wave3(wx / 14, y / 9, wz / 14, self.seed + 21) - 0.5
+            let e = wave3(wx / 14 + 90, y / 9, wz / 14, self.seed + 43) - 0.5
+            if a * a + e * e < (deep > 1 ? 0.012 : 0.0052) { b = deep > 1 and y < 5 ? 14 : 0 }
+          }
+        }
+        d[y * 256 + z * 16 + x] = b
+      }
+      if c.sea > c.h {
+        for y in c.h + 1..c.sea + 1 { d[y * 256 + z * 16 + x] = WATER }
+        if c.ice == true { d[c.sea * 256 + z * 16 + x] = 13 }
+      } else if (c.top == GRASS) and not wild and c.h + 1 < TALL and d[c.h * 256 + z * 16 + x] == GRASS {
+        let r = dice(wx, wz, self.seed + 90)
+        if r < 0.05 { d[(c.h + 1) * 256 + z * 16 + x] = 45 } else if r > 0.988 { d[(c.h + 1) * 256 + z * 16 + x] = r > 0.994 ? 43 : 44 }
+      }
+    } }
+    if self.woods[0] > 0 { self.plant(cx, cz, d) }
+  }
+  # Trees of this piece and the branches of the neighbors.
+  fn plant(cx, cz, d: any) {
+    let [much, kind] = self.woods
+    let x0 = cx * 16
+    let z0 = cz * 16
+    let put = (x, y, z, b, soft) => {
+      if x < x0 or z < z0 or x >= x0 + 16 or z >= z0 + 16 or y < 1 or y >= TALL { return nil }
+      let i = y * 256 + (z - z0) * 16 + x - x0
+      if soft and d[i] != 0 and d[i] < 43 { return nil }
+      d[i] = b
+    }
+    for gx in Math.floor((x0 - 3) / 6)..Math.floor((x0 + 18) / 6) + 1 { for gz in Math.floor((z0 - 3) / 6)..Math.floor((z0 + 18) / 6) + 1 {
+      if dice(gx, gz, self.seed + 50) * 100 >= much { continue }
+      let x = gx * 6 + 1 + floor(dice(gx, gz, self.seed + 51) * 4)
+      let z = gz * 6 + 1 + floor(dice(gx, gz, self.seed + 52) * 4)
+      # room for people to begin
+      if Math.hypot(x, z) < 5 { continue }
+      let c = self.column(x, z)
+      if c.h < 1 or c.h <= c.sea or c.h > 46 or (c.top != GRASS and c.top != 12 and not (c.top == SAND and (kind == "cactus" or kind == "palm"))) { continue }
+      let r = dice(gx, gz, self.seed + 53)
+      var what = kind
+      if kind == "mixed" { what = r < 0.5 ? "oak" : (r < 0.75 ? "pine" : "blossom") }
+      let y = c.h
+      if what == "cactus" {
+        for i in 1..3 + floor(r * 2) { put(x, y + i, z, 35, false) }
+        continue
+      }
+      if what == "palm" {
+        let tall = 5 + floor(r * 3)
+        for i in 1..tall + 1 { put(x, y + i, z, LOG, false) }
+        for a in -3..4 {
+          let fall = Math.abs(a) > 2 ? -1 : 0
+          put(x + a, y + tall + 1 + fall, z, LEAVES, true)
+          put(x, y + tall + 1 + fall, z + a, LEAVES, true)
+          if Math.abs(a) < 3 {
+            put(x + a, y + tall + (Math.abs(a) > 1 ? 0 : 1), z + a, LEAVES, true)
+            put(x + a, y + tall + (Math.abs(a) > 1 ? 0 : 1), z - a, LEAVES, true)
+          }
+        }
+        continue
+      }
+      if what == "pine" {
+        let tall = 6 + floor(r * 4)
+        for i in 1..tall { put(x, y + i, z, LOG, false) }
+        for i in 2..tall + 2 {
+          let wide = i > tall ? 0 : ((tall - i) % 2 == 0 ? Math.min(3, 1 + floor((tall - i) / 3)) : Math.min(2, floor((tall - i) / 3)))
+          for a in -wide..wide + 1 { for b in -wide..wide + 1 { if (a != 0 or b != 0 or i >= tall) and Math.abs(a) + Math.abs(b) <= wide + (wide > 1 ? 1 : 0) { put(x + a, y + i, z + b, 51, true) } } }
+        }
+        continue
+      }
+      let green = what == "blossom" ? 52 : LEAVES
+      let tall = 4 + floor(r * 3)
+      for i in 1..tall + 1 { put(x, y + i, z, LOG, false) }
+      for i in tall - 1..tall + 3 {
+        let wide = i > tall ? 1 : 2
+        for a in -wide..wide + 1 { for b in -wide..wide + 1 {
+          if a == 0 and b == 0 and i <= tall { continue }
+          if Math.abs(a) == wide and Math.abs(b) == wide and (i > tall + 1 or dice3(x + a, y + i, z + b, self.seed) < 0.5) { continue }
+          put(x + a, y + i, z + b, green, true)
+        } }
+      }
+    } }
+  }
+}
+
+# ---------- whole places ----------
+# w: something with set(x, y, z, block) and box(x0, y0, z0, x1, y1, z1, block). Gives where people begin.
+pub fn place_ready(w, kind, seed, half) {
+  let set = (x, y, z, k) => w.set(x, y, z, k == "air" ? 0 : id(k))
+  let box = (a, b, c, d, e, f, k) => w.box(a, b, c, d, e, f, k == "air" ? 0 : id(k))
+  let g = 9
+  let r = n => dice(n, n * 7 + 3, seed)
+  if kind == "city" {
+    box(-half, g, -half, half - 1, g, half - 1, "asphalt")
+    let step = 18
+    var n = 0
+    let walls = ["brick", "sidewalk", "sandstone", "marble", "white", "stone_brick", "metal", "orange", "blue"]
+    for bx in Math.ceil(-half / step)..Math.floor(half / step) + 1 { for bz in Math.ceil(-half / step)..Math.floor(half / step) + 1 {
+      n += 1
+      let x = bx * step + 3
+      let z = bz * step + 3
+      box(x, g + 1, z, x + 12, g + 1, z + 12, "sidewalk")
+      if r(n) < 0.18 {
+        box(x + 1, g + 1, z + 1, x + 11, g + 1, z + 11, "grass")
+        for t in 0..3 {
+          let tx = x + 3 + t * 3
+          let tz = z + 3 + floor(r(n + t * 31) * 6)
+          box(tx, g + 2, tz, tx, g + 4, tz, "log")
+          box(tx - 1, g + 5, tz - 1, tx + 1, g + 6, tz + 1, "leaves")
+        }
+      } else {
+        let tall = 6 + floor(r(n + 90) * 7) * 4
+        let wall = walls[floor(r(n + 200) * walls.length)]
+        box(x + 1, g + 2, z + 1, x + 11, g + 1 + Math.min(tall, 44), z + 11, wall)
+        box(x + 2, g + 2, z + 2, x + 10, g + Math.min(tall, 44), z + 10, "air")
+        for y in 0..floor(Math.min(tall, 44) / 4) {
+          for i in 0..4 {
+            box(x + 2 + i * 3 - (i > 2 ? 0 : 0), g + 4 + y * 4, z + 1, x + 3 + i * 3 - (i == 3 ? 1 : 0), g + 5 + y * 4, z + 1, "glass")
+            box(x + 2 + i * 3, g + 4 + y * 4, z + 11, x + 3 + i * 3 - (i == 3 ? 1 : 0), g + 5 + y * 4, z + 11, "glass")
+            box(x + 1, g + 4 + y * 4, z + 2 + i * 3, x + 1, g + 5 + y * 4, z + 3 + i * 3 - (i == 3 ? 1 : 0), "glass")
+            box(x + 11, g + 4 + y * 4, z + 2 + i * 3, x + 11, g + 5 + y * 4, z + 3 + i * 3 - (i == 3 ? 1 : 0), "glass")
+          }
+        }
+        box(x + 5, g + 2, z + 1, x + 6, g + 3, z + 1, "air")
+        set(x + 6, g + 2, z + 6, "lamp")
+      }
+      for c in [[-1, -1], [13, 13]] {
+        box(x + c[0] + (c[0] < 0 ? 1 : -1), g + 2, z + c[1] + (c[1] < 0 ? 1 : -1), x + c[0] + (c[0] < 0 ? 1 : -1), g + 5, z + c[1] + (c[1] < 0 ? 1 : -1), "metal")
+        set(x + c[0] + (c[0] < 0 ? 1 : -1), g + 6, z + c[1] + (c[1] < 0 ? 1 : -1), "lamp")
+      }
+    } }
+    for x in -half..half { for b in Math.ceil(-half / step)..Math.floor(half / step) + 1 { if (x + 1000) % 4 < 2 {
+      set(x, g, b * step, "yellow")
+      set(b * step, g, x, "yellow")
+    } } }
+    return [1, g + 1, 1]
+  }
+  if kind == "arena" {
+    let R = Math.min(half - 3, 24)
+    for x in -R - 3..R + 4 { for z in -R - 3..R + 4 {
+      let d = Math.hypot(x, z)
+      if d < R { set(x, g, z, (x + z + 1000) % 2 == 0 ? "sandstone" : "sand") }
+      else if d < R + 1 { box(x, g + 1, z, x, g + 4, z, "stone_brick") }
+      else if d < R + 3 { box(x, g + 1, z, x, g + 5, z, "cobble"); if (x * 3 + z + 3000) % 4 < 2 { set(x, g + 6, z, "stone_brick") } }
+    } }
+    for a in 0..6 {
+      let x = round(Math.cos(a * Math.PI / 3) * R * 0.55)
+      let z = round(Math.sin(a * Math.PI / 3) * R * 0.55)
+      box(x, g + 1, z, x + 1, g + 3, z + 1, "stone_brick")
+      set(x, g + 4, z, "lamp")
+    }
+    return [0, g + 1, round(R * 0.7)]
+  }
+  if kind == "maze" {
+    let n = Math.max(5, floor((Math.min(half, 40) * 2 - 1) / 6))
+    let start = -floor(n * 6 / 2)
+    box(start, g, start, start + n * 6, g, start + n * 6, "stone_brick")
+    box(start, g + 1, start, start + n * 6, g + 4, start + n * 6, "cobble")
+    let seen = new Set(["0,0"])
+    let path = [[0, 0]]
+    var k = 0
+    let room = (a, b) => box(start + a * 6 + 1, g + 1, start + b * 6 + 1, start + a * 6 + 5, g + 4, start + b * 6 + 5, "air")
+    room(0, 0)
+    while path.length > 0 {
+      let [a, b] = path.at(-1)
+      let ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(w2 => a + w2[0] >= 0 and b + w2[1] >= 0 and a + w2[0] < n and b + w2[1] < n and not seen.has("{a + w2[0]},{b + w2[1]}"))
+      if ways.length == 0 {
+        path.pop()
+        continue
+      }
+      k += 1
+      let [dx, dz] = ways[floor(r(k) * ways.length)]
+      seen.add("{a + dx},{b + dz}")
+      path.push([a + dx, b + dz])
+      room(a + dx, b + dz)
+      let mx = start + a * 6 + 3 + dx * 3
+      let mz = start + b * 6 + 3 + dz * 3
+      box(mx - (dx == 0 ? 2 : 0), g + 1, mz - (dz == 0 ? 2 : 0), mx + (dx == 0 ? 2 : 0), g + 4, mz + (dz == 0 ? 2 : 0), "air")
+      if r(k + 500) < 0.35 { set(start + (a + dx) * 6 + 3, g, start + (b + dz) * 6 + 3, "lamp") }
+    }
+    box(start + n * 6 - 3, g, start + n * 6 - 3, start + n * 6 - 3, g, start + n * 6 - 3, "gold_block")
+    return [start + 3, g + 1, start + 3]
+  }
+  if kind == "obby" {
+    box(-half, 0, -half, half - 1, g, half - 1, "air")
+    box(-half, 0, -half, half - 1, 1, half - 1, "lava")
+    let colors = ["red", "orange", "yellow", "green", "blue", "purple", "pink"]
+    var x = 0
+    var z = half - 6
+    var y = 10
+    box(x - 2, y, z - 2, x + 2, y, z + 2, "marble")
+    let first = [x, y + 1, z]
+    var turn = 0.0
+    var n = 0
+    while n < 42 {
+      n += 1
+      turn += (r(n) - 0.5) * 1.3
+      let step = 3 + floor(r(n + 60) * 2)
+      let nx = round(x + Math.sin(turn) * step)
+      let nz = round(z - Math.cos(turn) * step)
+      if Math.abs(nx) > half - 4 or Math.abs(nz) > half - 4 {
+        turn += 1.2
+        continue
+      }
+      x = nx
+      z = nz
+      if y < 40 and r(n + 120) < 0.6 { y += 1 }
+      let s = r(n + 180) < 0.4 ? 0 : 1
+      box(x, y, z, x + s, y, z + s, colors[n % 7])
+      if n % 10 == 0 { box(x - 1, y, z - 1, x + 2, y, z + 2, "sidewalk"); set(x, y + 1, z, "torch") }
+    }
+    box(x - 2, y, z - 2, x + 2, y, z + 2, "gold_block")
+    return first
+  }
+  if kind == "castle" {
+    let R = Math.min(half - 6, 22)
+    for d in 0..3 {
+      box(-R - 3 + d, g, -R - 3 + d, R + 3 - d, g, -R - 3 + d, "water")
+      box(-R - 3 + d, g, R + 3 - d, R + 3 - d, g, R + 3 - d, "water")
+      box(-R - 3 + d, g, -R - 3 + d, -R - 3 + d, g, R + 3 - d, "water")
+      box(R + 3 - d, g, -R - 3 + d, R + 3 - d, g, R + 3 - d, "water")
+    }
+    for s in [-R, R] {
+      box(-R, g + 1, s, R, g + 6, s, "stone_brick")
+      box(s, g + 1, -R, s, g + 6, R, "stone_brick")
+      for i in -R..R + 1 { if (i + 1000) % 2 == 0 { set(i, g + 7, s, "stone_brick"); set(s, g + 7, i, "stone_brick") } }
+      for t in [-R, R] {
+        box(s - 2, g + 1, t - 2, s + 2, g + 10, t + 2, "cobble")
+        box(s - 1, g + 1, t - 1, s + 1, g + 10, t + 1, "air")
+        for a in -2..3 { for b in -2..3 { if Math.max(Math.abs(a), Math.abs(b)) == 2 and (a + b + 1000) % 2 == 0 { set(s + a, g + 11, t + b, "cobble") } } }
+        box(s, g + 11, t, s, g + 14, t, "log")
+        box(s + 1, g + 13, t, s + 3, g + 14, t, "red")
+      }
+    }
+    box(-2, g + 1, R, 2, g + 5, R, "air")
+    box(-2, g, R + 1, 2, g, R + 3, "planks")
+    box(-1, g, -4, 1, g, R, "gravel")
+    # the tower in the middle
+    box(-7, g + 1, -14, 7, g + 12, -4, "stone_brick")
+    box(-6, g + 1, -13, 6, g + 12, -5, "air")
+    box(-6, g, -13, 6, g, -5, "planks")
+    box(-7, g + 13, -14, 7, g + 13, -4, "planks")
+    for i in -7..8 { if (i + 100) % 2 == 0 { set(i, g + 14, -14, "stone_brick"); set(i, g + 14, -4, "stone_brick") } }
+    box(-1, g + 1, -4, 1, g + 4, -4, "air")
+    box(-1, g + 1, -13, 1, g + 1, -11, "red")
+    box(0, g + 2, -13, 0, g + 3, -13, "gold_block")
+    for x in [-5, 5] { for z in [-12, -6] { set(x, g + 5, z, "lamp") } }
+    for x in [-5, -4, 4, 5] { box(x, g + 6, -4, x, g + 8, -4, "glass") }
+    return [0, g + 1, R + 8]
+  }
+  if kind == "field" {
+    let [W, D] = [Math.min(half - 4, 17), Math.min(half - 3, 27)]
+    for z in -D..D + 1 { box(-W, g, z, W, g, z, floor((z + 300) / 4) % 2 == 0 ? "grass" : "green") }
+    for s in [-1, 1] {
+      box(-W, g, s * D, W, g, s * D, "white")
+      box(s * W, g, -D, s * W, g, D, "white")
+      box(-6, g, s * (D - 7), 6, g, s * (D - 7), "white")
+      box(-6, g, Math.min(s * D, s * (D - 7)), -6, g, Math.max(s * D, s * (D - 7)), "white")
+      box(6, g, Math.min(s * D, s * (D - 7)), 6, g, Math.max(s * D, s * (D - 7)), "white")
+      box(-4, g + 1, s * (D + 1), -4, g + 3, s * (D + 1), "white")
+      box(4, g + 1, s * (D + 1), 4, g + 3, s * (D + 1), "white")
+      box(-4, g + 4, s * (D + 1), 4, g + 4, s * (D + 1), "white")
+      box(-3, g + 1, s * (D + 2), 3, g + 3, s * (D + 2), "glass")
+      if half > W + 9 { for k in 0..4 { box(s * (W + 4 + k), g + 1, -D, s * (W + 4 + k), g + 1 + k, D, ["blue", "yellow", "blue", "yellow"][k]) } }
+    }
+    box(-W, g, 0, W, g, 0, "white")
+    for a in 0..64 { set(round(Math.cos(a / 32 * Math.PI) * 6), g, round(Math.sin(a / 32 * Math.PI) * 6), "white") }
+    return [0, g + 1, 8]
+  }
+  if kind == "track" {
+    let R = half - 9
+    let at = t => {
+      let k = 0.78 + 0.16 * Math.sin(t * 3 + seed) + 0.06 * Math.sin(t * 5 + seed * 2)
+      return [Math.cos(t) * R * k, Math.sin(t) * R * k]
+    }
+    let road = new Map()
+    for i in 0..1400 {
+      let [x, z] = at(i / 1400 * Math.PI * 2)
+      for a in -5..6 { for b in -5..6 {
+        let d = Math.hypot(a, b)
+        let key = "{round(x) + a},{round(z) + b}"
+        if d <= 5 and d < (road.get(key) ?? 99) { road.set(key, d) }
+      } }
+    }
+    for e in road.entries() {
+      let [x, z] = e[0].split(",").map(Number)
+      if e[1] <= 4 { set(x, g, z, "asphalt") } else { set(x, g, z, (x + z + 1000) % 4 < 2 ? "red" : "white") }
+    }
+    let [sx, sz] = at(0)
+    for a in -4..5 { for b in 0..2 { set(round(sx) + a, g, round(sz) + b, (a + b + 100) % 2 == 0 ? "white" : "black") } }
+    for s in [-6, 6] { box(round(sx) + s, g + 1, round(sz), round(sx) + s, g + 5, round(sz), "metal") }
+    box(round(sx) - 6, g + 6, round(sz), round(sx) + 6, g + 6, round(sz), "red")
+    for i in 0..26 {
+      let [x, z] = [round((r(i) - 0.5) * 2 * (half - 4)), round((r(i + 70) - 0.5) * 2 * (half - 4))]
+      if not [-3, 0, 3].some(a => [-3, 0, 3].some(b => road.has("{x + a},{z + b}"))) {
+        box(x, g + 1, z, x, g + 3, z, "log")
+        box(x - 1, g + 4, z - 1, x + 1, g + 5, z + 1, "leaves")
+        set(x, g + 6, z, "leaves")
+      }
+    }
+    return [round(sx), g + 1, round(sz) + 3]
+  }
+  return nil
+}

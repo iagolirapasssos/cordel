@@ -118,7 +118,7 @@ fn inside_studio() {
       }
       "sense" => { s.sense(m.what, m.x) }
       "volume" => { s.audio.wake(); s.audio.master.gain.value = m.value }
-      "picture" => { send({kind: "picture", src: s.canvas.toDataURL("image/png"), why: m.why}) }
+      "picture" => { send({kind: "picture", src: s.picture(), why: m.why}) }
       _ => {}
     }
   })

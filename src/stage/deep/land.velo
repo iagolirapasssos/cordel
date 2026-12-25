@@ -1,0 +1,483 @@
+# The ground of a 3D world: blocks in pieces of 16 x 16, or smooth hills, or both.
+use "./tiles" { Tiles, BLOCKS }
+use "./lands" { LandMaker, place_ready, TALL, SEA }
+use "./draw" { Shape, LOOKS }
+use "./smooth" { Smooth }
+use "./lists" { Int8, Uint16, Uint32 }
+
+let MID = 512
+let WATER = 5
+
+# The corners of each side of a block, seen from outside, and the neighbors that make it darker.
+#   n: where it looks. c: four corners
+let SIDES = [
+  {n: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]]}, {n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]},
+  {n: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]]}, {n: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]},
+  {n: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]}, {n: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]},
+]
+let P = 18
+let step_of = (x, y, z) => y * P * P + z * P + x
+for s in SIDES {
+  let [nx, ny, nz] = s.n
+  s.go = step_of(nx, ny, nz)
+  s.shade = nx != 0 ? 0.86 : (ny > 0 ? 1.0 : (ny < 0 ? 0.62 : 0.94))
+  s.dark = s.c.map(c => {
+    let d = c.map((v, i) => s.n[i] != 0 ? 0 : v * 2 - 1)
+    let ways = [0, 1, 2].filter(i => s.n[i] == 0)
+    let a = [0, 0, 0]
+    let b = [0, 0, 0]
+    a[ways[0]] = d[ways[0]]
+    b[ways[1]] = d[ways[1]]
+    return [s.go + step_of(a[0], a[1], a[2]), s.go + step_of(b[0], b[1], b[2]), s.go + step_of(d[0], d[1], d[2])]
+  })
+}
+let AO = [0.52, 0.7, 0.86, 1.0]
+
+# Lists that grow while a piece is made; every piece uses the same ones.
+class Pile {
+  fn init() {
+    self.room = 8192
+    self.pos = new Float32Array(self.room * 3)
+    self.nor = new Int8(self.room * 4)
+    self.col = new Uint8Array(self.room * 4)
+    self.idx = new Uint32(self.room * 2)
+    self.n = 0
+    self.k = 0
+  }
+  fn clear() {
+    self.n = 0
+    self.k = 0
+  }
+  fn grow() {
+    self.room *= 2
+    let more = (kind, old, by) => {
+      let a = Reflect.construct(kind, [self.room * by])
+      a.set(old)
+      return a
+    }
+    self.pos = more(Float32Array, self.pos, 3)
+    self.nor = more(Int8, self.nor, 4)
+    self.col = more(Uint8Array, self.col, 4)
+    self.idx = more(Uint32, self.idx, 2)
+  }
+  fn shape() = self.k == 0 ? nil : Shape(self.pos.slice(0, self.n * 3), self.nor.slice(0, self.n * 4), self.col.slice(0, self.n * 4), self.n < 65536 ? new Uint16(self.idx.subarray(0, self.k)) : self.idx.slice(0, self.k))
+}
+let solid_pile = Pile()
+let clear_pile = Pile()
+let near = new Uint8Array(P * P * (TALL + 2))
+
+pub class Land {
+  # def: {kind, seed, size, smooth, round, endless, edits, tiles}
+  fn init(def, tiles = nil) {
+    self.def = def
+    self.tiles = tiles ?? Tiles(def.tiles)
+    self.kind = def.kind ?? "hills"
+    self.seed = def.seed ?? 1
+    self.size = clamp(def.size ?? 64, 16, 256)
+    self.endless = def.endless == true
+    self.round = def.round == true
+    self.level = SEA
+    self.pieces = new Map()      # key -> {cx, cz, d, solid, water, lamps, stale}
+    self.edits = new Map()       # key -> Map(index -> block)
+    self.quiet = false
+    self.begin = nil
+    self.changed = 0
+    self.last_key = -1
+    self.last = nil
+    if def.smooth != nil {
+      self.smooth = Smooth(def.smooth, self.seed, self.size)
+      self.maker = nil
+      self.begin = self.smooth.begin
+    } else {
+      self.smooth = nil
+      self.maker = LandMaker(self.kind, self.seed, self.size)
+      if self.maker.ready {
+        self.quiet = true
+        self.begin = place_ready(self, self.kind, self.seed, floor(self.size / 2))
+        self.quiet = false
+      }
+    }
+    if def.edits != nil { self.load_edits(def.edits) }
+  }
+  fn sea() = self.smooth != nil ? self.smooth.sea : -100
+
+  # ---------- blocks ----------
+  fn inside(x, z) = self.endless or (x >= 0 - self.size / 2 and z >= 0 - self.size / 2 and x < self.size / 2 and z < self.size / 2)
+  fn key(cx, cz) = (cx + MID) * 1024 + cz + MID
+  fn piece(cx, cz) {
+    let k = (cx + MID) * 1024 + cz + MID
+    if k == self.last_key { return self.last }
+    var p = self.pieces.get(k)
+    if p == nil {
+      p = {cx: cx, cz: cz, d: new Uint8Array(256 * TALL), solid: nil, water: nil, lamps: [], stale: true}
+      if self.maker != nil and self.kind != "empty" and self.inside(cx * 16, cz * 16) and self.inside(cx * 16 + 15, cz * 16 + 15) { self.maker.fill(cx, cz, p.d) }
+      let e = self.edits.get(k)
+      if e != nil { for pair in e.entries() { p.d[pair[0]] = pair[1] } }
+      self.pieces.set(k, p)
+    }
+    self.last_key = k
+    self.last = p
+    return p
+  }
+  fn get(x, y, z) {
+    if y < 0 or y >= TALL { return 0 }
+    let cx = x >> 4
+    let cz = z >> 4
+    let p = (cx + MID) * 1024 + cz + MID == self.last_key ? self.last : self.piece(cx, cz)
+    return p.d[y * 256 + (z & 15) * 16 + (x & 15)]
+  }
+  fn set(x, y, z, b) {
+    if y < 0 or y >= TALL or not self.inside(x, z) { return false }
+    let cx = x >> 4
+    let cz = z >> 4
+    let p = self.piece(cx, cz)
+    let i = y * 256 + (z & 15) * 16 + (x & 15)
+    if p.d[i] == b { return false }
+    p.d[i] = b
+    # what a ready place put there is part of the kind of land, not a change
+    if not self.quiet {
+      let k = self.key(cx, cz)
+      if not self.edits.has(k) { self.edits.set(k, new Map()) }
+      self.edits.get(k).set(i, b)
+      self.changed += 1
+    }
+    p.stale = true
+    let ex = x & 15
+    let ez = z & 15
+    if ex == 0 { self.spoil(cx - 1, cz) } else if ex == 15 { self.spoil(cx + 1, cz) }
+    if ez == 0 { self.spoil(cx, cz - 1) } else if ez == 15 { self.spoil(cx, cz + 1) }
+    if (ex == 0 or ex == 15) and (ez == 0 or ez == 15) { self.spoil(cx + (ex == 0 ? -1 : 1), cz + (ez == 0 ? -1 : 1)) }
+    return true
+  }
+  fn spoil(cx, cz) {
+    let p = self.pieces.get(self.key(cx, cz))
+    if p != nil { p.stale = true }
+  }
+  fn box(x0, y0, z0, x1, y1, z1, b) {
+    let [a, d] = [Math.min(x0, x1), Math.max(x0, x1)]
+    let [e, f] = [Math.max(0, Math.min(y0, y1)), Math.min(TALL - 1, Math.max(y0, y1))]
+    let [g, h] = [Math.min(z0, z1), Math.max(z0, z1)]
+    for y in e..f + 1 { for z in g..h + 1 { for x in a..d + 1 { self.set(x, y, z, b) } } }
+  }
+  # How high somebody stands in this place: over the highest thing that holds.
+  fn top(x, z, from = TALL - 1) {
+    let ix = Math.floor(x)
+    let iz = Math.floor(z)
+    var y = Math.min(TALL - 1, floor(from))
+    while y >= 0 and self.tiles.solid[self.get(ix, y, iz)] == 0 { y -= 1 }
+    let s = self.smooth == nil ? -1 : self.smooth.at(x, z)
+    return Math.max(y + 1, s)
+  }
+  fn holds(x, y, z) = self.tiles.solid[self.get(x, y, z)] == 1
+  # Is there something solid inside this box?
+  fn hits(x0, y0, z0, x1, y1, z1) {
+    if y1 < 0 { return false }
+    let solid = self.tiles.solid
+    for y in Math.max(0, Math.floor(y0))..Math.min(TALL, Math.floor(y1) + 1) { for z in Math.floor(z0)..Math.floor(z1) + 1 { for x in Math.floor(x0)..Math.floor(x1) + 1 { if solid[self.get(x, y, z)] == 1 { return true } } } }
+    return self.smooth != nil and self.smooth.hits(x0, y0, z0, x1, y1, z1)
+  }
+  # Where a look from one place reaches a block: {x, y, z, b, nx, ny, nz, t}
+  fn ray(ox, oy, oz, dx, dy, dz, far, liquid = false) {
+    var x = Math.floor(ox)
+    var y = Math.floor(oy)
+    var z = Math.floor(oz)
+    let sx = dx > 0 ? 1 : -1
+    let sy = dy > 0 ? 1 : -1
+    let sz = dz > 0 ? 1 : -1
+    let ix = dx == 0 ? 1e9 : Math.abs(1 / dx)
+    let iy = dy == 0 ? 1e9 : Math.abs(1 / dy)
+    let iz = dz == 0 ? 1e9 : Math.abs(1 / dz)
+    var tx = dx == 0 ? 1e9 : (dx > 0 ? x + 1 - ox : ox - x) * ix
+    var ty = dy == 0 ? 1e9 : (dy > 0 ? y + 1 - oy : oy - y) * iy
+    var tz = dz == 0 ? 1e9 : (dz > 0 ? z + 1 - oz : oz - z) * iz
+    var t = 0.0
+    var side = 1
+    let hill = self.smooth?.ray(ox, oy, oz, dx, dy, dz, far)
+    while t <= far {
+      let b = self.get(x, y, z)
+      if b != 0 and (liquid or self.tiles.liquid[b] == 0) and t > 0 {
+        if hill != nil and hill.t < t { return hill }
+        let kind = self.tiles.at(b)
+        # small things only stop the look that goes near their middle
+        if kind.small == nil or Math.hypot(ox + dx * (t + 0.5) - x - 0.5, oz + dz * (t + 0.5) - z - 0.5) < 0.5 { return {x: x, y: y, z: z, b: b, nx: side == 0 ? 0 - sx : 0, ny: side == 1 ? 0 - sy : 0, nz: side == 2 ? 0 - sz : 0, t: t} }
+      }
+      if tx < ty and tx < tz {
+        x += sx
+        t = tx
+        tx += ix
+        side = 0
+      } else if ty < tz {
+        y += sy
+        t = ty
+        ty += iy
+        side = 1
+      } else {
+        z += sz
+        t = tz
+        tz += iz
+        side = 2
+      }
+    }
+    return hill
+  }
+
+  # ---------- the changes, to save ----------
+  # A text: "cx,cz:index.block.times;index.block.times|..." with numbers in base 36
+  fn save_edits() {
+    let out = []
+    for e in self.edits.entries() {
+      if e[1].size == 0 { continue }
+      let list = [...e[1].entries()].sort((a, b) => a[0] - b[0])
+      let runs = []
+      for pair in list {
+        let r = runs.at(-1)
+        if r != nil and r[1] == pair[1] and r[0] + r[2] == pair[0] { r[2] += 1 } else { runs.push([pair[0], pair[1], 1]) }
+      }
+      out.push("{floor(e[0] / 1024) - MID},{e[0] % 1024 - MID}:" + runs.map(r => r[2] == 1 ? "{r[0].toString(36)}.{r[1].toString(36)}" : "{r[0].toString(36)}.{r[1].toString(36)}.{r[2].toString(36)}").join(";"))
+    }
+    return out.join("|")
+  }
+  fn load_edits(text) {
+    for part in str(text).split("|") {
+      let [where, list] = part.split(":").concat(["", ""]).slice(0, 2)
+      if list == "" { continue }
+      let [cx, cz] = where.split(",").map(Number)
+      if not Number.isInteger(cx) or not Number.isInteger(cz) or Math.abs(cx) > 500 or Math.abs(cz) > 500 { continue }
+      let k = self.key(cx, cz)
+      let m = self.edits.get(k) ?? new Map()
+      self.edits.set(k, m)
+      let p = self.pieces.get(k)
+      for r in list.split(";") {
+        let v = r.split(".").map(x => parseInt(x, 36))
+        let times = v.at(2) ?? 1
+        if not (v[0] >= 0) or not (v.at(1) >= 0) or v[0] + times > 256 * TALL { continue }
+        for i in 0..times {
+          m.set(v[0] + i, v[1] & 255)
+          if p != nil { p.d[v[0] + i] = v[1] & 255 }
+        }
+      }
+      if p != nil { p.stale = true }
+    }
+    for p in self.pieces.values() { p.stale = true }
+  }
+
+  # ---------- the shape of a piece ----------
+  fn mesh(p) {
+    let [cx, cz] = [p.cx, p.cz]
+    let x0 = cx * 16
+    let z0 = cz * 16
+    p.stale = false
+    # this piece and one block around it
+    near.fill(0)
+    near.fill(50, 0, P * P)
+    var high = 0
+    for a in -1..2 { for b in -1..2 {
+      let q = self.piece(cx + a, cz + b).d
+      for z in (b == 0 ? 0 : (b < 0 ? 15 : 0))..(b == 0 ? 16 : (b < 0 ? 16 : 1)) { for x in (a == 0 ? 0 : (a < 0 ? 15 : 0))..(a == 0 ? 16 : (a < 0 ? 16 : 1)) {
+        let to = (b * 16 + z + 1) * P + a * 16 + x + 1
+        var i = z * 16 + x
+        for y in 0..TALL {
+          let v = q[i]
+          if v != 0 {
+            near[(y + 1) * P * P + to] = v
+            if y > high { high = y }
+          }
+          i += 256
+        }
+      } }
+    } }
+    let tiles = self.tiles
+    let solid = tiles.solid
+    let see = tiles.see
+    solid_pile.clear()
+    clear_pile.clear()
+    let lamps = []
+    let round_ = self.round
+    let shift = [0.0, 0.0, 0.0]
+    let face = [0.0, 0.0, 0.0, 0.0]
+    for y in 0..Math.min(TALL, high + 1) { for z in 0..16 { for x in 0..16 {
+      let at = (y + 1) * P * P + (z + 1) * P + x + 1
+      let b = near[at]
+      if b == 0 { continue }
+      let t = tiles.at(b)
+      if t == nil { continue }
+      if t.light != nil and (t.liquid != true or (near[at + P * P] == 0 and (x + z) % 3 == 0)) { lamps.push({x: x0 + x + 0.5, y: y + 0.6, z: z0 + z + 0.5, c: t.light, r: t.liquid == true ? 6 : 11}) }
+      if t.cross == true {
+        self.cross(solid_pile, x0 + x, y, z0 + z, t)
+        continue
+      }
+      if t.small != nil or t.flat == true {
+        self.small(solid_pile, x0 + x, y, z0 + z, t)
+        continue
+      }
+      let wet = b == WATER
+      let pile = wet or t.top_look == LOOKS.glass ? clear_pile : solid_pile
+      let low = t.liquid == true and near[at + P * P] != b ? 0.12 : 0
+      let soft = round_ and t.land == true
+      for f in 0..6 {
+        let s = SIDES[f]
+        let q = near[at + s.go]
+        # hidden by a block that nobody sees through, or by one that is the same
+        if q != 0 and see[q] == 0 and solid[q] == 1 { continue }
+        if q == b and see[b] == 1 { continue }
+        if wet and q != 0 and f != 2 and see[q] == 0 { continue }
+        let up = f == 2
+        let color = up ? t.top_rgb : (f == 3 and t.side_look == 4 ? t.side_rgb : t.side_rgb)
+        var look = up ? t.top_look : t.side_look
+        if f == 3 and look == 4 { look = 1 }
+        let pic = look == 36
+        # a block of land with the same land over it is only earth at the sides
+        if look == 4 and near[at + P * P] != 0 and solid[near[at + P * P]] == 1 { look = 1 }
+        if pile.n + 4 > pile.room or pile.k + 6 > pile.room * 2 { pile.grow() }
+        let [pos, nor, col, idx] = [pile.pos, pile.nor, pile.col, pile.idx]
+        let n0 = pile.n
+        for c in 0..4 {
+          let corner = s.c[c]
+          let n = n0 + c
+          var px = corner[0] + 0.0
+          var py = corner[1] + 0.0
+          var pz = corner[2] + 0.0
+          if low > 0 and corner[1] == 1 { py -= low }
+          var nx = s.n[0] + 0.0
+          var ny = s.n[1] + 0.0
+          var nz = s.n[2] + 0.0
+          if soft {
+            # the corner goes to the middle of what is around it
+            if self.relax(at + corner[1] * P * P + corner[2] * P + corner[0], shift) {
+              px += shift[0]
+              py += shift[1]
+              pz += shift[2]
+            }
+          }
+          pos[n * 3] = x0 + x + px
+          pos[n * 3 + 1] = y + py
+          pos[n * 3 + 2] = z0 + z + pz
+          if soft and self.lean(at + corner[1] * P * P + corner[2] * P + corner[0], shift) {
+            nx = shift[0]
+            ny = shift[1]
+            nz = shift[2]
+          }
+          nor[n * 4] = round(nx * 127)
+          nor[n * 4 + 1] = round(ny * 127)
+          nor[n * 4 + 2] = round(nz * 127)
+          let d = s.dark[c]
+          let a1 = near[at + d[0]]
+          let a2 = near[at + d[1]]
+          let a3 = near[at + d[2]]
+          let o1 = a1 != 0 and see[a1] == 0 and solid[a1] == 1 ? 1 : 0
+          let o2 = a2 != 0 and see[a2] == 0 and solid[a2] == 1 ? 1 : 0
+          let o3 = a3 != 0 and see[a3] == 0 and solid[a3] == 1 ? 1 : 0
+          let k = wet ? 1.0 : AO[o1 == 1 and o2 == 1 ? 0 : 3 - o1 - o2 - o3]
+          face[c] = k
+          let m = k * s.shade
+          if pic {
+            col[n * 4] = t.slot + (up ? 0 : (f == 3 ? 2 : 1))
+            col[n * 4 + 1] = round(255 * m)
+            col[n * 4 + 2] = t.light != nil ? 255 : 0
+          } else {
+            col[n * 4] = floor(color[0] * m)
+            col[n * 4 + 1] = floor(color[1] * m)
+            col[n * 4 + 2] = floor(color[2] * m)
+          }
+          col[n * 4 + 3] = look
+        }
+        let k0 = pile.k
+        # the line between the two triangles goes where the shadows look better
+        let flip = face[0] + face[2] < face[1] + face[3]
+        idx[k0] = n0 + (flip ? 1 : 0)
+        idx[k0 + 1] = n0 + (flip ? 2 : 1)
+        idx[k0 + 2] = n0 + (flip ? 3 : 2)
+        idx[k0 + 3] = n0 + (flip ? 1 : 0)
+        idx[k0 + 4] = n0 + (flip ? 3 : 2)
+        idx[k0 + 5] = n0 + (flip ? 0 : 3)
+        pile.n += 4
+        pile.k += 6
+      }
+    } } }
+    p.old = [p.solid, p.water]
+    p.solid = solid_pile.shape()
+    p.water = clear_pile.shape()
+    p.hill = p.hill ?? self.smooth?.mesh(cx, cz)
+    p.lamps = lamps
+    p.high = high
+    p.meshed = true
+  }
+  # Around one corner there are eight blocks. A corner in the middle of stairs goes to the middle.
+  fn around(i, out) {
+    let solid = self.tiles.solid
+    let see = self.tiles.see
+    var n = 0
+    var sx = 0
+    var sy = 0
+    var sz = 0
+    for a in 0..2 { for b in 0..2 { for c in 0..2 {
+      let v = near[i - a - b * P * P - c * P]
+      if v != 0 and solid[v] == 1 and see[v] == 0 {
+        # walls and houses stay straight
+        if self.tiles.at(v)?.land != true and v != 50 and v != 7 and v != 6 { return 0 }
+        n += 1
+        sx += a == 0 ? 1 : -1
+        sy += b == 0 ? 1 : -1
+        sz += c == 0 ? 1 : -1
+      }
+    } } }
+    out[0] = sx
+    out[1] = sy
+    out[2] = sz
+    return n
+  }
+  fn relax(i, out) {
+    if i < P * P or i - P * P - P - 1 < 0 or i >= near.length { return false }
+    let n = self.around(i, out)
+    if n == 0 or n == 8 { return false }
+    let k = (4 - n) / 4 * 0.62 / Math.max(1, Math.hypot(out[0], out[1], out[2]))
+    if n == 4 and out[1] == -4 { return false }
+    for a in 0..3 { out[a] = clamp(out[a] * k, -0.42, 0.42) }
+    return true
+  }
+  fn lean(i, out) {
+    if i < P * P or i - P * P - P - 1 < 0 or i >= near.length { return false }
+    let n = self.around(i, out)
+    let l = Math.hypot(out[0], out[1], out[2])
+    if n == 0 or l < 0.5 { return false }
+    for a in 0..3 { out[a] = 0 - out[a] / l }
+    return true
+  }
+  fn quad(pile, c, n, color, look, k = 1) {
+    if pile.n + 4 > pile.room or pile.k + 6 > pile.room * 2 { pile.grow() }
+    let n0 = pile.n
+    for i in 0..4 {
+      let q = n0 + i
+      for a in 0..3 {
+        pile.pos[q * 3 + a] = c[i][a]
+        pile.nor[q * 4 + a] = round(n[a] * 127)
+        pile.col[q * 4 + a] = floor(color[a] * k)
+      }
+      pile.col[q * 4 + 3] = look
+    }
+    for i, v in [0, 1, 2, 0, 2, 3] { pile.idx[pile.k + i] = n0 + v }
+    pile.n += 4
+    pile.k += 6
+  }
+  fn cross(pile, x, y, z, t) {
+    let l = t.top_look
+    let c = t.top_rgb
+    for q in [[[x + 0.02, z + 0.5], [x + 0.98, z + 0.5], [0, 0, 1]], [[x + 0.5, z + 0.02], [x + 0.5, z + 0.98], [1, 0, 0]]] {
+      let [a, b, n] = q
+      let up = [0, 1, 0]
+      self.quad(pile, [[a[0], y, a[1]], [b[0], y, b[1]], [b[0], y + 0.999, b[1]], [a[0], y + 0.999, a[1]]], n, c, l)
+      self.quad(pile, [[b[0], y, b[1]], [a[0], y, a[1]], [a[0], y + 0.999, a[1]], [b[0], y + 0.999, b[1]]], n.map(v => 0 - v), c, l)
+    }
+  }
+  fn small(pile, x, y, z, t) {
+    let [w, d, tall] = t.small ?? [1, 1, 0.03]
+    let [x0, x1, z0, z1, y1] = [x + 0.5 - w / 2, x + 0.5 + w / 2, z + 0.5 - d / 2, z + 0.5 + d / 2, y + tall]
+    let c = t.top_rgb
+    self.quad(pile, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], c, t.top_look)
+    if t.flat == true { return nil }
+    self.quad(pile, [[x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], c, t.side_look, 0.85)
+    self.quad(pile, [[x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], c, t.side_look, 0.85)
+    self.quad(pile, [[x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], c, t.side_look, 0.94)
+    self.quad(pile, [[x1, y, z0], [x0, y, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], c, t.side_look, 0.94)
+  }
+}

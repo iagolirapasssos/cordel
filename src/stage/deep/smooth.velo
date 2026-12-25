@@ -1,0 +1,323 @@
+# Worlds without cubes: soft hills, rivers and roads, with trees and stones made of simple shapes.
+use "./noise" { dice, wave, hills }
+use "./draw" { Shape, LOOKS }
+use "./mat" { rgb }
+use "./lists" { Int8, Uint16, Uint32 }
+
+pub let SMOOTHS = [
+  {id: "hills", names: ["green hills", "colinas verdes", "colinas verdes"]}, {id: "island", names: ["tropical island", "ilha tropical", "isla tropical"]}, {id: "valley", names: ["valley with a river", "vale com rio", "valle con río"]},
+  {id: "mountains", names: ["snowy mountains", "montanhas nevadas", "montañas nevadas"]}, {id: "dunes", names: ["dunes", "dunas", "dunas"]}, {id: "meadow", names: ["meadow with flowers", "planície florida", "pradera florida"]},
+  {id: "road", names: ["road in the hills", "trilha nas montanhas", "camino en las montañas"]}, {id: "race", names: ["race track", "pista de corrida", "pista de carreras"]}, {id: "ground", names: ["flat ground", "chão liso", "suelo liso"]},
+]
+let C = {grass: rgb("#69a94a"), dark: rgb("#4c8d42"), sand: rgb("#ead9a2"), rock: rgb("#8e8a88"), snow: rgb("#f5f9fd"), dirt: rgb("#a47c50"), road: rgb("#4f525b"), line: rgb("#f3f3ee"), red: rgb("#d8413a")}
+
+pub class Smooth {
+  fn init(kind, seed, size) {
+    self.kind = kind
+    self.seed = seed
+    self.half = size / 2
+    self.sea = kind == "island" ? 10.0 : (kind == "valley" ? 9.0 : -100.0)
+    self.kept = new Map()
+    self.solids = []       # trunks and stones: {x, z, r, y0, y1}
+    self.line = []
+    if kind == "road" or kind == "race" { self.trace() }
+    self.begin = self.start()
+  }
+  # A closed road around the middle of the world.
+  fn trace() {
+    let R = self.half * 0.72
+    let wild = self.kind == "road" ? 0.24 : 0.17
+    let n = 220
+    for i in 0..n {
+      let t = i / n * Math.PI * 2
+      let k = 1 - wild + wild * Math.sin(t * 3 + self.seed) * 0.7 + wild * Math.sin(t * 5 + self.seed * 1.7) * 0.4
+      let x = Math.cos(t) * R * k
+      let z = Math.sin(t) * R * k
+      self.line.push([x, z, self.raw(x, z)])
+    }
+    # the road goes up and down slowly
+    for t in 0..24 { self.line = self.line.map((p, i) => [p[0], p[1], (self.line.at(i - 1)[2] + p[2] * 2 + self.line[(i + 1) % n][2]) / 4]) }
+    self.wide = self.kind == "race" ? 5.0 : 3.6
+  }
+  fn start() {
+    if self.line.length > 0 {
+      let p = self.line[0]
+      return [p[0], p[2], p[1]]
+    }
+    # somewhere dry, near the middle
+    for r in 0..40 { for a in 0..8 {
+      let x = Math.cos(a * 0.785) * r * 1.5
+      let z = Math.sin(a * 0.785) * r * 1.5
+      if self.at(x, z) > self.sea + 0.6 { return [x, self.at(x, z), z] }
+    } }
+    return [0, self.at(0, 0), 0]
+  }
+  # {d: how far the road is, h: how high it is there}
+  fn road(x, z) {
+    var best = 1e9
+    var h = 0.0
+    let n = self.line.length
+    for i in 0..n {
+      let a = self.line[i]
+      let dx = a[0] - x
+      let dz = a[1] - z
+      if dx * dx + dz * dz > 900 { continue }
+      let b = self.line[(i + 1) % n]
+      let ex = b[0] - a[0]
+      let ez = b[1] - a[1]
+      let t = clamp(0 - (dx * ex + dz * ez) / (ex * ex + ez * ez), 0, 1)
+      let d = Math.hypot(dx + ex * t, dz + ez * t)
+      if d < best {
+        best = d
+        h = a[2] + (b[2] - a[2]) * t
+      }
+    }
+    return {d: best, h: h}
+  }
+  fn raw(x, z) {
+    let s = self.seed
+    let k = self.kind
+    if k == "ground" { return 8.0 }
+    if k == "meadow" { return 8 + hills(x / 40, z / 40, s) * 3 }
+    if k == "dunes" { return 8 + hills(x / 34, z / 34, s) * 7 + Math.abs(Math.sin(x / 11 + wave(x / 24, z / 24, s) * 6)) * 2.2 }
+    if k == "mountains" {
+      let r = 1 - Math.abs(hills(x / 52, z / 52, s + 9) * 2 - 1)
+      return 6 + hills(x / 40, z / 40, s) * 9 + Math.pow(r, 3) * 28
+    }
+    if k == "island" {
+      let d = Math.hypot(x, z) / self.half
+      return 5 + (1 - Math.pow(Math.min(1.2, d * 1.2), 2)) * 9 + hills(x / 20, z / 20, s) * 5 - 1.5
+    }
+    if k == "valley" {
+      let river = Math.abs(z - Math.sin(x / 17 + s) * 9 - Math.sin(x / 41) * 12)
+      return 6.4 + Math.min(1, river / 16) * 7 + hills(x / 30, z / 30, s) * 6 * Math.min(1, river / 9)
+    }
+    let much = k == "road" ? 20 : (k == "race" ? 7 : 11)
+    return 6 + hills(x / 46, z / 46, s) * much + hills(x / 18, z / 18, s + 5, 2) * 2
+  }
+  fn high(x, z) {
+    var h = self.raw(x, z)
+    if self.line.length > 0 {
+      let r = self.road(x, z)
+      let w = self.wide + 1.2
+      if r.d < w + 9 {
+        let k = clamp((r.d - w) / 9, 0, 1)
+        h = r.h + (h - r.h) * k * k * (3 - 2 * k)
+      }
+    }
+    return h
+  }
+  # The corners of the ground are one step apart; each one is calculated once.
+  fn corner(x, z) {
+    let k = (x + 40000) * 80000 + z + 40000
+    let had = self.kept.get(k)
+    if had != nil { return had }
+    let h = self.high(x, z)
+    self.kept.set(k, h)
+    return h
+  }
+  fn at(x, z) {
+    let ix = Math.floor(x)
+    let iz = Math.floor(z)
+    let fx = x - ix
+    let fz = z - iz
+    let a = self.corner(ix, iz)
+    let b = self.corner(ix + 1, iz)
+    let c = self.corner(ix, iz + 1)
+    let d = self.corner(ix + 1, iz + 1)
+    return fx + fz < 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz)
+  }
+  fn inside(x, z) = Math.abs(x) <= self.half and Math.abs(z) <= self.half
+  fn lean(x, z) {
+    let e = 0.6
+    let a = self.at(x - e, z) - self.at(x + e, z)
+    let b = self.at(x, z - e) - self.at(x, z + e)
+    let l = Math.hypot(a, 2 * e, b)
+    return [a / l, 2 * e / l, b / l]
+  }
+  fn hits(x0, y0, z0, x1, y1, z1) {
+    let x = (x0 + x1) / 2
+    let z = (z0 + z1) / 2
+    if self.inside(x, z) and self.at(x, z) > y0 + 0.02 { return true }
+    for s in self.solids { if Math.abs(s.x - x) < s.r + (x1 - x0) / 2 and Math.abs(s.z - z) < s.r + (z1 - z0) / 2 and y0 < s.y1 and y1 > s.y0 { return true } }
+    return false
+  }
+  fn ray(ox, oy, oz, dx, dy, dz, far) {
+    var t = 0.0
+    var was = 0.0
+    while t < far {
+      let x = ox + dx * t
+      let z = oz + dz * t
+      if self.inside(x, z) and oy + dy * t < self.at(x, z) {
+        var a = was
+        var b = t
+        for i in 0..7 {
+          let m = (a + b) / 2
+          if oy + dy * m < self.at(ox + dx * m, oz + dz * m) { b = m } else { a = m }
+        }
+        return {x: Math.floor(ox + dx * b), y: Math.floor(oy + dy * b - 0.05), z: Math.floor(oz + dz * b), b: 0, hill: true, nx: 0, ny: 1, nz: 0, t: b}
+      }
+      was = t
+      t += 0.3
+    }
+    return nil
+  }
+  fn color(x, z, h, steep) {
+    let k = self.kind
+    let r = wave(x / 5, z / 5, self.seed + 60) * 0.16 + 0.92
+    let paint = c => [Math.min(255, c[0] * r), Math.min(255, c[1] * r), Math.min(255, c[2] * r), LOOKS.soft]
+    if self.line.length > 0 {
+      let d = self.road(x, z).d
+      if k == "race" {
+        if d < self.wide { return [...C.road, LOOKS.soft] }
+        if d < self.wide + 1.1 { return [...((floor(x) + floor(z) + 1000) % 4 < 2 ? C.red : C.line), LOOKS.soft] }
+      } else if d < self.wide { return paint(C.dirt) }
+    }
+    if k == "dunes" { return paint(C.sand) }
+    if h < self.sea + 0.9 { return paint(C.sand) }
+    if k == "mountains" and h > 21 and steep > 0.6 { return paint(C.snow) }
+    if steep < 0.72 { return paint(C.rock) }
+    let g = wave(x / 14, z / 14, self.seed + 61)
+    return paint(C.grass.map((v, i) => v + (C.dark[i] - v) * g))
+  }
+  # The ground of 16 x 16 steps, with its trees.
+  fn mesh(cx, cz) {
+    let x0 = cx * 16
+    let z0 = cz * 16
+    if x0 >= self.half or z0 >= self.half or x0 + 16 <= 0 - self.half or z0 + 16 <= 0 - self.half { return nil }
+    let pos = []
+    let nor = []
+    let col = []
+    let idx = []
+    for z in 0..17 { for x in 0..17 {
+      let h = self.corner(x0 + x, z0 + z)
+      let n = self.lean(x0 + x, z0 + z)
+      pos.push(x0 + x, h, z0 + z)
+      nor.push(round(n[0] * 127), round(n[1] * 127), round(n[2] * 127), 0)
+      col.push(...self.color(x0 + x, z0 + z, h, n[1]))
+    } }
+    for z in 0..16 { for x in 0..16 {
+      let a = z * 17 + x
+      idx.push(a, a + 17, a + 1, a + 1, a + 17, a + 18)
+    } }
+    # the edge of the world goes down, so nobody sees under it
+    let s = {pos: pos, nor: nor, col: col, idx: idx}
+    for side in [[x0 <= 0 - self.half, 0, 0, 0, 1, [-1, 0, 0]], [x0 + 16 >= self.half, 16, 0, 0, 1, [1, 0, 0]], [z0 <= 0 - self.half, 0, 0, 1, 0, [0, 0, -1]], [z0 + 16 >= self.half, 0, 16, 1, 0, [0, 0, 1]]] { if side[0] {
+      for i in 0..16 {
+        let q = [0, 1].map(j => [x0 + side[1] + (i + j) * side[3], z0 + side[2] + (i + j) * side[4]])
+        let [a, b] = q
+        let ha = self.corner(a[0], a[1])
+        let hb = self.corner(b[0], b[1])
+        wall(s, [[a[0], ha - 14, a[1]], [b[0], hb - 14, b[1]], [b[0], hb, b[1]], [a[0], ha, a[1]]], side[5], C.dirt)
+      }
+    } }
+    self.plants(s, x0, z0)
+    return Shape(new Float32Array(s.pos), new Int8(s.nor), new Uint8Array(s.col), s.pos.length / 3 < 65536 ? new Uint16(s.idx) : new Uint32(s.idx))
+  }
+  fn plants(s, x0, z0) {
+    let k = self.kind
+    if k == "ground" { return nil }
+    let much = {hills: 0.32, island: 0.4, valley: 0.4, mountains: 0.4, dunes: 0.1, meadow: 0.16, road: 0.42, race: 0.24}[k]
+    for a in 0..3 { for b in 0..3 {
+      let gx = x0 / 16 * 3 + a
+      let gz = z0 / 16 * 3 + b
+      let r = dice(gx, gz, self.seed + 11)
+      let x = x0 + (a + 0.15 + dice(gx, gz, self.seed + 12) * 0.7) * 5.3
+      let z = z0 + (b + 0.15 + dice(gx, gz, self.seed + 13) * 0.7) * 5.3
+      if Math.abs(x) > self.half - 2 or Math.abs(z) > self.half - 2 { continue }
+      let h = self.at(x, z)
+      if h < self.sea + 0.7 or self.lean(x, z)[1] < 0.78 { continue }
+      if self.line.length > 0 and self.road(x, z).d < self.wide + 2.4 { continue }
+      if self.begin != nil and self.line.length == 0 and Math.hypot(x - self.begin[0], z - self.begin[2]) < 4 { continue }
+      let big = 0.8 + dice(gx, gz, self.seed + 14) * 0.7
+      if r < much {
+        if k == "dunes" {
+          tube(s, x, h - 0.2, z, 0.34 * big, 0.3 * big, 2.4 * big, C.dark, 7)
+          tube(s, x + 0.5 * big, h + 0.9 * big, z, 0.18 * big, 0.16 * big, 1.1 * big, C.dark, 6)
+        } else if k == "island" {
+          tube(s, x, h - 0.2, z, 0.26 * big, 0.17 * big, 4.6 * big, rgb("#9a7146"), 7)
+          for i in 0..7 { leaf(s, x, h + 4.3 * big, z, i / 7 * Math.PI * 2, 2.3 * big, rgb(i % 2 == 0 ? "#3f9a3f" : "#4fb04a")) }
+        } else if k == "mountains" or k == "road" or r < much * 0.4 {
+          tube(s, x, h - 0.2, z, 0.22 * big, 0.2 * big, 1.2 * big, rgb("#6d4c30"), 6)
+          for i in 0..3 { tube(s, x, h + (0.8 + i * 1.05) * big, z, (1.55 - i * 0.4) * big, 0.02, 1.6 * big, rgb(["#2f6f45", "#367c4d", "#3f8b57"][i]), 8) }
+        } else {
+          tube(s, x, h - 0.2, z, 0.25 * big, 0.2 * big, 1.9 * big, rgb("#76522f"), 6)
+          ball(s, x, h + 2.6 * big, z, 1.35 * big, rgb("#4f9f3e"))
+          ball(s, x + 0.7 * big, h + 2.2 * big, z + 0.3 * big, 0.85 * big, rgb("#5bae47"))
+          ball(s, x - 0.6 * big, h + 2.3 * big, z - 0.4 * big, 0.9 * big, rgb("#459238"))
+        }
+        self.solids.push({x: x, z: z, r: 0.3 * big, y0: h - 1, y1: h + 3 * big})
+      } else if r > 0.94 {
+        ball(s, x, h + 0.12 * big, z, 0.7 * big, C.rock, 0.7)
+        self.solids.push({x: x, z: z, r: 0.5 * big, y0: h - 1, y1: h + 0.5 * big})
+      } else if r > (k == "meadow" ? 0.3 : 0.8) and k != "dunes" and k != "mountains" {
+        for i in 0..4 {
+          let fx = x + (dice(gx + i, gz, self.seed + 15) - 0.5) * 3
+          let fz = z + (dice(gx, gz + i, self.seed + 16) - 0.5) * 3
+          if self.line.length > 0 and self.road(fx, fz).d < self.wide + 0.8 { continue }
+          let fh = self.at(fx, fz)
+          tube(s, fx, fh - 0.05, fz, 0.025, 0.025, 0.4, C.dark, 4)
+          ball(s, fx, fh + 0.42, fz, 0.13, rgb(["#e5484d", "#f4c93a", "#ffffff", "#b06be0"][floor(dice(gx + i, gz + i, self.seed + 17) * 4)]))
+        }
+      }
+    } }
+  }
+}
+
+# ---------- simple shapes, added to a list ----------
+fn put(s, x, y, z, nx, ny, nz, c) {
+  s.pos.push(x, y, z)
+  s.nor.push(round(nx * 127), round(ny * 127), round(nz * 127), 0)
+  s.col.push(c[0], c[1], c[2], LOOKS.soft)
+}
+fn wall(s, q, n, c) {
+  let k = s.pos.length / 3
+  for p in q { put(s, p[0], p[1], p[2], n[0], n[1], n[2], c) }
+  s.idx.push(k, k + 1, k + 2, k, k + 2, k + 3, k, k + 2, k + 1, k, k + 3, k + 2)
+}
+pub fn tube(s, x, y, z, r0, r1, tall, c, n = 8) {
+  let k = s.pos.length / 3
+  let up = (r0 - r1) / tall
+  for i in 0..n + 1 {
+    let a = i / n * Math.PI * 2
+    let [q, e] = [Math.cos(a), Math.sin(a)]
+    let l = Math.hypot(1, up)
+    put(s, x + q * r0, y, z + e * r0, q / l, up / l, e / l, c)
+    put(s, x + q * r1, y + tall, z + e * r1, q / l, up / l, e / l, c)
+  }
+  for i in 0..n { s.idx.push(k + i * 2, k + i * 2 + 1, k + i * 2 + 2, k + i * 2 + 2, k + i * 2 + 1, k + i * 2 + 3) }
+  if r1 > 0.05 {
+    let m = s.pos.length / 3
+    put(s, x, y + tall, z, 0, 1, 0, c)
+    for i in 0..n + 1 {
+      let a = i / n * Math.PI * 2
+      put(s, x + Math.cos(a) * r1, y + tall, z + Math.sin(a) * r1, 0, 1, 0, c)
+    }
+    for i in 0..n { s.idx.push(m, m + i + 2, m + i + 1) }
+  }
+}
+pub fn ball(s, x, y, z, r, c, flat = 1.0) {
+  let k = s.pos.length / 3
+  let [w, h] = [8, 5]
+  for i in 0..h + 1 { for j in 0..w + 1 {
+    let a = i / h * Math.PI
+    let b = j / w * Math.PI * 2
+    let [nx, ny, nz] = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)]
+    let t = 0.86 + ny * 0.14
+    put(s, x + nx * r, y + ny * r * flat, z + nz * r, nx, ny, nz, c.map(v => floor(v * t)))
+  } }
+  for i in 0..h { for j in 0..w {
+    let a = k + i * (w + 1) + j
+    let b = a + w + 1
+    s.idx.push(a, a + 1, b, b, a + 1, b + 1)
+  } }
+}
+fn leaf(s, x, y, z, a, long, c) {
+  let [q, e] = [Math.cos(a), Math.sin(a)]
+  let at = (t, w) => [x + q * long * t - e * w, y + Math.sin(t * 2.4) * 0.55 - t * t * 1.1, z + e * long * t + q * w]
+  for i in 0..3 {
+    let [t0, t1] = [i / 3, (i + 1) / 3]
+    let [w0, w1] = [[0.12, 0.34, 0.3, 0.02][i], [0.12, 0.34, 0.3, 0.02][i + 1]]
+    wall(s, [at(t0, 0 - w0), at(t1, 0 - w1), at(t1, w1), at(t0, w0)], [0, 1, 0], c)
+  }
+}

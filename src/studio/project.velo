@@ -130,7 +130,7 @@ let light = c => (c.art?.shapes ?? []).some(s => s.edit != nil) ? {...c, art: {.
 # Only what a game needs to run: the blocks stay in the project.
 pub fn for_player(p) = {
   id: p.id, name: p.name, lang: p.lang, size: p.size, vars: p.vars, scenes: p.scenes.map(light), scene: p.scene, around: p.around,
-  menus: p.menus ?? [], messages: p.messages, pause_button: p.pause_button, icons: menu_icons(p.menus ?? []),
+  menus: p.menus ?? [], messages: p.messages, pause_button: p.pause_button, ext: p.ext, models: p.models ?? [], icons: menu_icons(p.menus ?? []),
   # the examples stay in the Studio: the game only needs what was learned
   brains: (p.brains ?? []).map(b => ({id: b.id, name: b.name, kind: b.kind, classes: b.classes.map(c => ({name: c.name})), model: b.model})),
   stage: {sounds: p.stage.sounds}, actors: p.actors.map(a => ({...a, doc: nil, costumes: a.costumes.map(light)})),

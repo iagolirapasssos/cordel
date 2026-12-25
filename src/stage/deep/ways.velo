@@ -1,0 +1,104 @@
+# Behaviors: what a thing of the 3D world does by itself. Each one has a name, an icon and a few numbers.
+#   ask: [[name, names for people, first value]]. step(world, thing, way, dt)
+let near = (w, t) => Math.hypot(w.hero.x - t.x, w.hero.z - t.z)
+pub let WAYS = [
+  {id: "spin", icon: "autorenew", group: "move", names: ["spin", "girar", "girar"], ask: [["speed", ["degrees per second", "graus por segundo", "grados por segundo"], 90]], step: (w, t, q, dt) => { t.dir += q.speed * dt }},
+  {id: "bob", icon: "waves", group: "move", names: ["float up and down", "flutuar", "flotar"], ask: [["far", ["blocks", "blocos", "bloques"], 0.25], ["secs", ["seconds", "segundos", "segundos"], 2]], step: (w, t, q, dt) => { t.ey += Math.sin(w.time / q.secs * Math.PI * 2 + t.n) * q.far + q.far }},
+  {id: "slide_x", icon: "swap_horiz", group: "move", names: ["go and come in x", "ir e voltar em x", "ir y volver en x"], ask: [["far", ["blocks", "blocos", "bloques"], 4], ["secs", ["seconds", "segundos", "segundos"], 4]], step: (w, t, q, dt) => { t.x = t.home[0] + Math.sin(w.time / q.secs * Math.PI * 2) * q.far }},
+  {id: "slide_z", icon: "swap_vert", group: "move", names: ["go and come in z", "ir e voltar em z", "ir y volver en z"], ask: [["far", ["blocks", "blocos", "bloques"], 4], ["secs", ["seconds", "segundos", "segundos"], 4]], step: (w, t, q, dt) => { t.z = t.home[2] + Math.sin(w.time / q.secs * Math.PI * 2) * q.far }},
+  {id: "lift", icon: "elevator", group: "move", names: ["elevator", "elevador", "ascensor"], ask: [["far", ["blocks", "blocos", "bloques"], 4], ["secs", ["seconds", "segundos", "segundos"], 5]], step: (w, t, q, dt) => { t.y = t.home[1] + (0.5 - Math.cos(w.time / q.secs * Math.PI * 2) / 2) * q.far }},
+  {id: "orbit", icon: "sync", group: "move", names: ["go around", "andar em círculo", "girar alrededor"], ask: [["far", ["blocks", "blocos", "bloques"], 3], ["secs", ["seconds", "segundos", "segundos"], 5]], step: (w, t, q, dt) => {
+    let a = w.time / q.secs * Math.PI * 2
+    t.x = t.home[0] + Math.cos(a) * q.far
+    t.z = t.home[2] + Math.sin(a) * q.far
+    t.dir = a * 180 / Math.PI + 180
+  }},
+  {id: "patrol", icon: "directions_walk", group: "mind", names: ["patrol", "patrulhar", "patrullar"], ask: [["far", ["blocks", "blocos", "bloques"], 5], ["speed", ["speed", "velocidade", "velocidad"], 2]], step: (w, t, q, dt) => {
+    q.sign = q.sign ?? 1
+    let a = (q.first ?? t.dir) * Math.PI / 180
+    q.first = q.first ?? t.dir
+    q.gone = (q.gone ?? 0) + q.speed * dt * q.sign
+    if Math.abs(q.gone) > q.far { q.sign = q.gone > 0 ? -1 : 1 }
+    t.x = t.home[0] + Math.sin(a) * q.gone
+    t.z = t.home[2] - Math.cos(a) * q.gone
+    t.dir = q.first + (q.sign > 0 ? 0 : 180)
+    t.moved = q.speed * dt
+  }},
+  {id: "follow", icon: "person_pin_circle", group: "mind", names: ["follow the player", "seguir o jogador", "seguir al jugador"], ask: [["speed", ["speed", "velocidade", "velocidad"], 2.5], ["far", ["when closer than", "quando mais perto que", "cuando más cerca que"], 12]], step: (w, t, q, dt) => {
+    let d = near(w, t)
+    if d < q.far and d > 0.9 { w.walk_thing(t, w.hero.x - t.x, w.hero.z - t.z, q.speed, dt) }
+  }},
+  {id: "flee", icon: "directions_run", group: "mind", names: ["run away from the player", "fugir do jogador", "huir del jugador"], ask: [["speed", ["speed", "velocidade", "velocidad"], 3], ["far", ["when closer than", "quando mais perto que", "cuando más cerca que"], 6]], step: (w, t, q, dt) => { if near(w, t) < q.far { w.walk_thing(t, t.x - w.hero.x, t.z - w.hero.z, q.speed, dt) } }},
+  {id: "wander", icon: "explore", group: "mind", names: ["walk around", "passear", "pasear"], ask: [["speed", ["speed", "velocidade", "velocidad"], 1.5]], step: (w, t, q, dt) => {
+    q.wait = (q.wait ?? 0) - dt
+    if q.wait <= 0 {
+      q.wait = 1 + Math.random() * 3
+      q.a = Math.random() < 0.3 ? nil : Math.random() * Math.PI * 2
+    }
+    if q.a != nil { w.walk_thing(t, Math.cos(q.a), Math.sin(q.a), q.speed, dt) }
+  }},
+  {id: "look", icon: "visibility", group: "mind", names: ["look at the player", "olhar para o jogador", "mirar al jugador"], ask: [], step: (w, t, q, dt) => { t.dir = Math.atan2(w.hero.x - t.x, 0 - (w.hero.z - t.z)) * 180 / Math.PI }},
+  {id: "collect", icon: "shopping_basket", group: "game", names: ["can be picked up", "pode ser coletado", "se puede recoger"], ask: [["back", ["comes back after (0 = never)", "volta depois de (0 = nunca)", "vuelve después de (0 = nunca)"], 0]], touch: (w, t, q) => {
+    w.pop(t.x, t.y + 0.5, t.z, "#ffe27a", 10)
+    w.take_thing(t, q.back)
+  }},
+  {id: "hurt", icon: "heart_broken", group: "game", names: ["hurts who touches", "machuca quem encosta", "daña a quien toca"], ask: [["much", ["life", "vida", "vida"], 2]], hold: (w, t, q) => { w.hurt_hero(q.much, t) }},
+  {id: "heal", icon: "favorite", group: "game", names: ["gives life", "dá vida", "da vida"], ask: [["much", ["life", "vida", "vida"], 4]], touch: (w, t, q) => {
+    w.hero.hp = Math.min(w.hero.max, w.hero.hp + q.much)
+    w.take_thing(t, 0)
+  }},
+  {id: "bounce", icon: "keyboard_double_arrow_up", group: "game", names: ["trampoline", "trampolim", "trampolín"], ask: [["power", ["jump force", "força do pulo", "fuerza del salto"], 14]], hold: (w, t, q) => { if w.hero.vy <= 0.5 { w.hero.vy = q.power; w.hero.jumped = true; t.press = 1 } }},
+  {id: "check", icon: "flag", group: "game", names: ["checkpoint", "ponto de retorno", "punto de control"], ask: [], touch: (w, t, q) => { w.begin = [t.x, t.y, t.z + 1]; w.pop(t.x, t.y + 1.4, t.z, "#7ae08a", 14) }},
+  {id: "teleport", icon: "radio_button_checked", group: "game", names: ["portal to x, y, z", "portal para x, y, z", "portal hacia x, y, z"], ask: [["x", ["x", "x", "x"], 0], ["y", ["y", "y", "y"], 20], ["z", ["z", "z", "z"], 0]], touch: (w, t, q) => { w.hero.go(q.x, q.y, q.z) }},
+  {id: "door", icon: "door_front", group: "game", names: ["opens when somebody is near", "abre quando alguém chega", "se abre cuando alguien llega"], ask: [["far", ["blocks", "blocos", "bloques"], 3]], step: (w, t, q, dt) => {
+    let open = near(w, t) < q.far
+    q.up = clamp((q.up ?? 0) + (open ? 1 : -1) * dt * 2.4, 0, 1)
+    t.y = t.home[1] + q.up * t.fig.look.h * t.size
+  }},
+  {id: "fall", icon: "south", group: "physics", names: ["gravity", "gravidade", "gravedad"], ask: [], step: (w, t, q, dt) => { t.heavy = true }},
+  {id: "push", icon: "back_hand", group: "physics", names: ["can be pushed", "pode ser empurrado", "se puede empujar"], ask: [["weight", ["weight", "peso", "peso"], 1]], step: (w, t, q, dt) => {
+    t.heavy = true
+    t.pushes = q.weight
+  }},
+  {id: "roll", icon: "sports_soccer", group: "physics", names: ["ball that rolls", "bola que rola", "pelota que rueda"], ask: [["power", ["kick force", "força do chute", "fuerza de la patada"], 9]], step: (w, t, q, dt) => {
+    t.heavy = true
+    t.rolls = q.power
+  }},
+  {id: "belt", icon: "conveyor_belt", group: "physics", names: ["pushes who is on it", "empurra quem está em cima", "empuja a quien está encima"], ask: [["speed", ["speed", "velocidade", "velocidad"], 4]], hold: (w, t, q) => { w.hero.shove(Math.sin(t.dir * Math.PI / 180) * q.speed * 0.4, 0, 0 - Math.cos(t.dir * Math.PI / 180) * q.speed * 0.4) }},
+  {id: "crumble", icon: "broken_image", group: "physics", names: ["falls when stepped on", "cai quando pisam", "cae cuando lo pisan"], ask: [["secs", ["seconds", "segundos", "segundos"], 0.8]], step: (w, t, q, dt) => {
+    if w.hero.over == t { q.on = true }
+    if q.on != true { return nil }
+    q.left = (q.left ?? q.secs) - dt
+    if q.left > 0 { t.ex = Math.sin(w.time * 50) * 0.04 }
+    else if q.left > -3 { t.y -= dt * (0 - q.left) * 16 }
+    else {
+      t.y = t.home[1]
+      q.on = false
+      q.left = nil
+    }
+  }},
+  {id: "blink", icon: "flare", group: "look", names: ["appears and disappears", "aparece e some", "aparece y desaparece"], ask: [["secs", ["seconds", "segundos", "segundos"], 2]], step: (w, t, q, dt) => { t.gone = floor(w.time / q.secs) % 2 == 1 }},
+  {id: "pulse", icon: "expand", group: "look", names: ["grows and shrinks", "cresce e diminui", "crece y se encoge"], ask: [["much", ["%", "%", "%"], 15]], step: (w, t, q, dt) => { t.ek *= 1 + Math.sin(w.time * 4 + t.n) * q.much / 100 }},
+  {id: "glow", icon: "lightbulb", group: "look", names: ["glows", "brilha", "brilla"], ask: [], step: (w, t, q, dt) => { t.glow = 1 }},
+  {id: "sway", icon: "air", group: "look", names: ["sways in the wind", "balança com o vento", "se mece con el viento"], ask: [["much", ["degrees", "graus", "grados"], 6]], step: (w, t, q, dt) => { t.lean.z = Math.sin(w.time * 1.8 + t.n) * q.much * Math.PI / 180 }},
+  {id: "break", icon: "construction", group: "game", names: ["breaks when hit", "quebra quando atingido", "se rompe al golpearlo"], ask: [["hits", ["hits", "golpes", "golpes"], 2]], hit: (w, t, q) => {
+    q.took = (q.took ?? 0) + 1
+    t.flash = 0.2
+    if q.took >= q.hits {
+      w.pop(t.x, t.y + 0.5, t.z, t.color ?? "#b5894f", 16)
+      w.take_thing(t, 0)
+    }
+  }},
+]
+pub let WAY_GROUPS = [["game", ["Game", "Jogo", "Juego"]], ["move", ["Movement", "Movimento", "Movimiento"]], ["mind", ["By itself", "Sozinho", "Solo"]], ["physics", ["Physics", "Física", "Física"]], ["look", ["Looks", "Aparência", "Apariencia"]]]
+let BY_ID = {}
+for w in WAYS { for n in [w.id, ...w.names] { BY_ID[n.toLowerCase()] = BY_ID[n.toLowerCase()] ?? w } }
+pub fn way_of(name) = BY_ID[str(name ?? "").trim().toLowerCase()]
+# A behavior ready to use: its numbers with what is missing filled in.
+pub fn new_way(w) {
+  let d = way_of(w.id ?? w)
+  if d == nil { return nil }
+  let q = {def: d, id: d.id}
+  for a in d.ask { q[a[0]] = is_map(w) and w[a[0]] != nil ? w[a[0]] : a[2] }
+  return q
+}

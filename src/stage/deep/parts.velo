@@ -1,0 +1,183 @@
+# Simple shapes joined into one drawing. The boxes, balls, tubes and rings come from g3d, the 3D library
+# of Velo; here they get colors and go together, because one big drawing is faster than many small ones.
+use g3d
+use "./draw" { Shape, LOOKS, TINT }
+use "./mat" { trs, rgb }
+use "./lists" { Int8, Uint16, Uint32 }
+
+let kept = new Map()
+# A box with soft edges: the points of a ball, moved to the corners.
+fn soft_box(w, h, d, r, seg = 12, rings = 8) {
+  let P = []
+  let N = []
+  let I = []
+  let q = Math.min(r, w / 2, h / 2, d / 2)
+  let [a, b, c] = [w / 2 - q, h / 2 - q, d / 2 - q]
+  let sign = v => v < 0 ? -1 : 1
+  for i in 0..rings { for j in 0..seg {
+    let th = (i + 0.0) / (rings - 1) * Math.PI
+    let half = i < rings / 2 ? 1 : -1
+    let ph = (j + 0.5) / seg * Math.PI * 2
+    let nx = Math.sin(th) * Math.cos(ph)
+    let ny = Math.cos(th)
+    let nz = Math.sin(th) * Math.sin(ph)
+    # the top and the bottom are flat: their points stay near the corners
+    let kx = i == 0 or i == rings - 1 ? sign(Math.cos(ph)) : sign(nx)
+    let kz = i == 0 or i == rings - 1 ? sign(Math.sin(ph)) : sign(nz)
+    P.push(nx * q + kx * a, ny * q + half * b, nz * q + kz * c)
+    N.push(nx, ny, nz)
+  } }
+  for i in 0..rings - 1 { for j in 0..seg {
+    let s = i * seg + j
+    let e = i * seg + (j + 1) % seg
+    I.push(s, e, s + seg, s + seg, e, e + seg)
+  } }
+  for j in 1..seg - 1 {
+    I.push(0, j + 1, j)
+    let z = (rings - 1) * seg
+    I.push(z, z + j, z + j + 1)
+  }
+  return {positions: P, normals: N, indices: I}
+}
+# A box cut in half from one corner to the other, for ramps and roofs.
+fn wedge(w, h, d) {
+  let [x, y, z] = [w / 2, h / 2, d / 2]
+  let P = []
+  let N = []
+  let I = []
+  let add = (n, list) => {
+    let k = P.length / 3
+    for p in list { P.push(...p); N.push(...n) }
+    for i in 1..list.length - 1 { I.push(k, k + i, k + i + 1) }
+  }
+  let l = Math.hypot(h, d)
+  add([0, d / l, h / l], [[-x, -y, z], [x, -y, z], [x, y, -z], [-x, y, -z]])
+  add([0, -1, 0], [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]])
+  add([0, 0, -1], [[x, -y, -z], [-x, -y, -z], [-x, y, -z], [x, y, -z]])
+  add([1, 0, 0], [[x, -y, z], [x, -y, -z], [x, y, -z]])
+  add([-1, 0, 0], [[-x, -y, -z], [-x, -y, z], [-x, y, -z]])
+  return {positions: P, normals: N, indices: I}
+}
+# A roof: two sides that meet on top.
+fn roof(w, h, d) {
+  let [x, y, z] = [w / 2, h / 2, d / 2]
+  let P = []
+  let N = []
+  let I = []
+  let add = (n, list) => {
+    let k = P.length / 3
+    for p in list { P.push(...p); N.push(...n) }
+    for i in 1..list.length - 1 { I.push(k, k + i, k + i + 1) }
+  }
+  let l = Math.hypot(h, x)
+  add([h / l, x / l, 0], [[x, -y, z], [x, -y, -z], [0, y, -z], [0, y, z]])
+  add([0 - h / l, x / l, 0], [[-x, -y, -z], [-x, -y, z], [0, y, z], [0, y, -z]])
+  add([0, 0, 1], [[-x, -y, z], [x, -y, z], [0, y, z]])
+  add([0, 0, -1], [[x, -y, -z], [-x, -y, -z], [0, y, -z]])
+  add([0, -1, 0], [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]])
+  return {positions: P, normals: N, indices: I}
+}
+# A star or a heart cut out of a board. The points go around, seen from the front.
+fn cut(points, d) {
+  let P = []
+  let N = []
+  let I = []
+  let n = points.length
+  for s in [1, -1] {
+    let k = P.length / 3
+    P.push(0, 0, s * d / 2)
+    N.push(0, 0, s)
+    for p in points { P.push(p[0], p[1], s * d / 2); N.push(0, 0, s) }
+    for i in 0..n { if s > 0 { I.push(k, k + 1 + i, k + 1 + (i + 1) % n) } else { I.push(k, k + 1 + (i + 1) % n, k + 1 + i) } }
+  }
+  for i in 0..n {
+    let a = points[i]
+    let b = points[(i + 1) % n]
+    let l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    let m = [(b[1] - a[1]) / l, 0 - (b[0] - a[0]) / l, 0]
+    let k = P.length / 3
+    for p in [[a, 1], [a, -1], [b, -1], [b, 1]] { P.push(p[0][0], p[0][1], p[1] * d / 2); N.push(...m) }
+    I.push(k, k + 1, k + 2, k, k + 2, k + 3)
+  }
+  return {positions: P, normals: N, indices: I}
+}
+fn star_points() = Array.from({length: 10}, (z, i) => {
+  let r = i % 2 == 0 ? 0.5 : 0.22
+  let a = Math.PI / 2 + i / 10 * Math.PI * 2
+  return [Math.cos(a) * r, Math.sin(a) * r]
+})
+fn heart_points() = Array.from({length: 24}, (z, i) => {
+  let t = i / 24 * Math.PI * 2
+  return [0 - 16 * Math.pow(Math.sin(t), 3) / 34, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 34 + 0.05]
+})
+# The corners of one kind of shape in its size: 1 x 1 x 1 when nothing says otherwise.
+fn geometry(k, w, h, d, soft) {
+  if k == "box" { return soft > 0 ? soft_box(w, h, d, soft) : g3d.box(w, h, d).geometry }
+  if k == "ball" { return g3d.sphere(0.5, segments: 14, rings: 10).geometry }
+  if k == "tube" { return g3d.cylinder(0.5, 1, segments: 14).geometry }
+  if k == "cone" { return g3d.cylinder(0.5, 1, top: 0, segments: 14).geometry }
+  if k == "bucket" { return g3d.cylinder(0.36, 1, top: 0.5, segments: 14).geometry }
+  if k == "ring" { return g3d.torus(0.4, 0.1, segments: 18, tube: 8).geometry }
+  if k == "gem" { return g3d.sphere(0.5, segments: 6, rings: 3).geometry }
+  if k == "ramp" { return wedge(1, 1, 1) }
+  if k == "roof" { return roof(1, 1, 1) }
+  if k == "star" { return cut(star_points(), 1) }
+  if k == "heart" { return cut(heart_points(), 1) }
+  return g3d.box(1, 1, 1).geometry
+}
+fn shape_of(k, w, h, d, soft) {
+  let own = k == "box" and soft > 0
+  let key = own ? "{k}/{w}/{h}/{d}/{soft}" : k
+  if not kept.has(key) { kept.set(key, own ? geometry(k, w, h, d, soft) : geometry(k, 1, 1, 1, 0)) }
+  return {g: kept.get(key), s: own ? [1, 1, 1] : [w, h, d]}
+}
+
+# part: {k, at: [x, y, z], size: [w, h, d], color, turn: [degrees x, y, z], look, tint, soft, glow}
+pub fn join(parts) {
+  let P = []
+  let N = []
+  let C = []
+  let I = []
+  let m = new Float32Array(16)
+  let D = Math.PI / 180
+  for p in parts {
+    let [w, h, d] = p.size ?? [1, 1, 1]
+    let made = p.k == "mesh" ? {g: p, s: [w, h, d]} : shape_of(p.k ?? "box", w, h, d, p.soft ?? 0)
+    let [x, y, z] = p.at ?? [0, 0, 0]
+    let t = p.turn ?? [0, 0, 0]
+    trs(x, y, z, t[0] * D, t[1] * D, t[2] * D, made.s[0], made.s[1], made.s[2], m)
+    let g = made.g
+    let c = rgb(p.color ?? "#cccccc")
+    let look = (LOOKS[p.look ?? "plain"] ?? 0) + (p.tint == true ? TINT : 0)
+    let base = P.length / 3
+    let [sx, sy, sz] = made.s
+    let ps = g.positions
+    let ns = g.normals
+    var i = 0
+    while i < ps.length {
+      let [a, b, e] = [ps[i], ps[i + 1], ps[i + 2]]
+      P.push(m[0] * a + m[4] * b + m[8] * e + m[12], m[1] * a + m[5] * b + m[9] * e + m[13], m[2] * a + m[6] * b + m[10] * e + m[14])
+      let [q, r, s] = [ns[i] / (sx * sx), ns[i + 1] / (sy * sy), ns[i + 2] / (sz * sz)]
+      let [u, v, o] = [m[0] * q + m[4] * r + m[8] * s, m[1] * q + m[5] * r + m[9] * s, m[2] * q + m[6] * r + m[10] * s]
+      let l = Math.hypot(u, v, o)
+      let k = l == 0 ? 1 : l
+      N.push(round(u / k * 127), round(v / k * 127), round(o / k * 127), 0)
+      # a little darker below, so shapes of one color look round
+      let shade = p.look == "glow" ? 1 : 0.93 + 0.07 * v / k
+      C.push(floor(c[0] * shade), floor(c[1] * shade), floor(c[2] * shade), look)
+      i += 3
+    }
+    # every triangle looks outside, whatever the order of its corners was
+    let q = g.indices
+    var j = 0
+    while j < q.length {
+      let [a, b, e] = [base + q[j], base + q[j + 1], base + q[j + 2]]
+      let [ux, uy, uz] = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]]
+      let [vx, vy, vz] = [P[e * 3] - P[a * 3], P[e * 3 + 1] - P[a * 3 + 1], P[e * 3 + 2] - P[a * 3 + 2]]
+      let out = (uy * vz - uz * vy) * (N[a * 4] + N[b * 4] + N[e * 4]) + (uz * vx - ux * vz) * (N[a * 4 + 1] + N[b * 4 + 1] + N[e * 4 + 1]) + (ux * vy - uy * vx) * (N[a * 4 + 2] + N[b * 4 + 2] + N[e * 4 + 2])
+      if out >= 0 { I.push(a, b, e) } else { I.push(a, e, b) }
+      j += 3
+    }
+  }
+  return Shape(new Float32Array(P), new Int8(N), new Uint8Array(C), P.length / 3 < 65536 ? new Uint16(I) : new Uint32(I))
+}

@@ -53,6 +53,7 @@ pub class Actor {
     for k, v in own { self.data[k] = copy_value(v) }
     self.rel = nil
     self.fresh = false
+    self.turns = nil        # the movements of a character seen from many sides
   }
   # Back to how the project has it: place, size, drawing and effects. The variables stay.
   fn home() {
@@ -80,7 +81,7 @@ pub class Actor {
       self.fresh = true
     }
   }
-  fn seen() = self.shown and self.here and not self.is_stage and (self.fx.ghost ?? 0) < 100
+  fn seen() = self.shown and self.here and not self.is_stage and (self.fx.ghost ?? 0) < 100 and not (self.game.deep_?.on == true and self.game.deep_.by_actor.has(self))
   fn look() = self.game.costume((self.def.costumes ?? []).at(self.costume))
   fn go(x, y) {
     if self.is_stage { return nil }
@@ -190,6 +191,7 @@ pub class Actor {
   }
   fn set_costume(i) {
     self.anim = nil
+    if self.turns != nil { self.turns.clip = nil; self.turns.auto = nil }
     let n = (self.def.costumes ?? []).length
     if n == 0 { return nil }
     if self.is_stage { return self.game.set_scene(i) }

@@ -1,0 +1,325 @@
+# What shows over a 3D world (aim, life, belt of things) and how people play it: mouse, keys and fingers.
+use "./bag" { icon_of }
+use "./tiles" { title_of }
+use "./label" { label }
+use "./city_menu" { CITY_STYLE }
+
+pub let DEEP_STYLE = CITY_STYLE + r"""
+.st-deep{position:absolute;inset:0;width:100%;height:100%;display:block}
+.st-over{position:absolute;inset:0;pointer-events:none;z-index:5}.st-over>*{pointer-events:auto}
+.sd3-stick{position:absolute;left:4%;bottom:6%;width:clamp(84px,24%,150px);aspect-ratio:1;border-radius:50%;background:#0d101755;border:2px solid #ffffff55;touch-action:none}
+.sd3-stick i{position:absolute;left:50%;top:50%;width:42%;height:42%;margin:-21% 0 0 -21%;border-radius:50%;background:#ffffffc8;box-shadow:0 2px 8px #0006}
+.sd3-keys{position:absolute;right:4%;bottom:6%;display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.sd3-keys button{width:clamp(48px,13%,72px);min-width:52px;aspect-ratio:1;border-radius:50%;border:2px solid #ffffff66;background:#0d101770;color:#fff;display:grid;place-items:center;touch-action:none;padding:0}
+.sd3-keys button.on{background:#ffffff66}.sd3-keys svg{width:54%;height:54%;fill:currentColor}
+.sd3-bag{position:absolute;inset:0;display:grid;place-items:center;background:#0b0e1699;overflow:auto;padding:6px}
+.sd3-win{background:#f1f2f6;color:#1c2230;border-radius:14px;padding:10px 12px;box-shadow:0 10px 40px #000a;max-width:100%;font-family:inherit}
+.sd3-win header{display:flex;justify-content:space-between;align-items:center;gap:12px}.sd3-win h2{margin:0;font-size:15px;font-weight:750}.sd3-win header button{border:0;background:none;font-size:22px;line-height:1;width:32px;height:32px;border-radius:8px;cursor:pointer;color:inherit}
+.sd3-win header button:hover{background:#0001}.sd3-win p{margin:7px 2px 0;font-size:11.5px;color:#4b5366}
+.sd3-make{display:flex;align-items:center;justify-content:center;gap:12px;padding:4px 0 10px}.sd3-grid{display:grid;grid-template-columns:repeat(var(--n),auto);gap:3px}
+.sd3-to{width:0;height:0;border:9px solid transparent;border-left:14px solid #8a92a6;border-right:0}
+.sd3-list{display:grid;grid-template-columns:repeat(9,auto);gap:3px;justify-content:center}.sd3-belt{margin-top:7px}
+.sd3-grid button,.sd3-list button,.sd3-made{position:relative;width:clamp(26px,8.4vw,42px);height:clamp(26px,8.4vw,42px);border:0;border-radius:7px;background:#d5d9e3;box-shadow:inset 0 2px 4px #0002;padding:2px;cursor:pointer}
+.sd3-made{width:52px;height:52px;background:#fff3cf}.sd3-list button.on{outline:2px solid #d9622b}.sd3-bag img{width:100%;height:100%;display:block;pointer-events:none}
+.sd3-bag b{position:absolute;right:3px;bottom:1px;font-size:12px;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}.sd3-bag i{position:absolute;left:4px;bottom:2px;height:3px;border-radius:2px;background:#2fae5a}
+.sd3-bag button:focus-visible{outline:2px solid #1f6feb}
+"""
+let ARROW = "M480-600 296-416l-56-56 240-240 240 240-56 56-184-184Z"
+let HAND = "M440-440v-240h80v240h-80Zm0 200v-120h80v120h-80Z"
+
+pub class Hud {
+  fn init(w) {
+    self.w = w
+    self.belt = false
+    self.life = false
+    self.aim = false
+    self.hand = false
+    self.coords = false
+    self.stick = {x: 0.0, z: 0.0, jump: false}
+    self.touch = "auto"
+    self.pads = nil
+    self.drag = nil
+    self.no_lock = false
+    self.fingers = new Map()
+    self.said = nil
+  }
+  fn say(text, secs, title = nil) { self.said = {text: text, title: title, end: self.w.time + secs} }
+
+  # ---------- the mouse and the fingers ----------
+  fn unlock() { if document.pointerLockElement != nil { document.exitPointerLock?.() } }
+  # what: "down", "move", "up" or "wheel". Gives true when the world used it, so the 2D stage does not
+  fn pointer(what, e, canvas) {
+    let w = self.w
+    if not w.wants() { return false }
+    let free = w.free_look() or w.hero.ride != nil
+    if what == "wheel" {
+      if not self.belt { return false }
+      w.bag.pick(w.bag.at + 1 + (e.deltaY > 0 ? 1 : -1))
+      return true
+    }
+    if e.pointerType == "touch" { return self.finger(what, e, canvas) }
+    let button = e.button == 2 ? "right" : "left"
+    if free {
+      if what == "down" { w.press(button) }
+      if what == "up" { w.release("left"); w.release("right") }
+      return button == "right"
+    }
+    let locked = Object.is(document.pointerLockElement, canvas)
+    w.locked = locked
+    if what == "down" {
+      if locked { w.press(button) } else {
+        self.drag = {x: e.clientX, y: e.clientY, far: 0, t: performance.now(), button: button}
+        if not self.no_lock and canvas.requestPointerLock != nil {
+          try {
+            let p = canvas.requestPointerLock()
+            p?.catch?.(() => { self.no_lock = true })
+          } catch x { self.no_lock = true }
+        }
+      }
+    } else if what == "move" {
+      if locked { w.look_by(e.movementX ?? 0, e.movementY ?? 0) } else if self.drag != nil {
+        let [dx, dy] = [e.clientX - self.drag.x, e.clientY - self.drag.y]
+        self.drag.x = e.clientX
+        self.drag.y = e.clientY
+        self.drag.far += Math.abs(dx) + Math.abs(dy)
+        w.look_by(dx * 1.4, dy * 1.4)
+      }
+    } else {
+      if self.drag != nil and not locked and self.drag.far < 6 and self.no_lock {
+        # without the lock of the mouse, a short click acts
+        let b = self.drag.button
+        w.press(b)
+        w.after(0.12, () => w.release(b))
+      }
+      self.drag = nil
+      w.release(button)
+    }
+    return true
+  }
+  fn finger(what, e, canvas) {
+    let w = self.w
+    self.show_pads()
+    if what == "down" {
+      let f = {x: e.clientX, y: e.clientY, far: 0, t: performance.now(), hold: false}
+      self.fingers.set(e.pointerId, f)
+      window.setTimeout(() => { if Object.is(self.fingers.get(e.pointerId), f) and f.far < 14 { f.hold = true; w.press("left") } }, 260)
+    } else {
+      let f = self.fingers.get(e.pointerId)
+      if f == nil { return true }
+      if what == "move" {
+        let [dx, dy] = [e.clientX - f.x, e.clientY - f.y]
+        f.x = e.clientX
+        f.y = e.clientY
+        f.far += Math.abs(dx) + Math.abs(dy)
+        w.look_by(dx * 1.9, dy * 1.9)
+      } else {
+        self.fingers.delete(e.pointerId)
+        if f.hold { w.release("left") } else if f.far < 14 {
+          let b = w.building != "off" ? "right" : "left"
+          w.press(b)
+          w.after(0.12, () => w.release(b))
+        }
+      }
+    }
+    return not w.free_look()
+  }
+  # A stick for the left thumb and buttons for the right one.
+  fn show_pads() {
+    let want = self.touch != "never" and self.w.on and self.w.hero.controls
+    if not want or self.pads != nil {
+      if self.pads != nil { self.pads.hidden = not want }
+      return nil
+    }
+    let make = (cls, inner = "") => {
+      let e = document.createElement("div")
+      e.className = cls
+      e.innerHTML = inner
+      return e
+    }
+    let el = make("sd3-pads")
+    el.style.cssText = "position:absolute;inset:0;pointer-events:none"
+    let st = make("sd3-stick", "<i></i>")
+    st.style.pointerEvents = "auto"
+    let move = e => {
+      let r = st.getBoundingClientRect()
+      let [x, y] = [(e.clientX - r.left) / r.width * 2 - 1, (e.clientY - r.top) / r.height * 2 - 1]
+      let l = Math.max(1, Math.hypot(x, y))
+      self.stick.x = Math.abs(x / l) < 0.16 ? 0.0 : x / l
+      self.stick.z = Math.abs(y / l) < 0.16 ? 0.0 : 0 - y / l
+      st.firstChild.style.transform = "translate({x / l * 70}%,{y / l * 70}%)"
+    }
+    let stop = () => {
+      self.stick.x = 0.0
+      self.stick.z = 0.0
+      st.firstChild.style.transform = ""
+    }
+    var on = false
+    st.addEventListener("pointerdown", e => { on = true; st.setPointerCapture?.(e.pointerId); move(e); e.preventDefault() })
+    st.addEventListener("pointermove", e => { if on { move(e) } })
+    for n in ["pointerup", "pointercancel"] { st.addEventListener(n, () => { on = false; stop() }) }
+    let keys = make("sd3-keys")
+    let key = (d, name, down, up) => {
+      let b = document.createElement("button")
+      b.type = "button"
+      b.setAttribute("aria-label", name)
+      b.innerHTML = "<svg viewBox=\"0 -960 960 960\"><path d=\"{d}\"/></svg>"
+      b.addEventListener("pointerdown", e => { b.classList.add("on"); down(); e.preventDefault() })
+      for n in ["pointerup", "pointercancel", "pointerleave"] { b.addEventListener(n, () => { b.classList.remove("on"); up() }) }
+      keys.append(b)
+    }
+    let words = [["Bag", "Mochila", "Mochila"], ["Jump", "Pular", "Saltar"]].map(l => l[self.w.lang])
+    if self.belt { key("M240-80q-33 0-56.5-23.5T160-160v-480q0-33 23.5-56.5T240-720h80q0-66 47-113t113-47q66 0 113 47t47 113h80q33 0 56.5 23.5T800-640v480q0 33-23.5 56.5T720-80H240Zm160-640h160q0-33-23.5-56.5T480-800q-33 0-56.5 23.5T400-720Z", words[0], () => self.w.bag.show(true), () => nil) }
+    if self.w.city != nil {
+      key("M120-240v-80h720v80H120Zm0-200v-80h720v80H120Zm0-200v-80h720v80H120Z", ["Menu", "Menu", "Menú"][self.w.lang], () => self.w.city.open_menu("map"), () => nil)
+      key("M480-120v-80h280v-560H480v-80h280q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H480Zm-80-160-55-58 102-102H120v-80h327L345-622l55-58 200 200-200 200Z", ["Get in or out", "Entrar ou sair", "Entrar o salir"][self.w.lang], () => self.w.city.act(), () => nil)
+    }
+    key(ARROW, words[1], () => { self.stick.jump = true }, () => { self.stick.jump = false })
+    keys.style.pointerEvents = "auto"
+    el.append(st, keys)
+    self.w.game.host.over?.(el)
+    self.pads = el
+  }
+  fn close() {
+    self.unlock()
+    self.pads?.remove()
+    self.pads = nil
+    self.w.bag.show(false)
+  }
+  # keys that the world uses itself
+  fn key(n) {
+    let w = self.w
+    if not w.on { return false }
+    if w.bag.open and (n == "e" or n == "escape") { w.bag.show(false); return true }
+    if w.city?.menu == true and (n == "m" or n == "escape") { w.city.close_menu(); return true }
+    if not w.wants() { return false }
+    if w.city != nil and n == "m" { w.city.open_menu("map"); return true }
+    if w.city != nil and n == "e" { w.city.act(); return true }
+    if self.belt and RegExp("^[1-9]$").test(n) { w.bag.pick(Number(n)); return true }
+    if self.belt and n == "e" { w.bag.show(true); return true }
+    if w.building == "free" and n == "g" { w.hero.flying = not w.hero.flying; w.hero.vy = 0.0; return true }
+    return false
+  }
+
+  # ---------- drawing over the world, in the measures of the stage ----------
+  fn draw(c, gw, gh) {
+    let w = self.w
+    let h = w.hero
+    let k = Math.min(gw / 480, gh / 300)
+    c.save()
+    if h.wet and w.cam.mode == "first" and w.eye_now != nil and (w.block_in(w.eye_now.x, w.eye_now.y, w.eye_now.z) != 0 or w.eye_now.y < w.sea_at(w.eye_now.x, w.eye_now.z)) {
+      c.fillStyle = h.burns ? "rgba(255,90,10,.5)" : "rgba(20,80,170,.36)"
+      c.fillRect(0 - gw / 2, 0 - gh / 2, gw, gh)
+    }
+    if h.flash > 0 {
+      c.fillStyle = "rgba(200,20,20,{h.flash})"
+      c.fillRect(0 - gw / 2, 0 - gh / 2, gw, gh)
+    }
+    if self.aim and not w.free_look() {
+      c.lineCap = "round"
+      for q in [["#0008", 3.6], ["#ffffff", 1.6]] {
+        c.strokeStyle = q[0]
+        c.lineWidth = q[1] * k
+        c.beginPath()
+        c.moveTo(-6 * k, 0)
+        c.lineTo(6 * k, 0)
+        c.moveTo(0, -6 * k)
+        c.lineTo(0, 6 * k)
+        c.stroke()
+      }
+    }
+    if self.belt {
+      let s = Math.min(30 * k, gw / 9.6)
+      let x0 = -4.5 * s
+      let y0 = gh / 2 - s - 5 * k
+      c.fillStyle = "#0d1017a8"
+      c.beginPath()
+      c.roundRect(x0 - 3, y0 - 3, s * 9 + 6, s + 6, 6)
+      c.fill()
+      for i in 0..9 {
+        let slot = w.bag.slots[i]
+        c.fillStyle = i == w.bag.at ? "#ffffff70" : "#ffffff1f"
+        c.beginPath()
+        c.roundRect(x0 + i * s + 1.5, y0 + 1.5, s - 3, s - 3, 4)
+        c.fill()
+        if i == w.bag.at { c.strokeStyle = "#ffffff"; c.lineWidth = 1.8; c.stroke() }
+        if slot == nil { continue }
+        let it = w.bag.thing(slot.item)
+        c.drawImage(icon_of(it), x0 + i * s + 3, y0 + 3, s - 6, s - 6)
+        if slot.n > 1 { label(c, str(slot.n), x0 + i * s + s - 4, y0 + s - 6, 9.5 * k, "right") }
+        if slot.left != nil and slot.left < it.uses {
+          c.fillStyle = "#2fd06a"
+          c.fillRect(x0 + i * s + 4, y0 + s - 5, (s - 8) * slot.left / it.uses, 2)
+        }
+      }
+      let now = w.bag.hand()
+      if now != self.last_hand { self.last_hand = now; self.hand_until = w.time + 1.6 }
+      if now != "" and w.time < (self.hand_until ?? 0) { label(c, title_of(w.bag.item(), w.lang), 0, y0 - (self.life ? 25 : 12) * k, 11 * k, "center") }
+    }
+    if self.life {
+      let s = 11 * k
+      let y = gh / 2 - (self.belt ? Math.min(30 * k, gw / 9.6) + 20 * k : 16 * k)
+      let many = Math.min(20, Math.ceil(h.max / 2))
+      let x0 = 0 - many * s / 2
+      for i in 0..many {
+        let full = clamp(h.hp / 2 - i, 0, 1)
+        heart(c, x0 + (i + 0.5) * s, y, s * 0.5, full)
+      }
+    }
+    if self.coords { label(c, "x {round(h.x, 1)}  y {round(h.y, 1)}  z {round(h.z, 1)}", 0 - gw / 2 + 8, 0 - gh / 2 + 14 * k, 10 * k, "left") }
+    if self.hand and w.cam.mode == "first" and h.ride == nil and w.bag.item() != nil {
+      let q = clamp((w.time - (w.swung ?? -9)) / 0.28, 0, 1)
+      let s = 92 * k
+      c.save()
+      c.translate(gw / 2 - s * 0.62 - Math.sin(q * Math.PI) * 26 * k, gh / 2 - s * 0.36 + Math.sin(w.hero.fig.phase) * 3 * k + Math.sin(q * Math.PI) * 14 * k)
+      c.rotate(0 - Math.sin(q * Math.PI) * 0.6)
+      c.imageSmoothingEnabled = true
+      c.drawImage(icon_of(w.bag.item(), 128), 0 - s / 2, 0 - s / 2, s, s)
+      c.restore()
+    }
+    if h.ride != nil and self.speed != false {
+      label(c, str(round(Math.abs(h.ride.v) * 3.6)), gw / 2 - 46 * k, gh / 2 - 20 * k, 24 * k, "right")
+      label(c, "km/h", gw / 2 - 12 * k, gh / 2 - 18 * k, 10 * k, "right")
+    }
+    w.city?.draw(c, gw, gh)
+    if self.said != nil {
+      if w.time > self.said.end { self.said = nil } else {
+        let q = self.said
+        if q.title != nil {
+          c.fillStyle = "#0d1017b8"
+          c.fillRect(0 - gw / 2, -34 * k, gw, 62 * k)
+          label(c, q.title, 0, -8 * k, 24 * k, "center")
+          label(c, q.text, 0, 15 * k, 12 * k, "center")
+        } else { label(c, q.text, 0, gh * 0.24, 13 * k, "center") }
+      }
+    }
+    c.restore()
+  }
+}
+fn heart(c, x, y, r, full) {
+  let path = () => {
+    c.beginPath()
+    c.moveTo(x, y + r * 0.95)
+    c.bezierCurveTo(x - r * 1.6, y - r * 0.1, x - r * 0.75, y - r * 1.25, x, y - r * 0.35)
+    c.bezierCurveTo(x + r * 0.75, y - r * 1.25, x + r * 1.6, y - r * 0.1, x, y + r * 0.95)
+    c.closePath()
+  }
+  path()
+  c.lineWidth = r * 0.42
+  c.strokeStyle = "#1a0d10"
+  c.stroke()
+  c.fillStyle = "#4a2026"
+  c.fill()
+  if full <= 0 { return nil }
+  c.save()
+  c.beginPath()
+  c.rect(x - r * 1.3, y - r * 1.4, r * 2.6 * (full >= 1 ? 1 : 0.5), r * 2.8)
+  c.clip()
+  path()
+  c.fillStyle = "#e8313f"
+  c.fill()
+  c.fillStyle = "#ffffff90"
+  c.beginPath()
+  c.arc(x - r * 0.42, y - r * 0.42, r * 0.2, 0, Math.PI * 2)
+  c.fill()
+  c.restore()
+}

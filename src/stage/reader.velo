@@ -56,6 +56,14 @@ pub fn install_reader(kit, ctx, lists) {
 
   hats.on_open = (b, a) => b.make("app.open")
   hats.on_phase = (b, a) => b.make("app.phase", {p: a[0].v})
+  hats.on_world = (b, a) => {
+    let v = str(a[0].v)
+    if v.startsWith("mission:") { return b.make("town.on_mission", {n: v.slice(8, v.lastIndexOf(":")), w: v.slice(v.lastIndexOf(":") + 1)}) }
+    return b.make(["arrested", "knocked"].includes(v) ? "town.when" : "deep.when", {w: v})
+  }
+  hats.on_near = (b, a) => b.make("deep.near", {n: a[0].v})
+  hats.on_meet = (b, a) => b.make("deep.meet", {n: a[0].v})
+  hats.on_clip = (b, a) => b.make("folk.when", {c: a[0].v})
   hats.on_menu = (b, a) => b.make("app.menu", {i: kit.id_of("menu_button", a[0].v)})
 
   kit.reader = {

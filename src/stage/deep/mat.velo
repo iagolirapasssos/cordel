@@ -1,0 +1,143 @@
+# Matrices of 4 x 4, one column after the other, the way the graphics card likes them.
+pub fn mul(a: any, b: any, o: any) {
+  for c in 0..4 {
+    let q = c * 4
+    let b0 = b[q]
+    let b1 = b[q + 1]
+    let b2 = b[q + 2]
+    let b3 = b[q + 3]
+    for r in 0..4 { o[q + r] = a[r] * b0 + a[4 + r] * b1 + a[8 + r] * b2 + a[12 + r] * b3 }
+  }
+  return o
+}
+pub fn ident() {
+  let m = new Float32Array(16)
+  m[0] = 1
+  m[5] = 1
+  m[10] = 1
+  m[15] = 1
+  return m
+}
+# Move, turn (y, then x, then z) and stretch: the same order as the objects of g3d.
+pub fn trs(px, py, pz, rx, ry, rz, sx, sy, sz, o: any) {
+  let cx = Math.cos(rx)
+  let nx = Math.sin(rx)
+  let cy = Math.cos(ry)
+  let ny = Math.sin(ry)
+  let cz = Math.cos(rz)
+  let nz = Math.sin(rz)
+  o[0] = (cy * cz + ny * nx * nz) * sx
+  o[1] = cx * nz * sx
+  o[2] = (cy * nx * nz - ny * cz) * sx
+  o[3] = 0
+  o[4] = (ny * nx * cz - cy * nz) * sy
+  o[5] = cx * cz * sy
+  o[6] = (ny * nz + cy * nx * cz) * sy
+  o[7] = 0
+  o[8] = ny * cx * sz
+  o[9] = 0 - nx * sz
+  o[10] = cy * cx * sz
+  o[11] = 0
+  o[12] = px
+  o[13] = py
+  o[14] = pz
+  o[15] = 1
+  return o
+}
+pub fn lens(fov, wide, near, far, o: any) {
+  let f = 1 / Math.tan(fov * Math.PI / 360)
+  o.fill(0)
+  o[0] = f / wide
+  o[5] = f
+  o[10] = (far + near) / (near - far)
+  o[11] = -1
+  o[14] = 2 * far * near / (near - far)
+  return o
+}
+# A lens without perspective: a box of 2 x half on each side.
+pub fn flat_lens(half, near, far, o: any) {
+  o.fill(0)
+  o[0] = 1 / half
+  o[5] = 1 / half
+  o[10] = 2 / (near - far)
+  o[14] = (far + near) / (near - far)
+  o[15] = 1
+  return o
+}
+# The three directions of somebody who looks from one place to another: {r, u, b} (right, up, back).
+pub fn looks(ex, ey, ez, tx, ty, tz, tip = 0) {
+  var bx = ex - tx
+  var by = ey - ty
+  var bz = ez - tz
+  let l = Math.hypot(bx, by, bz)
+  if l < 1e-6 { bz = 1 } else {
+    bx /= l
+    by /= l
+    bz /= l
+  }
+  # straight up or down: "up" of the picture is the north
+  var ux = 0.0
+  var uy = 1.0
+  var uz = 0.0
+  if Math.abs(by) > 0.9995 {
+    uy = 0.0
+    uz = by > 0 ? -1.0 : 1.0
+  }
+  if tip != 0 {
+    ux = Math.sin(tip) * -bz
+    uz += Math.sin(tip) * bx
+  }
+  var rx = uy * bz - uz * by
+  var ry = uz * bx - ux * bz
+  var rz = ux * by - uy * bx
+  let k = Math.hypot(rx, ry, rz)
+  rx /= k
+  ry /= k
+  rz /= k
+  return {r: [rx, ry, rz], u: [by * rz - bz * ry, bz * rx - bx * rz, bx * ry - by * rx], b: [bx, by, bz]}
+}
+pub fn eye(ex, ey, ez, d, o: any) {
+  let [r, u, b] = [d.r, d.u, d.b]
+  for i in 0..3 {
+    o[i * 4] = r[i]
+    o[i * 4 + 1] = u[i]
+    o[i * 4 + 2] = b[i]
+    o[i * 4 + 3] = 0
+  }
+  o[12] = 0 - (r[0] * ex + r[1] * ey + r[2] * ez)
+  o[13] = 0 - (u[0] * ex + u[1] * ey + u[2] * ez)
+  o[14] = 0 - (b[0] * ex + b[1] * ey + b[2] * ez)
+  o[15] = 1
+  return o
+}
+# The six sides of what the lens sees, to skip what is out of the picture.
+pub fn sides(m: any) {
+  let out = []
+  for i in 0..3 {
+    for s in [1, -1] {
+      let a = m[3] + s * m[i]
+      let b = m[7] + s * m[4 + i]
+      let c = m[11] + s * m[8 + i]
+      let d = m[15] + s * m[12 + i]
+      let l = Math.hypot(a, b, c)
+      out.push([a / l, b / l, c / l, d / l])
+    }
+  }
+  return out
+}
+pub fn sees(p: any, x, y, z, r) {
+  for i in 0..6 {
+    let s = p[i]
+    if s[0] * x + s[1] * y + s[2] * z + s[3] < 0 - r { return false }
+  }
+  return true
+}
+pub fn rgb(c) {
+  if is_list(c) { return c }
+  let s = str(c ?? "#ffffff").replace("#", "")
+  let n = parseInt(s.length == 3 ? [...s].map(x => x + x).join("") : s, 16)
+  if Number.isNaN(n) { return [255, 255, 255] }
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+pub fn hex(c) = "#" + c.map(v => round(clamp(v, 0, 255)).toString(16).padStart(2, "0")).join("")
+pub fn mix(a, b, k) = a.map((v, i) => v + (b[i] - v) * k)

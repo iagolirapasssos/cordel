@@ -1,0 +1,1058 @@
+# A 3D world on the stage: the land, the player, the actors that live there, the things, the sky and the camera.
+use "./land" { Land }
+use "./tiles" { RECIPES, make, mining, title_of }
+use "./draw" { Lens3 }
+use "./parts" { join }
+use "./mat" { trs, rgb }
+use "./figure" { Figure, look_for, clip_id }
+use "./forms" { FORMS }
+use "./hero" { Hero, turn_to, RIDES }
+use "./sky" { sky_at }
+use "./ways" { new_way, way_of }
+use "./power" { Power }
+use "./hud" { Hud }
+use "./bag" { Bag }
+use "./city" { City }
+use "./robots" { Robot, ROBOTS }
+
+let D = Math.PI / 180
+let CUBE = join([{k: "box", size: [1, 1, 1], color: "#ffffff", tint: true}])
+let FRAME = join([{k: "box", size: [1.006, 1.006, 1.006], color: "#15171d", look: "frame"}])
+let CRACKS = join([{k: "box", size: [1.004, 1.004, 1.004], color: "#0b0c10", look: "cracks"}])
+let SEA = join([{k: "box", at: [0, -0.05, 0], size: [600, 0.1, 600], color: "#2f7fc4", look: "water"}])
+pub let CAMERAS = ["first", "third", "chase", "top", "side", "iso", "fixed"]
+
+# An actor or a thing that lives in the world.
+pub class Being {
+  fn init(w, look, x, y, z) {
+    self.w = w
+    self.fig = Figure(look)
+    self.x = x
+    self.y = y
+    self.z = z
+    self.was = [x, y, z]
+    self.home = [x, y, z]
+    self.dir = 0.0
+    self.was_dir = 0.0
+    self.size = 1.0
+    self.vx = 0.0
+    self.vy = 0.0
+    self.vz = 0.0
+    self.heavy = false
+    self.solid = false
+    self.gone = false        # not there now
+    self.shown = true
+    self.ground = false
+    self.hp = 10.0
+    self.flash = 0.0
+    self.walk = nil          # {kind, speed, until, x, z}
+    self.lean = {x: 0.0, z: 0.0}
+    self.ways = []
+    self.touching = false
+    self.near = []
+    self.kick = [0.0, 0.0]
+    self.n = 0
+    self.op = 1.0
+    self.a = nil
+    self.name = ""
+    self.group = ""
+    self.ride = nil
+    self.tilt = -14.0
+    self.stay()
+  }
+  # what the ways change for one moment
+  fn stay() {
+    self.ex = 0.0
+    self.ey = 0.0
+    self.ez = 0.0
+    self.ek = 1.0
+    self.glow = 0.0
+    self.moved = 0.0
+    self.rolls = 0.0
+    self.pushes = 0.0
+  }
+  fn wide() {
+    let k = self.size
+    let l = self.fig.look
+    # a long thing that looks east takes the other side
+    let side = Math.abs(Math.sin(self.dir * D)) > 0.7
+    return [(side ? l.long : l.w) * k, (side ? l.w : l.long) * k]
+  }
+  fn tall() = self.fig.look.h * self.size
+  # for the camera, when it follows this one
+  fn eye() = self.y + self.tall() * 0.9
+  fn go(x, y, z) {
+    self.x = x
+    self.y = y
+    self.z = z
+    self.was = [x, y, z]
+    self.home = [x, y, z]
+    self.vy = 0.0
+  }
+}
+
+pub class World {
+  fn init(game) {
+    self.game = game
+    self.lens = nil
+    self.broken = false
+    self.time = 0.0
+    self.later = []
+    self.beings = []          # things and actors
+    self.by_actor = new Map()
+    self.texts = new Map()
+    self.dust = []
+    self.lang = Math.max(0, ["en", "pt", "es"].indexOf(game.project.lang ?? "en"))
+    self.count = 0
+    self.held = {left: false, right: false}
+    self.mine = nil           # the block that is breaking: {key, k}
+    self.building = "off"
+    self.crack = 0.0
+    self.seen = nil
+    self.last_draw = 0
+    self.slow = []
+    self.good = 2             # 2 shadows, 1 no shadows, 0 small picture
+    self.on = false
+    self.recipes = RECIPES
+    self.locked = false
+    self.reach = 5.0
+    self.auto_use = true
+    self.lamps = []
+    self.quality = nil
+    self.quake = nil
+    self.pics = new Map()
+    self.city = nil
+    self.robots = new Map()
+    self.open(game.scenes.at(game.scene)?.world)
+  }
+  # def: {kind, seed, size, smooth, round, endless, edits, tiles, things, texts, start, cams, sky, camera, rules}
+  fn open(def) {
+    self.def = def ?? {kind: "hills", seed: 7, size: 64}
+    for p in self.land?.pieces.values() ?? [] { for s in [p.solid, p.water, p.hill] { if s != nil { self.lens?.forget(s) } } }
+    self.land = Land(self.def)
+    self.tiles = self.land.tiles
+    self.power = Power(self)
+    let sky = self.def.sky ?? {}
+    self.hour = sky.hour ?? 11.0
+    self.day = sky.day ?? 0.0
+    self.clouds = sky.clouds != false
+    self.sky_look = sky.look ?? "normal"
+    self.far = sky.far ?? 80.0
+    self.was_night = nil
+    self.city?.close_menu()
+    self.city = self.def.city == nil ? nil : City(self, self.def.city == true ? nil : self.def.city)
+    let s = self.def.start ?? (self.city != nil ? self.city.begin() : self.land.begin)
+    self.begin = s != nil ? [s[0], s[1], s[2]] : [0.5, self.land.top(0.5, 0.5), 0.5]
+    if self.hero == nil {
+      self.hero = Hero(self)
+      self.bag = Bag(self)
+      self.hud = Hud(self)
+    }
+    self.hero.go(self.begin[0], self.begin[1], self.begin[2])
+    self.hero.dir = (self.def.start ?? []).at(3) ?? 0.0
+    self.hero.face = self.hero.dir
+    self.cam = {mode: self.def.camera ?? "first", far: 1.0, fov: 70.0, at: nil, to: nil, x: nil}
+    self.beings = self.beings.filter(b => b.a != nil)
+    self.texts.clear()
+    for t in self.def.things ?? [] { self.thing(t) }
+    for t in self.def.texts ?? [] { self.write(t.id, t.text, t.x, t.y, t.z, t) }
+    self.map_key = nil
+    self.fixed = []
+  }
+
+  # The game ended: the graphics card can forget this land.
+  fn end() {
+    self.on = false
+    self.hud.close()
+    for p in self.land.pieces.values() { for s in [p.solid, p.water, p.hill] { if s != nil { self.lens?.forget(s) } } }
+  }
+  # A copy of an actor gets a body like the one of who made it.
+  fn copy(from, to) {
+    let b = self.by_actor.get(from)
+    if b == nil { return nil }
+    let c = self.become(to, b.form, b.color, b.size * 100)
+    c.go(b.x, b.y, b.z)
+    c.dir = b.dir
+    c.was_dir = b.dir
+    c.heavy = b.heavy
+    c.solid = b.solid
+    c.hp = b.hp
+    c.fig.auto = b.fig.auto
+  }
+
+  # ---------- telling the scripts ----------
+  fn tell(what) { self.game.fire("world", x => x == what, false) }
+  fn listens(what) = self.game.everyone().some(a => a.role.scripts.some(s => s.kind == "world" and s.arg == what))
+  fn after(secs, f) { self.later.push({t: self.time + secs, f: f}) }
+  fn sound(name) { self.game.deep_sound(name) }
+  fn shake(force, secs) { self.quake = {force: force, end: self.time + secs, long: Math.max(0.05, secs)} }
+
+  # ---------- blocks ----------
+  fn block_in(x, y, z) = self.land.get(Math.floor(x), Math.floor(y), Math.floor(z))
+  fn put(x, y, z, b) {
+    let [ix, iy, iz] = [Math.floor(x), Math.floor(y), Math.floor(z)]
+    if not self.land.set(ix, iy, iz, b) { return false }
+    self.power.wake(ix, iy, iz)
+    self.settle(ix, iy, iz)
+    return true
+  }
+  # sand and gravel come down, plants need ground
+  fn settle(x, y, z) {
+    if self.land.get(x, y, z) != 0 and self.tiles.at(self.land.get(x, y, z))?.falls == true {
+      var to = y
+      while to > 0 and self.tiles.solid[self.land.get(x, to - 1, z)] == 0 { to -= 1 }
+      if to < y {
+        let b = self.land.get(x, y, z)
+        self.land.set(x, y, z, 0)
+        self.land.set(x, to, z, b)
+      }
+    }
+    let up = self.land.get(x, y + 1, z)
+    if up == 0 or self.land.get(x, y, z) != 0 { return nil }
+    let t = self.tiles.at(up)
+    if t?.falls == true { self.settle(x, y + 1, z) }
+    else if t?.cross == true or t?.small != nil or t?.wire == true {
+      self.land.set(x, y + 1, z, 0)
+      self.power.wake(x, y + 1, z)
+    }
+  }
+  fn near_cactus(h) {
+    let r = h.wide / 2 + 0.08
+    for d in [[r, 0], [0 - r, 0], [0, r], [0, 0 - r]] { if self.tiles.at(self.block_in(h.x + d[0], h.y + 0.6, h.z + d[1]))?.hurts != nil { return true } }
+    return false
+  }
+  # How high the sea is, where there is one.
+  fn sea_at(x, z) = self.city != nil ? self.city.sea_at(x, z) : self.land.sea()
+  fn top(x, z) = self.city != nil ? self.city.floor_at(x, z) : self.land.top(x, z)
+  fn water_top(x, y, z) {
+    if self.city != nil { return self.city.sea_at(x, z) }
+    if self.land.smooth != nil { return self.land.sea() }
+    var iy = Math.floor(y + 0.5)
+    while self.block_in(x, iy + 1, z) == 5 { iy += 1 }
+    return iy + 0.9
+  }
+  fn on_road(x, z) = self.city?.road(x, z) == true or (self.land.smooth != nil and self.land.smooth.line.length > 0 and self.land.smooth.road(x, z).d < self.land.smooth.wide)
+
+  # ---------- what blocks the way ----------
+  fn walls() {
+    if self.wall_time == self.time and self.wall_list != nil { return self.wall_list }
+    let out = []
+    for b in self.beings { if b.solid and not b.gone and b.shown {
+      let [w, l] = b.wide()
+      let g = b.fig.look.slope
+      out.push({x0: b.x - w / 2, x1: b.x + w / 2, y0: b.y + b.ey, y1: b.y + b.ey + b.tall(), z0: b.z - l / 2, z1: b.z + l / 2, b: b, slope: g})
+    } }
+    self.wall_time = self.time
+    self.wall_list = out
+    return out
+  }
+  # Gives the thing that is in the way, true for the ground, or nil.
+  fn hit(x, y, z, w, h, me = nil) {
+    let r = w / 2
+    if self.land.hits(x - r, y + 0.001, z - r, x + r, y + h - 0.001, z + r) { return true }
+    for q in self.walls() {
+      if q.x1 <= x - r or q.x0 >= x + r or q.z1 <= z - r or q.z0 >= z + r or q.y1 <= y + 0.001 or q.y0 >= y + h - 0.001 or Object.is(q.b, me) { continue }
+      if q.slope and y + 0.001 >= self.slope_top(q, x, z) { continue }
+      return q.b
+    }
+    return self.city?.hit(x, y, z, r, h) ?? nil
+  }
+  fn slope_top(q, x, z) {
+    let b = q.b
+    let a = b.dir * D
+    let k = ((x - b.x) * Math.sin(a) - (z - b.z) * Math.cos(a)) / (2 * b.size) + 0.5
+    return q.y0 + clamp(k + 0.12, 0, 1) * (q.y1 - q.y0)
+  }
+  # Moves somebody as far as possible. climb: how high a step can be
+  fn shift(b, dx, dy, dz, climb) {
+    let w = is_int(b.wide) or is_float(b.wide) ? b.wide : Math.min(1.4, b.wide()[0])
+    let h = is_int(b.h) or is_float(b.h) ? b.h : b.tall()
+    let far = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz))
+    let times = Math.max(1, Math.ceil(far / 0.4))
+    let was_ground = b.ground
+    for i in 0..times {
+      for axis in 0..2 {
+        let d = (axis == 0 ? dx : dz) / times
+        if d == 0 { continue }
+        let nx = b.x + (axis == 0 ? d : 0)
+        let nz = b.z + (axis == 1 ? d : 0)
+        let q = self.hit(nx, b.y, nz, w, h, b)
+        if q == nil {
+          b.x = nx
+          b.z = nz
+          continue
+        }
+        var up = false
+        if climb > 0 and (b.ground or b.wet == true) {
+          for s in [0.12, 0.3, 0.56, 1.02] {
+            if s <= climb and self.hit(nx, b.y + s, nz, w, h, b) == nil and self.hit(b.x, b.y + s, b.z, w, h, b) == nil {
+              b.y += s
+              b.x = nx
+              b.z = nz
+              up = true
+              # and down again until something holds
+              for k in 0..5 { let t = s / Math.pow(2, k + 1); if self.hit(b.x, b.y - t, b.z, w, h, b) == nil { b.y -= t } }
+              break
+            }
+          }
+        }
+        if not up {
+          if q != true and q.pushes > 0 { q.kick[axis] += d * 9 / q.pushes }
+          if b.bump != nil { b.bump = Math.max(b.bump, Math.abs(d) * times) }
+          if axis == 0 { b.vx = 0.0 } else { b.vz = 0.0 }
+        }
+      }
+      let d = dy / times
+      if d != 0 {
+        let q = self.hit(b.x, b.y + d, b.z, w, h, b)
+        if q == nil {
+          b.y += d
+          b.ground = false
+          b.over = nil
+        } else {
+          if d < 0 {
+            var step = 0 - d
+            for k in 0..7 { step /= 2; if self.hit(b.x, b.y - step, b.z, w, h, b) == nil { b.y -= step } }
+            b.ground = true
+            b.over = q == true ? nil : q
+          }
+          b.vy = 0.0
+        }
+      }
+    }
+    # soft hills: the feet stay on the ground when it goes down
+    if was_ground and b.vy <= 0 and (self.land.smooth != nil or self.walls().length > 0) and not b.ground {
+      for s in [0.1, 0.25, 0.5] { if self.hit(b.x, b.y - s, b.z, w, h, b) != nil {
+        var step = s
+        for k in 0..6 { step /= 2; if self.hit(b.x, b.y - step, b.z, w, h, b) == nil { b.y -= step } }
+        b.ground = true
+        b.vy = 0.0
+        break
+      } }
+    }
+  }
+  fn slope(x, y, z, dir) {
+    if self.land.smooth == nil { return 0.0 }
+    let a = dir * D
+    let [s, c] = [Math.sin(a), Math.cos(a)]
+    let f = self.land.smooth.at(x + s * 1.2, z - c * 1.2)
+    let b = self.land.smooth.at(x - s * 1.2, z + c * 1.2)
+    return Math.abs(y - (f + b) / 2) > 1.2 ? 0.0 : Math.atan2(f - b, 2.4)
+  }
+
+  # ---------- things ----------
+  # t: {form, name, x, y, z, dir, size, color, solid, ways, model}
+  fn thing(t) {
+    let own = self.model(t.form)
+    let look = look_for(own ?? (FORMS[t.form] != nil ? t.form : "cube"), t.color)
+    let b = Being(self, look, t.x ?? 0, t.y ?? 0, t.z ?? 0)
+    self.count += 1
+    b.n = self.count
+    b.color = t.color
+    b.form = t.form
+    b.group = str(t.name ?? t.form)
+    b.name = b.group
+    b.dir = t.dir ?? 0.0
+    b.was_dir = b.dir
+    b.size = clamp((t.size ?? 100) / 100, 0.05, 30)
+    b.solid = t.solid == true
+    b.ways = (t.ways ?? []).map(new_way).filter(q => q != nil)
+    self.beings.push(b)
+    return b
+  }
+  fn things(name) = self.beings.filter(b => b.a == nil and not b.lost and (name == "*" or b.group == name))
+  fn take_thing(t, back) {
+    t.gone = true
+    self.sound(t.fig.look.kind == "thing" ? "take" : "hit")
+    if back > 0 { self.after(back, () => { t.gone = false }) } else { t.lost = true }
+  }
+  fn hurt_hero(n, from = nil) {
+    let h = self.hero
+    if h.safe > 0 or h.dead { return nil }
+    h.hurt(n)
+    if from != nil {
+      let [x, z] = [h.x - from.x, h.z - from.z]
+      let l = Math.max(0.2, Math.hypot(x, z))
+      h.shove(x / l * 7, 4.5, z / l * 7)
+    }
+  }
+  fn walk_thing(b, dx, dz, speed, dt) {
+    let l = Math.hypot(dx, dz)
+    if l < 0.01 { return nil }
+    b.dir = turn_to(b.dir, Math.atan2(dx, 0 - dz) / D, dt * 9)
+    let [x, z] = [b.x, b.z]
+    if b.heavy {
+      let [hx, hz] = [dx / l * speed * dt, dz / l * speed * dt]
+      self.shift(b, hx, 0, hz, 0.56)
+      # something in the way: jump
+      if b.ground and Math.hypot(b.x - x, b.z - z) < speed * dt * 0.4 { b.vy = 8.2; b.ground = false }
+    } else {
+      b.x += dx / l * speed * dt
+      b.z += dz / l * speed * dt
+    }
+  }
+  fn step_being(b, dt) {
+    b.was = [b.x + b.ex, b.y + b.ey, b.z + b.ez]
+    b.was_dir = b.dir
+    b.was_k = b.ek
+    let before = [b.x, b.y, b.z]
+    b.stay()
+    b.flash = Math.max(0, b.flash - dt)
+    b.press = Math.max(0, (b.press ?? 0) - dt * 5)
+    b.fig.press = b.press
+    if b.gone or b.lost { return nil }
+    for q in b.ways { q.def.step?.(self, b, q, dt) }
+    let h = self.hero
+    if b.walk != nil {
+      let k = b.walk
+      if k.until != nil and self.time > k.until { b.walk = nil }
+      else if k.kind == "wander" { way_of("wander").step(self, b, k, dt) }
+      else if k.kind == "to" {
+        let [x, z] = [k.x() - b.x, k.z() - b.z]
+        if Math.hypot(x, z) > (k.stop ?? 0.4) { self.walk_thing(b, x, z, k.speed, dt) } else { k.done?.() }
+      } else if k.kind == "from" { self.walk_thing(b, b.x - k.x(), b.z - k.z(), k.speed, dt) }
+    }
+    if b.heavy {
+      let wet = self.block_in(b.x, b.y + 0.4, b.z)
+      b.wet = wet == 5
+      b.vy = b.wet ? b.vy + (1.6 - b.vy) * Math.min(1, dt * 3) : Math.max(-46, b.vy - 24 * dt)
+      b.kick[0] *= Math.exp(-4 * dt)
+      b.kick[1] *= Math.exp(-4 * dt)
+      if b.rolls > 0 {
+        b.vx *= Math.exp(-0.55 * dt)
+        b.vz *= Math.exp(-0.55 * dt)
+        let [dx, dz] = [b.x - h.x, b.z - h.z]
+        let d = Math.hypot(dx, dz)
+        if d < 0.75 + b.wide()[0] / 2 and Math.abs(b.y - h.y) < 1.4 {
+          let push = Math.max(h.moving * 1.25, b.rolls * 0.5)
+          b.vx = dx / Math.max(0.05, d) * push
+          b.vz = dz / Math.max(0.05, d) * push
+          if h.moving > 3 { b.vy = 2.6 }
+        }
+        let [ox, oz] = [b.vx, b.vz]
+        let fall = b.vy
+        self.shift(b, b.vx * dt, b.vy * dt, b.vz * dt, 0.12)
+        if b.vx == 0 and ox != 0 { b.vx = 0 - ox * 0.6 }
+        if b.vz == 0 and oz != 0 { b.vz = 0 - oz * 0.6 }
+        if b.vy == 0 and fall < -3 { b.vy = 0 - fall * 0.5; b.ground = false }
+        let m = Math.hypot(b.vx, b.vz)
+        if m > 0.2 { b.dir = Math.atan2(b.vx, 0 - b.vz) / D; b.lean.x -= m * dt / (b.tall() / 2) }
+      } else {
+        self.shift(b, b.kick[0] * dt, b.vy * dt, b.kick[1] * dt, 0.56)
+      }
+      if b.y < -30 {
+        if b.a == nil { b.lost = true } else { b.go(b.home[0], b.home[1] + 1, b.home[2]) }
+      }
+    }
+    b.dx = b.x + b.ex - b.was[0]
+    b.dy = b.y + b.ey - b.was[1]
+    b.dz = b.z + b.ez - b.was[2]
+    let far = Math.hypot(b.x - before[0], b.z - before[2])
+    b.fig.step(dt, {moved: far, speed: far / dt, air: b.heavy and not b.ground})
+    # who is touching the player
+    let [bw, bl] = b.wide()
+    let [w2, l2] = [bw / 2 + h.wide / 2 + (b.solid ? 0.1 : 0), bl / 2 + h.wide / 2 + (b.solid ? 0.1 : 0)]
+    let touch = Math.abs(b.x - h.x) < w2 and Math.abs(b.z - h.z) < l2 and h.y < b.y + b.ey + b.tall() + 0.12 and h.y + h.h > b.y + b.ey - 0.05
+    if touch and not h.dead { for q in b.ways {
+      if not b.touching { q.def.touch?.(self, b, q) }
+      if not b.gone { q.def.hold?.(self, b, q) }
+    } }
+    if touch and not b.touching and b.a == nil { self.game.fire("near", x => x == b.group, false) }
+    b.touching = touch
+  }
+  # Do two beings touch each other?
+  fn meet(a, b) {
+    if a.gone or b.gone { return false }
+    let [aw, al] = a.wide()
+    let [bw, bl] = b.wide()
+    return Math.abs(a.x - b.x) < (aw + bw) / 2 and Math.abs(a.z - b.z) < (al + bl) / 2 and a.y < b.y + b.tall() and a.y + a.tall() > b.y
+  }
+
+  # A model of the project, or one of the ready robots.
+  fn model(id) {
+    let all = self.game.project.models ?? []
+    let it = all.find(m => m.id == id) ?? all.find(m => m.name == id)
+    if it != nil { return it }
+    let r = ROBOTS.find(q => q.id == id or q.names.includes(id))
+    return r == nil or FORMS[id] != nil ? nil : {id: "robot-" + r.id, name: r.names[self.lang], robot: r}
+  }
+  # ---------- actors ----------
+  fn become(actor, form, color, size) {
+    var b = self.by_actor.get(actor)
+    let own = self.model(form) ?? (form == "model" ? (self.game.project.models ?? []).find(m => m.id == actor.role.def.model) : nil)
+    let flat = form == "costume"
+    let look = flat ? {w: 0.8, h: 1.4, long: 0.4, kind: "card", scale: 1, joints: [], clips: []} : look_for(own ?? (FORMS[form] != nil ? form : "person"), color)
+    if b == nil {
+      b = Being(self, look, self.hero.x + (Math.random() - 0.5) * 6, 0, self.hero.z - 4 - Math.random() * 3)
+      b.y = self.top(b.x, b.z)
+      b.was = [b.x, b.y, b.z]
+      b.home = [b.x, b.y, b.z]
+      b.a = actor
+      b.heavy = true
+      b.name = actor.role.def.name
+      self.count += 1
+      b.n = self.count
+      self.by_actor.set(actor, b)
+      self.beings.push(b)
+    } else { b.fig.wear(look) }
+    b.color = color
+    b.form = form
+    b.flat = flat
+    self.robots.delete(actor)
+    if own?.robot != nil { self.robots.set(actor, Robot(self, b, own.robot.parts, own.robot, look_for)) }
+    b.size = clamp(size / 100, 0.05, 30)
+    return b
+  }
+  fn leave(actor) {
+    let b = self.by_actor.get(actor)
+    if b == nil { return nil }
+    self.by_actor.delete(actor)
+    self.beings = self.beings.filter(x => not Object.is(x, b))
+    self.robots.delete(actor)
+  }
+  fn being_of(actor) = self.by_actor.get(actor)
+  fn find(name) = self.beings.find(b => b.a != nil and not b.gone and b.a.here and b.name == name) ?? self.beings.find(b => not b.lost and b.group == name)
+
+  # ---------- texts ----------
+  fn write(id, text, x, y, z, o = {}) {
+    let had = self.texts.get(str(id))
+    let t = had ?? {x: x, y: y, z: z, pic: {cv: document.createElement("canvas"), rev: 0}}
+    t.x = x
+    t.y = y
+    t.z = z
+    t.text = str(text)
+    t.color = o.color ?? t.color ?? "#ffffff"
+    t.font = o.font ?? t.font ?? "Atkinson Hyperlegible"
+    t.size = o.size ?? t.size ?? 100
+    t.dir = o.dir
+    let c = t.pic.cv.getContext("2d")
+    let font = "800 64px \"{t.font}\", \"Atkinson Hyperlegible\", system-ui, sans-serif"
+    c.font = font
+    let lines = t.text.split("\n")
+    let wide = Math.max(...lines.map(l => c.measureText(l).width), 10) + 36
+    t.pic.cv.width = Math.min(1024, Math.ceil(wide))
+    t.pic.cv.height = lines.length * 78 + 22
+    c.font = font
+    c.textAlign = "center"
+    c.textBaseline = "middle"
+    c.lineJoin = "round"
+    c.lineWidth = 14
+    c.strokeStyle = "#10131ce0"
+    c.fillStyle = t.color
+    for i, l in lines {
+      c.strokeText(l, t.pic.cv.width / 2, 50 + i * 78)
+      c.fillText(l, t.pic.cv.width / 2, 50 + i * 78)
+    }
+    t.pic.rev += 1
+    self.texts.set(str(id), t)
+  }
+
+  # ---------- looking and aiming ----------
+  fn free_look() = ["top", "side", "iso", "fixed"].includes(self.cam.mode)
+  # what "right" and "front" mean for the keys, in x and z
+  fn ways_of_keys() {
+    let m = self.cam.mode
+    if m == "side" { return [[1, 0], [0, 0]] }
+    if m == "top" { return [[1, 0], [0, -1]] }
+    if m == "iso" { return [[0.7071, 0.7071], [0.7071, -0.7071]] }
+    if m == "fixed" and self.dirs != nil {
+      let r = self.dirs.r
+      let l = Math.max(0.01, Math.hypot(r[0], r[2]))
+      return [[r[0] / l, r[2] / l], [r[2] / l, 0 - r[0] / l]]
+    }
+    let a = self.hero.dir * D
+    return [[Math.cos(a), Math.sin(a)], [Math.sin(a), 0 - Math.cos(a)]]
+  }
+  # The line of the look: {o, d}. In first and third person it is the middle of the screen
+  fn sight() {
+    let c = self.eye_now
+    if c == nil { return nil }
+    let d = self.dirs
+    var mx = 0.0
+    var my = 0.0
+    if self.free_look() or not self.hero.controls {
+      mx = self.game.mouse.x / (self.game.w / 2)
+      my = self.game.mouse.y / (self.game.h / 2)
+    }
+    let t = Math.tan(self.cam.fov * Math.PI / 360)
+    let k = [0, 1, 2].map(i => d.r[i] * mx * t * self.game.w / self.game.h + d.u[i] * my * t - d.b[i])
+    let l = Math.hypot(...k)
+    return {o: [c.x, c.y, c.z], d: k.map(v => v / l)}
+  }
+  # What is in the aim: {kind: "block" | "being", ...}. far: from the player
+  fn aim() {
+    if self.aim_time == self.time and self.aim_view == self.last_draw { return self.aim_last }
+    self.aim_time = self.time
+    self.aim_view = self.last_draw
+    let s = self.sight()
+    self.aim_last = nil
+    if s == nil { return nil }
+    let back = Math.hypot(s.o[0] - self.hero.x, s.o[1] - self.hero.eye(), s.o[2] - self.hero.z)
+    let reach = self.reach + (self.free_look() ? 60 : back)
+    let r = self.land.ray(s.o[0], s.o[1], s.o[2], s.d[0], s.d[1], s.d[2], reach)
+    var best = r == nil ? nil : {kind: "block", x: r.x, y: r.y, z: r.z, nx: r.nx, ny: r.ny, nz: r.nz, t: r.t, b: r.b, hill: r.hill == true}
+    for b in self.beings {
+      if b.gone or not b.shown or b.lost { continue }
+      let [w, l] = b.wide()
+      let t = box_ray(s.o, s.d, [b.x - w / 2, b.y + b.ey, b.z - l / 2], [b.x + w / 2, b.y + b.ey + b.tall(), b.z + l / 2])
+      if t != nil and t < reach and t > 0 and (best == nil or t < best.t) { best = {kind: "being", b: b, t: t} }
+    }
+    if best != nil {
+      best.at = [0, 1, 2].map(i => s.o[i] + s.d[i] * best.t)
+      best.far = Math.max(0, best.t - back)
+      if self.free_look() and Math.hypot(best.at[0] - self.hero.x, best.at[1] - self.hero.y - 1, best.at[2] - self.hero.z) > self.reach + 2 { best = nil }
+    }
+    self.aim_last = best
+    return best
+  }
+  # ---------- breaking and placing ----------
+  fn break_aim(gives = true) {
+    let a = self.aim()
+    if a == nil or a.kind != "block" or a.hill or a.b == 50 { return nil }
+    let t = self.tiles.at(a.b)
+    self.crumbs(a.x, a.y, a.z, t)
+    self.put(a.x, a.y, a.z, 0)
+    self.sound("break")
+    self.aim_time = nil
+    if gives {
+      let what = self.loot(t)
+      if what != nil { self.bag.give(what.item, what.n) }
+    }
+    return t.key
+  }
+  fn loot(t) {
+    if t == nil or (self.building != "free" and not mining(t, self.bag.item()).gives) { return nil }
+    if t.lucky != nil and Math.random() < 0.08 { return {item: t.lucky, n: 1} }
+    return t.drop == "" ? nil : {item: t.drop, n: t.many ?? 1}
+  }
+  fn can_place() {
+    let a = self.aim()
+    if a == nil or a.kind != "block" { return nil }
+    let soft = self.tiles.at(a.b)
+    let on = soft != nil and (soft.cross == true) ? [a.x, a.y, a.z] : (a.hill ? [a.x, a.y + 1, a.z] : [a.x + a.nx, a.y + a.ny, a.z + a.nz])
+    let here = self.land.get(on[0], on[1], on[2])
+    if on[1] < 0 or on[1] > 62 or not self.land.inside(on[0], on[2]) or (here != 0 and self.tiles.at(here)?.liquid != true and self.tiles.at(here)?.cross != true) { return nil }
+    return on
+  }
+  fn place_aim(item) {
+    let on = self.can_place()
+    let id = self.tiles.id(item)
+    if on == nil or id == 0 { return false }
+    let t = self.tiles.at(id)
+    let h = self.hero
+    if t.solid and h.x + 0.3 > on[0] and h.x - 0.3 < on[0] + 1 and h.z + 0.3 > on[2] and h.z - 0.3 < on[2] + 1 and h.y < on[1] + 1 and h.y + 1.8 > on[1] { return false }
+    self.put(on[0], on[1], on[2], id)
+    self.sound("place")
+    self.aim_time = nil
+    return true
+  }
+  # The rules of a building game, without scripts: hold to break, right button to place or use.
+  fn build_step(dt) {
+    if self.building == "off" or not self.hero.controls or self.bag.open { return nil }
+    let a = self.aim()
+    if self.held.left and a?.kind == "block" and not a.hill {
+      let key = "{a.x},{a.y},{a.z}"
+      if self.mine?.key != key { self.mine = {key: key, k: 0.0} }
+      let need = self.building == "free" ? 0.12 : mining(self.tiles.at(a.b), self.bag.item()).secs
+      self.mine.k += dt / Math.max(0.05, need)
+      self.crack = Math.min(1, self.mine.k)
+      self.swing(0.3)
+      if self.mine.k >= 1 {
+        let tool = self.bag.item()?.tool != nil
+        self.break_aim(self.building != "free")
+        if tool { self.bag.wear_out(1) }
+        self.mine = nil
+        self.crack = 0
+      }
+    } else if self.mine != nil {
+      self.mine = nil
+      self.crack = 0
+    }
+  }
+  fn swing(gap) {
+    if self.time - (self.swung ?? -9) < gap { return nil }
+    self.swung = self.time
+    if self.hero.ride == nil { self.hero.fig.play("attack", true) }
+  }
+  fn use_aim() {
+    let a = self.aim()
+    if a?.kind != "block" { return false }
+    let t = self.tiles.at(a.b)
+    if t?.use == "bench" { self.bag.show_bench(true); return true }
+    if t?.use == "boom" { self.power.light(a.x, a.y, a.z); return true }
+    if t?.use == "lever" or t?.use == "button" or t?.use == "note" { self.power.use(a.x, a.y, a.z); return true }
+    return false
+  }
+  fn crumbs(x, y, z, t) { for i in 0..14 { self.dust.push({x: x + Math.random(), y: y + Math.random(), z: z + Math.random(), vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 3.4, vz: (Math.random() - 0.5) * 4, end: self.time + 0.5 + Math.random() * 0.5, c: (Math.random() < 0.5 ? t.top_rgb : t.side_rgb).map(v => v / 255), k: 0.08 + Math.random() * 0.09}) } }
+  fn pop(x, y, z, color, n = 12) {
+    let c = rgb(color).map(v => v / 255)
+    for i in 0..n { self.dust.push({x: x, y: y, z: z, vx: (Math.random() - 0.5) * 6, vy: 1 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, end: self.time + 0.4 + Math.random() * 0.5, c: c, k: 0.07 + Math.random() * 0.08, glow: 1}) }
+  }
+  fn boom(x, y, z, force = 3) {
+    let r = clamp(force, 1, 9)
+    self.sound("boom")
+    self.shake(r * 2.4, 0.5)
+    for ix in Math.floor(x - r)..Math.floor(x + r) + 1 { for iy in Math.max(1, Math.floor(y - r))..Math.floor(y + r) + 1 { for iz in Math.floor(z - r)..Math.floor(z + r) + 1 {
+      let d = Math.hypot(ix + 0.5 - x, iy + 0.5 - y, iz + 0.5 - z)
+      let b = self.land.get(ix, iy, iz)
+      if d > r - Math.random() * 0.8 or b == 0 or b == 50 or b == 19 { continue }
+      self.put(ix, iy, iz, 0)
+      if b == 47 { self.after(0.1 + Math.random() * 0.25, () => self.boom(ix + 0.5, iy + 0.5, iz + 0.5, 3)) }
+    } } }
+    self.pop(x, y, z, "#ffb03a", 30)
+    self.pop(x, y, z, "#5a5a62", 24)
+    let h = self.hero
+    let d = Math.hypot(h.x - x, h.y + 0.9 - y, h.z - z)
+    if d < r * 2 {
+      h.shove((h.x - x) / Math.max(0.4, d) * 14 * (1 - d / r / 2), 8 * (1 - d / r / 2), (h.z - z) / Math.max(0.4, d) * 14 * (1 - d / r / 2))
+      if self.hud.life { h.hurt(Math.ceil((1 - d / r / 2) * 12)) }
+    }
+    for b in self.beings {
+      let e = Math.hypot(b.x - x, b.y - y, b.z - z)
+      if e < r * 1.6 { b.kick[0] += (b.x - x) / Math.max(0.4, e) * 12; b.kick[1] += (b.z - z) / Math.max(0.4, e) * 12; if b.heavy { b.vy = 8 }; b.hp -= Math.ceil((1 - e / r / 1.6) * 12); b.flash = 0.3 }
+    }
+    self.tell("boom")
+  }
+
+  # ---------- people ----------
+  fn wants() = self.on and self.hero.controls and self.game.playing() and not self.bag.open and self.city?.menu != true
+  # The mouse moved, or a finger on the right side of the screen.
+  fn look_by(dx, dy) {
+    let h = self.hero
+    if self.free_look() or (h.ride != nil and self.cam.mode != "first") { return nil }
+    h.dir += dx * 0.18
+    h.tilt = clamp(h.tilt - dy * 0.18, -89, 89)
+  }
+  fn press(button) {
+    self.held[button] = true
+    if button == "left" and self.city?.fire() == true { return self.tell(button) }
+    if button == "left" { self.swing(0.2) }
+    let a = self.aim()
+    if button == "left" and a?.kind == "being" {
+      for q in a.b.ways { q.def.hit?.(self, a.b, q) }
+      if a.b.a != nil { for s in a.b.a.role.scripts { if s.kind == "click" { self.game.launch(a.b.a, s) } } }
+    }
+    self.tell(button)
+    if button == "right" {
+      let food = self.bag.item()?.food
+      if self.building != "off" {
+        if self.auto_use and self.use_aim() { return nil }
+        if food != nil and self.hud.life { self.bag.take(self.bag.hand(), 1); self.hero.hp = Math.min(self.hero.max, self.hero.hp + food); self.sound("eat"); return nil }
+        let it = self.bag.item()
+        if it?.block != nil and self.place_aim(it.key) and self.building != "free" { self.bag.take(it.key, 1) }
+      } else if self.auto_use { self.use_aim() }
+    }
+  }
+  fn release(button) { self.held[button] = false }
+  fn asks() {
+    let k = self.game.keys
+    let on = (...list) => list.some(n => k.has(n))
+    let s = self.hud.stick
+    let m = self.cam.mode
+    # the arrows turn the look when there is no mouse
+    let turn = (m == "first" or m == "third") and self.hero.ride == nil
+    var x = (on("d") ? 1 : 0) - (on("a") ? 1 : 0) + s.x
+    if not turn { x += (on("right") ? 1 : 0) - (on("left") ? 1 : 0) }
+    let z = (on("w", "up") ? 1 : 0) - (on("s", "down") ? 1 : 0) + s.z
+    return {x: clamp(x, -1, 1), z: clamp(z, -1, 1), turn: turn ? (on("right") ? 1 : 0) - (on("left") ? 1 : 0) : 0, jump: on("space") or s.jump, down: on("shift"), fast: on("control")}
+  }
+
+  # ---------- a step ----------
+  fn step(dt) {
+    if not self.on { return nil }
+    self.time += dt
+    let due = self.later.filter(q => q.t <= self.time)
+    if due.length > 0 {
+      self.later = self.later.filter(q => q.t > self.time)
+      for q in due { q.f() }
+    }
+    if self.day > 0 { self.hour = (self.hour + dt * 24 / self.day) % 24 }
+    let night = self.hour < 6 or self.hour >= 18.5
+    if self.was_night != nil and night != self.was_night { self.tell(night ? "night" : "morning") }
+    self.was_night = night
+    let ask = self.wants() ? self.asks() : {x: 0, z: 0, turn: 0, jump: false, down: false, fast: false}
+    self.hero.was_dir = self.hero.dir
+    self.hero.was_face = self.hero.face
+    if ask.turn != 0 { self.hero.dir += ask.turn * 130 * dt }
+    self.wall_time = nil
+    for b in self.beings { if b.a != nil and not self.game.actors.includes(b.a) { self.by_actor.delete(b.a); self.robots.delete(b.a); b.lost = true } }
+    for b in self.beings { if b.lost == true { continue } else if b.a != nil and not b.a.here { b.gone = true } else { if b.a != nil { b.gone = false }; self.step_being(b, dt) } }
+    self.beings = self.beings.filter(b => b.lost != true)
+    self.wall_time = nil
+    if self.city != nil and self.city.inside_ride(self.hero) { self.city.carry(self.hero) } else { self.hero.step(dt, ask) }
+    self.build_step(dt)
+    self.power.step(dt)
+    for r in self.robots.values() { r.step(dt) }
+    self.city?.step(dt)
+    if self.dust.length > 0 {
+      for p in self.dust {
+        p.vy -= 16 * dt
+        p.x += p.vx * dt
+        p.z += p.vz * dt
+        let y = p.y + p.vy * dt
+        if self.land.holds(Math.floor(p.x), Math.floor(y), Math.floor(p.z)) { p.vy = 0 - p.vy * 0.3; p.vx *= 0.6; p.vz *= 0.6 } else { p.y = y }
+      }
+      self.dust = self.dust.filter(p => p.end > self.time).slice(-260)
+    }
+    # hats of actors that touch things
+    for b in self.beings { if b.a != nil and not b.gone {
+      let now = self.beings.filter(o => o.a == nil and self.meet(b, o)).map(o => o.group)
+      for g in now { if not b.near.includes(g) { for s in b.a.role.scripts { if s.kind == "meet" and s.arg == g { self.game.launch(b.a, s, false) } } } }
+      b.near = now
+    } }
+    self.game.dirty = true
+  }
+
+  # ---------- the camera ----------
+  fn camera(part) {
+    # the camera goes with the player, or with who a script chose
+    let h = self.cam.who ?? self.hero
+    let c = self.cam
+    let at = (a, b) => a + (b - a) * part
+    let x = at(h.was[0], h.x)
+    let y = at(h.was[1], h.y)
+    let z = at(h.was[2], h.z)
+    # going up a step is soft
+    if self.eye_y == nil or Math.abs(self.eye_y - y) > 3 { self.eye_y = y }
+    self.eye_y += (y - self.eye_y) * (h.ground ? 0.35 : 0.9)
+    let ey = self.eye_y + h.eye() - h.y
+    let dir = (self.locked and self.cam.who == nil) or h.ride != nil ? h.dir : at(h.was_dir ?? h.dir, h.dir)
+    let a = (h.ride != nil and c.mode != "first" ? at(h.was_face ?? h.was_dir ?? h.dir, h.face ?? h.dir) : dir) * D
+    let t = h.tilt * D
+    var out = nil
+    if c.mode == "first" {
+      out = {x: x, y: ey, z: z, tx: x + Math.sin(a) * Math.cos(t), ty: ey + Math.sin(t), tz: z - Math.cos(a) * Math.cos(t)}
+    } else if c.mode == "third" or c.mode == "chase" {
+      let ride = h.ride != nil
+      let far = (ride ? 6.4 : 4.4) * c.far * (c.mode == "chase" ? 1.15 : 1)
+      let tilt = ride or c.mode == "chase" ? -14 * D : clamp(t, -1.3, 0.9)
+      let face = c.mode == "chase" ? at(h.was_face ?? h.was_dir ?? h.dir, h.face ?? h.dir) * D : a
+      if c.mode == "chase" or ride {
+        # the camera arrives a little later than the car
+        self.chase = self.chase == nil ? face : self.chase + Math.atan2(Math.sin(face - self.chase), Math.cos(face - self.chase)) * 0.14
+      }
+      let f = c.mode == "chase" or ride ? self.chase : face
+      let [dx, dy, dz] = [0 - Math.sin(f) * Math.cos(tilt), 0 - Math.sin(tilt), Math.cos(f) * Math.cos(tilt)]
+      let top = ey + (ride ? 0.25 : 0.55)
+      # nothing between the camera and the player
+      let r = self.land.ray(x, top, z, dx, dy, dz, far)
+      let w = self.city?.ray(x, top, z, dx, dy, dz, far)
+      let k = Math.max(0.6, Math.min(far, (r?.t ?? 99) - 0.25, (w ?? 99) - 0.25))
+      out = {x: x + dx * k, y: top + dy * k, z: z + dz * k, tx: x, ty: top + (ride ? 0.4 : 0), tz: z}
+    } else if c.mode == "top" { out = {x: x, y: y + 15 * c.far, z: z + 0.01, tx: x, ty: y, tz: z} }
+    else if c.mode == "side" { out = {x: x, y: y + 2.6, z: z + 11 * c.far, tx: x, ty: y + 1.4, tz: z} }
+    else if c.mode == "iso" { out = {x: x - 10 * c.far, y: y + 13 * c.far, z: z + 10 * c.far, tx: x, ty: y + 0.6, tz: z} }
+    else {
+      let p = c.at ?? [10, 30, 10]
+      let q = c.to ?? [x, y, z]
+      out = {x: p[0], y: p[1], z: p[2], tx: q[0], ty: q[1], tz: q[2]}
+    }
+    if self.quake != nil {
+      let q = self.quake
+      if self.time >= q.end { self.quake = nil } else {
+        let f = q.force * 0.02 * (q.end - self.time) / q.long
+        for k in ["x", "y", "z"] {
+          let s = (Math.random() - 0.5) * 2 * f
+          out[k] += s
+          out["t" + k] += s
+        }
+      }
+    }
+    out.fov = c.fov + (h.ride != nil ? Math.min(14, Math.abs(h.ride.v) * 0.45) : 0)
+    return out
+  }
+
+  # ---------- drawing ----------
+  fn start_lens(w, hh) {
+    if self.lens == nil and not self.broken {
+      self.lens = self.game.host.lens?.()
+      if self.lens == nil {
+        let cv = document.createElement("canvas")
+        cv.className = "st-deep"
+        try { self.lens = Lens3(cv) } catch e { self.broken = true }
+      }
+      if self.lens != nil {
+        self.game.host.layer?.(self.lens)
+        # without a graphics card the processor draws everything
+        if self.lens.soft and self.quality == nil { self.lower(0) }
+      }
+    }
+    if self.lens == nil { return false }
+    let k = [0.55, 0.8, 1][self.good]
+    let [cw, ch] = [round(w * k), round(hh * k)]
+    let cv = self.lens.canvas
+    if cv.width != cw or cv.height != ch { cv.width = cw; cv.height = ch }
+    return true
+  }
+  # Pieces of land near the camera get their shapes, a few milliseconds at a time.
+  fn build_land(x, z, all = false) {
+    let r = Math.ceil(self.far / 16)
+    let [cx, cz] = [Math.floor(x / 16), Math.floor(z / 16)]
+    let half = self.land.size / 2
+    let end = performance.now() + (all ? 900 : 7)
+    let key = "{cx},{cz},{self.land.pieces.size}"
+    var done = 0
+    if self.rings == nil or self.rings.r != r {
+      let list = []
+      for a in -r..r + 1 { for b in -r..r + 1 { if Math.hypot(a, b) <= r + 0.5 { list.push([a, b, Math.hypot(a, b)]) } } }
+      self.rings = {r: r, list: list.sort((a, b) => a[2] - b[2])}
+    }
+    let fixed = []
+    let lamps = []
+    for q in self.rings.list {
+      let [px, pz] = [cx + q[0], cz + q[1]]
+      if not self.land.endless and (px * 16 >= half or pz * 16 >= half or px * 16 + 16 <= 0 - half or pz * 16 + 16 <= 0 - half) { continue }
+      let had = self.land.pieces.get(self.land.key(px, pz))
+      if had == nil or had.meshed != true or had.stale {
+        # what just changed near the player goes first; the rest waits for its turn
+        if performance.now() < end or (had?.stale == true and had.meshed == true and q[2] < 2 and done < 3) {
+          let p = had ?? self.land.piece(px, pz)
+          self.land.mesh(p)
+          for s in p.old ?? [] { if s != nil { self.lens?.forget(s) } }
+          p.old = nil
+          done += 1
+        } else if had?.meshed != true {
+          self.waiting = true
+          continue
+        }
+      }
+      let p = self.land.pieces.get(self.land.key(px, pz))
+      let c = [px * 16 + 8, (p.high ?? 20) / 2, pz * 16 + 8]
+      let rr = 12 + (p.high ?? 20) / 2
+      if p.solid != nil { fixed.push({s: p.solid, x: 0, y: 0, z: 0, c: c, r: rr}) }
+      if p.hill != nil { fixed.push({s: p.hill, x: 0, y: 0, z: 0, c: [c[0], 14, c[2]], r: 34}) }
+      if p.water != nil { fixed.push({s: p.water, x: 0, y: 0, z: 0, c: c, r: rr, water: true}) }
+      if p.lamps.length > 0 and q[2] < 3 { lamps.push(...p.lamps) }
+    }
+    if self.land.smooth != nil and self.land.sea() > -50 { fixed.push({s: SEA, x: Math.round(x / 8) * 8, y: self.land.sea(), z: Math.round(z / 8) * 8, c: [0, 0, 0], r: nil, water: true}) }
+    self.lamps = lamps
+    return fixed
+  }
+  fn draw(cw, ch, part) {
+    if not self.on or not self.start_lens(cw, ch) { return nil }
+    let first = self.fixed.length == 0
+    let cam = self.camera(part)
+    self.eye_now = cam
+    let fixed = self.city != nil and self.land.edits.size == 0 ? [] : self.build_land(cam.x, cam.z, first)
+    self.fixed = fixed
+    let sky = sky_at(self.hour, self.clouds, self.sky_look)
+    let items = []
+    let pics = []
+    let h = self.hero
+    let at = (a, b) => a + (b - a) * part
+    let light = sky.high.map((v, i) => Math.min(1.15, v * 1.1 + sky.sun[i] * 0.55))
+    if self.cam.mode != "first" and h.visible {
+      let o = {flash: h.flash > 0 ? [0.9, 0.1, 0.1, 0.5] : nil}
+      let [x, y, z] = [at(h.was[0], h.x), at(h.was[1], h.y), at(h.was[2], h.z)]
+      let face = at(h.was_face ?? h.was_dir ?? h.dir, h.face ?? h.dir)
+      if h.ride != nil {
+        h.ride.fig.show(items, x, y, z, face, 1, o, h.ride.lean)
+        if h.ride.fig.look.open {
+          let s = h.ride.fig.look.seat
+          let a = face * D
+          h.fig.show(items, x + s[0] * Math.cos(a) - s[2] * Math.sin(a), y + s[1], z + s[2] * Math.cos(a) + s[0] * Math.sin(a), face, h.size, o, h.ride.lean)
+        }
+      } else if h.card != nil { self.card(pics, h.card, x, y, z, h.size, light, cam, o.flash) } else { h.fig.show(items, x, y, z, face, h.size, o) }
+    }
+    let far = self.far + 10
+    let lamps = self.lamps.slice()
+    for b in self.beings {
+      if b.gone or not b.shown or (b.a != nil and not b.a.shown) or b.lost { continue }
+      let [x, y, z] = [at(b.was[0], b.x + b.ex), at(b.was[1], b.y + b.ey), at(b.was[2], b.z + b.ez)]
+      if Math.hypot(x - cam.x, z - cam.z) > far { continue }
+      let ghost = b.a != nil ? (b.a.fx.ghost ?? 0) / 100 : 0
+      let o = {flash: b.flash > 0 ? [0.95, 0.1, 0.1, 0.55] : nil, op: b.op * (1 - ghost), glow: b.glow}
+      if b.flat == true { self.card(pics, b.a, x, y, z, b.size, light, cam, o.flash) }
+      else {
+        let turn = ((b.dir - b.was_dir) % 360 + 540) % 360 - 180
+        b.fig.show(items, x, y, z, b.was_dir + turn * part, b.size * at(b.was_k ?? 1, b.ek), o, b.lean)
+      }
+      if b.fig.look.light != nil { lamps.push({x: x, y: y + 0.8, z: z, c: b.fig.look.light, r: 9}) }
+    }
+    for r in self.robots.values() { r.show(items) }
+    self.city?.show(items, fixed, lamps, cam, part)
+    for t in self.texts.values() {
+      let k = t.size / 100 * 0.011
+      let m = trs(t.x, t.y, t.z, 0, t.dir != nil ? 0 - t.dir * D : Math.atan2(cam.x - t.x, cam.z - t.z), 0, t.pic.cv.width * k, t.pic.cv.height * k, 1, new Float32Array(16))
+      pics.push({t: t.pic, m: m})
+    }
+    for p in self.dust { items.push({s: CUBE, m: trs(p.x, p.y, p.z, p.x * 3, p.z * 3, 0, p.k, p.k, p.k, new Float32Array(16)), tint: p.c, glow: p.glow ?? 0, shade: false}) }
+    if self.hud.aim or self.building != "off" {
+      let a = self.aim()
+      if a?.kind == "block" and not a.hill and a.far <= self.reach + 1 {
+        let m = trs(a.x + 0.5, a.y + 0.5, a.z + 0.5, 0, 0, 0, 1, 1, 1, new Float32Array(16))
+        items.push({s: FRAME, m: m, local: true, shade: false, op: 0.99})
+        if self.crack > 0.02 { items.push({s: CRACKS, m: m, local: true, shade: false, op: 0.9}) }
+      }
+    }
+    if lamps.length > 8 { lamps.sort((a, b) => Math.hypot(a.x - cam.x, a.y - cam.y, a.z - cam.z) - Math.hypot(b.x - cam.x, b.y - cam.y, b.z - cam.z)) }
+    let dim = sky.night > 0.05 or cam.y < 14 ? 1 : 0.25
+    if self.city != nil and sky.night <= 0.05 { lamps.length = 0 }
+    self.lens.draw({
+      cam: cam, sky: sky, far: self.far, time: self.time, fixed: fixed, items: items, pics: pics, crack: self.crack, atlas: self.tiles.atlas(),
+      lights: lamps.slice(0, 8).map(l => ({x: l.x, y: l.y, z: l.z, r: l.r, c: l.c.map(v => v * dim)})),
+      shadows: self.good == 2 and self.game.host.plain != true, focus: [h.x, h.y, h.z], shade_size: h.ride != nil or self.free_look() ? 44 : 30,
+    })
+    self.dirs = self.lens.dirs
+    self.last_draw += 1
+    self.measure()
+  }
+  # An actor that shows its costume, like a card that always looks at the camera.
+  fn card(pics, actor, x, y, z, size, light, cam, flash) {
+    let look = actor.look()
+    if look == nil { return nil }
+    let tall = 1.5 * size
+    let k = 96 / Math.max(8, look.box.h)
+    let p = look.pic(k)
+    var t = self.pics.get(p.cv)
+    if t == nil {
+      if self.pics.size > 200 { self.pics.clear() }
+      t = {cv: p.cv, rev: 1}
+      self.pics.set(p.cv, t)
+    }
+    let wide = tall * p.cv.width / p.cv.height
+    pics.push({t: t, light: light, flash: flash, m: trs(x, y + tall / 2, z, 0, Math.atan2(cam.x - x, cam.z - z), 0, wide * (actor.flip?.() ?? 1), tall, 1, new Float32Array(16))})
+  }
+  # A slow computer or phone draws without shadows, then with less dots.
+  fn measure() {
+    let now = performance.now()
+    let ms = now - (self.stamp ?? now)
+    self.stamp = now
+    if ms < 1 or ms > 5000 or self.quality != nil { return nil }
+    self.slow.push(ms)
+    # a very slow one does not need to be watched for long
+    if self.slow.length < 50 and not (self.slow.length >= 6 and self.slow.reduce((a, b) => a + b, 0) > 900) { return nil }
+    let mid = self.slow.sort((a, b) => a - b)[floor(self.slow.length / 2)]
+    self.slow = []
+    if mid > 30 and self.good > 0 { self.lower(mid > 90 ? 0 : self.good - 1) }
+  }
+  fn lower(to) {
+    self.good = to
+    if to == 0 { self.far = Math.min(self.far, 56) }
+  }
+  fn box(o, d, a, b) = box_ray(o, d, a, b)
+  # Where a place of the world shows on the stage, or nil when it is behind the camera.
+  fn screen_of(x, y, z) {
+    let m = self.lens?.vp
+    if m == nil { return nil }
+    let w = m[3] * x + m[7] * y + m[11] * z + m[15]
+    if w < 0.1 { return nil }
+    return {x: (m[0] * x + m[4] * y + m[8] * z + m[12]) / w * self.game.w / 2, y: (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * self.game.h / 2, far: w}
+  }
+}
+# How far a line goes until a box, or nil.
+fn box_ray(o, d, a, b) {
+  var near = 0.0
+  var far = 1e9
+  for i in 0..3 {
+    if Math.abs(d[i]) < 1e-9 {
+      if o[i] < a[i] or o[i] > b[i] { return nil }
+      continue
+    }
+    let t0 = (a[i] - o[i]) / d[i]
+    let t1 = (b[i] - o[i]) / d[i]
+    near = Math.max(near, Math.min(t0, t1))
+    far = Math.min(far, Math.max(t0, t1))
+  }
+  return near <= far ? near : nil
+}

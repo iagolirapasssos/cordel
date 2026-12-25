@@ -1,0 +1,280 @@
+# Somebody or something with a shape that moves: the joints of a form, and how each movement turns them.
+use "./forms" { FORMS, person }
+use "./parts" { join }
+use "./draw" { Shape }
+use "./mat" { trs, mul }
+use "./model" { open_mesh }
+use "./robots" { robot_form }
+
+let D = Math.PI / 180
+let ready = new Map()
+# A form ready to draw. what: the id of a form, or a model of the project {id, rev, made | mesh | robot}
+pub fn look_for(what, color = nil) {
+  let own = is_map(what)
+  let key = own ? "{what.id}/{what.rev ?? 0}/{color}" : "{what}/{color}"
+  if ready.has(key) { return ready.get(key) }
+  var f = nil
+  if own and what.mesh != nil { f = open_mesh(what.mesh) }
+  else if own and what.made != nil { f = make_person(what.made) }
+  else if own and what.robot != nil { f = robot_form(what.robot.parts ?? []) }
+  else if own { f = {w: 1, h: 1, kind: "thing", joints: what.joints ?? []} }
+  else {
+    let row = FORMS[str(what)] ?? FORMS.person
+    f = row[2](color)
+  }
+  let names = f.joints.map(x => x.name)
+  let out = {w: f.w, h: f.h * (f.scale ?? 1), long: f.long ?? f.w, kind: f.kind, scale: f.scale ?? 1, seat: f.seat, open: f.open == true, bike: f.bike == true, light: f.light, rolls: f.rolls == true, slope: f.slope == true, flies: f.flies == true, pic: f.pic, clips: f.clips ?? [], joints: f.joints.map(x => ({name: x.name, up: x.of == "" ? -1 : names.indexOf(x.of), at: x.at, turn: x.turn ?? [0, 0, 0], shape: x.shape ?? join(x.parts), frames: x.frames, own: x}))}
+  if ready.size > 400 { ready.clear() }
+  ready.set(key, out)
+  return out
+}
+# A character of the character maker: {base, o: {...}} or {o: {...}}
+fn make_person(m) {
+  if m.base != nil and FORMS[m.base] != nil and m.o == nil { return FORMS[m.base][2](m.color) }
+  let f = person(m.o ?? {})
+  let k = m.wide ?? 1
+  f.w = f.w * k
+  return f
+}
+
+# Movements that somebody can ask for: how long they take, and if they stop at the end.
+pub let CLIPS = {
+  idle: [["still", "parado", "quieto"], 2], walk: [["walk", "andar", "caminar"], 0.8], run: [["run", "correr", "correr"], 0.55], jump: [["jump", "pular", "saltar"], 0.7], attack: [["attack", "atacar", "atacar"], 0.4],
+  wave: [["wave", "acenar", "saludar"], 1.2], dance: [["dance", "dançar", "bailar"], 1.6], cheer: [["cheer", "comemorar", "celebrar"], 0.8], sit: [["sit", "sentar", "sentarse"], 1], sleep: [["sleep", "dormir", "dormir"], 2],
+  fall: [["fall down", "cair", "caer"], 0.7], swim: [["swim", "nadar", "nadar"], 1], fly: [["fly", "voar", "volar"], 1], push: [["push", "empurrar", "empujar"], 0.8], nod: [["say yes", "dizer sim", "decir sí"], 0.9], shake: [["say no", "dizer não", "decir no"], 0.8], spin: [["spin", "girar", "girar"], 0.7], carry: [["carry", "carregar", "cargar"], 0.8], open: [["open", "abrir", "abrir"], 0.6],
+}
+let NAMES = {}
+for k, c in CLIPS { for n in [k, ...c[0]] { NAMES[n.toLowerCase()] = NAMES[n.toLowerCase()] ?? k } }
+pub fn clip_id(name) = NAMES[str(name ?? "").trim().toLowerCase()] ?? str(name ?? "")
+
+pub class Figure {
+  fn init(look) {
+    self.wear(look)
+    self.clip = "idle"
+    self.t = 0.0
+    self.once = false
+    self.over = false
+    self.auto = ["idle", "walk"]
+    self.phase = 0.0
+    self.steer = 0.0
+    self.roll = 0.0
+    self.lid = 0.0
+    self.press = 0.0
+    self.speed = 1.0
+    self.asked = false
+  }
+  fn wear(look) {
+    self.look = look
+    self.mats = look.joints.map(x => new Float32Array(16))
+    self.turns = look.joints.map(x => [0.0, 0.0, 0.0])
+    self.hold = new Float32Array(16)
+    self.root = new Float32Array(16)
+    # what a script turned by hand: name -> {rx, ry, rz, color, hidden}
+    self.by_hand = nil
+  }
+  # Asks for a movement. once: goes back to what it was doing afterwards
+  fn play(name, once = false) {
+    let id = clip_id(name)
+    if self.clip == id and not once and self.asked { return nil }
+    self.clip = id
+    self.t = 0.0
+    self.once = once
+    self.over = false
+    self.asked = true
+  }
+  fn rest() {
+    self.asked = false
+    self.over = true
+  }
+  fn length() {
+    let own = self.look.clips.find(c => c.name == self.clip)
+    return own != nil ? own.secs : (CLIPS[self.clip] ?? [nil, 1])[1]
+  }
+  # m: {moved: how far on the ground, speed, air, wet, dt}
+  fn step(dt, m) {
+    self.t += dt * self.speed
+    self.phase += m.moved * 3.4 / Math.max(0.3, self.look.scale)
+    self.roll += m.moved / 0.34
+    self.fast = m.speed
+    self.air = m.air == true
+    self.wet = m.wet == true
+    if self.asked and self.once and self.t >= self.length() {
+      self.asked = false
+      self.over = true
+    }
+    if not self.asked {
+      let [still, moves] = self.auto
+      let want = self.air and self.look.kind == "person" ? "jump" : (m.speed > 0.3 ? (moves == "walk" and m.speed > 7.5 ? "run" : moves) : still)
+      if want != self.clip {
+        self.clip = want
+        self.t = 0.0
+      }
+    }
+  }
+  fn index(name) = self.look.joints.findIndex(x => x.name == name)
+  fn turn(name, x, y = 0.0, z = 0.0) {
+    let i = self.index(name)
+    if i >= 0 { self.turns[i] = [x, y, z] }
+  }
+  # How each joint is turned now. Gives how much the whole thing goes up, leans and stretches.
+  fn pose() {
+    let out = {y: 0.0, rx: 0.0, ry: 0.0, rz: 0.0, sy: 1.0, sx: 1.0}
+    for i in 0..self.turns.length { self.turns[i] = [0.0, 0.0, 0.0] }
+    let k = self.look.kind
+    let t = self.t
+    let c = self.clip
+    let s = Math.sin
+    if k == "person" {
+      let go = c == "walk" or c == "run"
+      if go {
+        let q = c == "run" ? 0.95 : 0.62
+        let a = s(self.phase) * q * Math.min(1, 0.3 + self.fast / 3)
+        self.turn("leg_l", a)
+        self.turn("leg_r", 0 - a)
+        self.turn("arm_l", 0 - a * 0.9)
+        self.turn("arm_r", a * 0.9)
+        if c == "run" { self.turn("body", -0.16) }
+        out.y = Math.abs(Math.cos(self.phase)) * 0.05 * q
+      } else if c == "jump" {
+        self.turn("leg_l", 0.5)
+        self.turn("leg_r", -0.35)
+        self.turn("arm_l", 2.5, 0, -0.25)
+        self.turn("arm_r", 2.5, 0, 0.25)
+      } else if c == "attack" {
+        let q = Math.min(1, t / 0.4)
+        self.turn("arm_r", q < 0.35 ? 2.7 * q / 0.35 : 2.7 - (q - 0.35) / 0.65 * 2.4, 0, 0.1)
+        self.turn("body", 0, q < 0.35 ? -0.3 : 0.35 * (1 - q))
+      } else if c == "wave" {
+        self.turn("arm_r", 0, 0, 2.5 + s(t * 12) * 0.35)
+        self.turn("head", 0, 0, 0.08)
+      } else if c == "dance" {
+        let q = t * 7.8
+        self.turn("arm_l", 1.5 + s(q) * 0.9, 0, -0.5)
+        self.turn("arm_r", 1.5 - s(q) * 0.9, 0, 0.5)
+        self.turn("leg_l", s(q) * 0.35)
+        self.turn("leg_r", 0 - s(q) * 0.35)
+        self.turn("body", 0, s(q / 2) * 0.3, s(q) * 0.08)
+        self.turn("head", 0, 0, s(q) * 0.16)
+        out.y = Math.abs(s(q)) * 0.09
+      } else if c == "cheer" {
+        self.turn("arm_l", 0, 0, -2.6 - s(t * 16) * 0.2)
+        self.turn("arm_r", 0, 0, 2.6 + s(t * 16) * 0.2)
+        out.y = Math.abs(s(t * 7.8)) * 0.22
+      } else if c == "sit" {
+        self.turn("leg_l", 1.5, 0.12)
+        self.turn("leg_r", 1.5, -0.12)
+        self.turn("arm_l", 0.7)
+        self.turn("arm_r", 0.7)
+        out.y = -0.55
+      } else if c == "ride" {
+        self.turn("leg_l", 1.2, 0.25)
+        self.turn("leg_r", 1.2, -0.25)
+        self.turn("arm_l", 1.1, 0.2)
+        self.turn("arm_r", 1.1, -0.2)
+        out.y = -0.62
+      } else if c == "sleep" or c == "fall" {
+        let q = c == "sleep" ? 1 : Math.min(1, t / 0.45)
+        out.rx = 1.5 * q
+        out.y = 0.16 * q
+        self.turn("arm_l", 0, 0, -0.4 * q)
+        self.turn("arm_r", 0, 0, 0.4 * q)
+      } else if c == "swim" or c == "fly" {
+        out.rx = -1.2
+        out.y = 0.6
+        self.turn("arm_l", 2.6 + s(t * 6) * 0.5, 0, -0.2)
+        self.turn("arm_r", 2.6 - s(t * 6) * 0.5, 0, 0.2)
+        self.turn("leg_l", s(t * 11) * 0.3)
+        self.turn("leg_r", 0 - s(t * 11) * 0.3)
+        self.turn("head", 0.8)
+      } else if c == "push" or c == "carry" {
+        self.turn("arm_l", 1.4)
+        self.turn("arm_r", 1.4)
+        let a = self.fast > 0.3 ? s(self.phase) * 0.5 : 0.0
+        self.turn("leg_l", a)
+        self.turn("leg_r", 0 - a)
+        if c == "push" { self.turn("body", -0.2) }
+      } else if c == "nod" { self.turn("head", s(t * 14) * 0.24) }
+      else if c == "shake" { self.turn("head", 0, s(t * 15) * 0.4) }
+      else if c == "spin" { out.ry = t / 0.7 * Math.PI * 2 }
+      else {
+        let q = s(t * 2.2) * 0.03
+        self.turn("arm_l", 0, 0, -0.05 - q)
+        self.turn("arm_r", 0, 0, 0.05 + q)
+        self.turn("tail", 0, s(t * 2) * 0.2)
+        out.sy = 1 + s(t * 2.2) * 0.006
+      }
+      if go { self.turn("tail", 0, s(self.phase) * 0.35) }
+    } else if k == "beast" {
+      let a = c == "walk" or c == "run" ? s(self.phase * 1.2) * 0.6 * Math.min(1, 0.3 + self.fast / 3) : 0.0
+      self.turn("leg_l", a)
+      self.turn("leg_br", a)
+      self.turn("leg_r", 0 - a)
+      self.turn("leg_bl", 0 - a)
+      self.turn("tail", 0, s(t * 5) * 0.4)
+      if a == 0 { self.turn("head", s(t * 1.4) * 0.07, s(t * 0.7) * 0.18) }
+      if c == "attack" { out.rx = 0 - s(Math.min(1, t / 0.4) * Math.PI) * 0.5 }
+      if c == "jump" or c == "cheer" { out.y = Math.abs(s(t * 8)) * 0.3 }
+      if c == "sit" { out.rx = 0.35 }
+      if c == "sleep" or c == "fall" { out.rz = 1.5 * Math.min(1, t / 0.4); out.y = 0.2 }
+      if c == "spin" { out.ry = t / 0.7 * Math.PI * 2 }
+    } else if k == "bird" {
+      let up = self.air or self.look.flies or c == "fly"
+      let a = up ? s(t * 18) * 0.8 : 0.0
+      self.turn("wing_l", 0, 0, 0 - a)
+      self.turn("wing_r", 0, 0, a)
+      let g = c == "walk" ? s(self.phase * 1.8) * 0.6 : 0.0
+      self.turn("leg_l", g)
+      self.turn("leg_r", 0 - g)
+      self.turn("head", c == "walk" ? s(self.phase * 1.8) * 0.12 : s(t * 1.3) * 0.1)
+      if self.look.flies { out.y = s(t * 3) * 0.08 } else if c == "walk" { out.rz = s(self.phase * 1.8) * 0.07 }
+      if c == "attack" { out.rx = 0 - s(Math.min(1, t / 0.4) * Math.PI) * 0.7 }
+    } else if k == "bug" {
+      for i in 0..4 {
+        let a = c == "walk" or c == "run" ? s(self.phase * 1.8 + i * 1.6) * 0.4 : s(t + i) * 0.04
+        self.turn("leg_l{i}", 0, a, Math.max(0, a) * 0.5)
+        self.turn("leg_r{i}", 0, a, 0 - Math.max(0, a) * 0.5)
+      }
+      if c == "attack" { out.rx = 0 - s(Math.min(1, t / 0.4) * Math.PI) * 0.4 }
+    } else if k == "slime" {
+      let q = self.air ? 0.16 : (c == "walk" ? s(self.phase * 1.4) * 0.16 : s(t * 2.4) * 0.05)
+      out.sy = 1 + q
+      out.sx = 1 - q * 0.6
+    } else if k == "ghost" {
+      out.y = 0.12 + s(t * 2) * 0.1
+      out.rz = s(t * 1.3) * 0.06
+      self.turn("arm_l", 0, s(t * 2) * 0.3)
+      self.turn("arm_r", 0, 0 - s(t * 2) * 0.3)
+    } else if k == "fish" {
+      self.turn("tail", 0, s(t * 9) * 0.6)
+      out.ry = s(t * 9) * 0.08
+    } else if k == "car" or k == "plane" {
+      for n in ["wheel_fl", "wheel_fr", "wheel_bl", "wheel_br"] { self.turn(n, 0 - self.roll, n.includes("_f") ? 0 - self.steer : 0.0) }
+      self.turn("rotor", 0, 0, t * 26)
+    } else if k == "flag" { self.turn("cloth", 0, s(t * 3.4) * 0.22, s(t * 2.1) * 0.05) }
+    else if k == "portal" { self.turn("spin", 0, 0, t * 1.4) }
+    else if k == "boat" { out.rz = s(t * 1.6) * 0.04; out.rx = s(t * 1.1) * 0.03 }
+    if self.index("lid") >= 0 { self.turn("lid", self.lid * 1.9) }
+    return out
+  }
+  # Puts the drawings of this figure on the list. o: {tint, flash, op, glow}
+  fn show(list, x, y, z, dir, size, o, lean = nil) {
+    let p = self.pose()
+    let k = size * self.look.scale
+    trs(x, y + p.y * k, z, p.rx + (lean?.x ?? 0), 0 - dir * D + p.ry, p.rz + (lean?.z ?? 0), k * p.sx, k * p.sy, k * p.sx, self.root)
+    let js = self.look.joints
+    for i in 0..js.length {
+      let q = js[i]
+      let t = self.turns[i]
+      let h = self.by_hand?.get(q.name)
+      let [ax, ay, az] = q.at
+      let fire = q.name == "flame" ? 1 + Math.sin(self.t * 17) * 0.12 : 1.0
+      let press = q.name == "top" and self.look.kind == "spring" ? Math.max(0.3, 1 - self.press) : 1.0
+      # the front of a figure is -z: a positive turn takes an arm or a leg forward
+      trs(ax, ay, az, t[0] + (q.turn[0] + (h?.rx ?? 0)) * D, t[1] + (q.turn[1] + (h?.ry ?? 0)) * D, t[2] + (q.turn[2] + (h?.rz ?? 0)) * D, 1, fire * press, 1, self.hold)
+      mul(q.up < 0 ? self.root : self.mats[q.up], self.hold, self.mats[i])
+      if h?.hidden == true { continue }
+      let s = q.frames == nil ? q.shape : q.frames(self.clip, self.t)
+      if s != nil { list.push({s: s, m: self.mats[i], tint: h?.tint ?? o.tint, flash: o.flash, op: o.op, glow: o.glow, local: true, pic: self.look.pic}) }
+    }
+  }
+}

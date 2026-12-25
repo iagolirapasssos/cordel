@@ -1,0 +1,43 @@
+# Numbers that look like chance but are always the same for the same place and the same seed.
+pub fn dice(x, z, seed) {
+  var n = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(seed | 0, 1442695041)) | 0
+  n = Math.imul(n ^ (n >> 13), 1274126177)
+  return ((n ^ (n >> 16)) & 0x7fffffff) / 2147483648
+}
+pub fn dice3(x, y, z, seed) = dice(x + Math.imul(y | 0, 7919), z, seed + Math.imul(y | 0, 104729))
+# Smooth hills from 0 to 1.
+pub fn wave(x, z, seed) {
+  let ix = Math.floor(x)
+  let iz = Math.floor(z)
+  var fx = x - ix
+  var fz = z - iz
+  fx = fx * fx * (3 - 2 * fx)
+  fz = fz * fz * (3 - 2 * fz)
+  let a = dice(ix, iz, seed)
+  let b = dice(ix + 1, iz, seed)
+  let c = dice(ix, iz + 1, seed)
+  let d = dice(ix + 1, iz + 1, seed)
+  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz
+}
+pub fn hills(x, z, seed, times = 4) {
+  var sum = 0.0
+  var k = 1.0
+  var total = 0.0
+  var px = x
+  var pz = z
+  for i in 0..times {
+    sum += wave(px, pz, seed + i * 31) * k
+    total += k
+    k *= 0.5
+    px = px * 2.03 + 11.7
+    pz = pz * 2.03 + 5.3
+  }
+  return sum / total
+}
+pub fn wave3(x, y, z, seed) {
+  let iy = Math.floor(y)
+  var f = y - iy
+  f = f * f * (3 - 2 * f)
+  let a = wave(x, z, seed + iy * 57)
+  return a + (wave(x, z, seed + iy * 57 + 57) - a) * f
+}

@@ -1,0 +1,120 @@
+# The menu of the city: the map, the missions, how it is going, the settings and the keys.
+use "./label" { label }
+
+let html_of = s => str(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll("\"", "&quot;")
+let TABS = [["map", ["Map", "Mapa", "Mapa"]], ["missions", ["Missions", "Missões", "Misiones"]], ["stats", ["Numbers", "Números", "Números"]], ["settings", ["Settings", "Ajustes", "Ajustes"]], ["controls", ["Keys", "Controles", "Controles"]]]
+pub let CITY_STYLE = r"""
+.sd3-city{width:min(94%,620px);max-height:96%;overflow:auto;box-sizing:border-box}.sd3-tabs{display:flex;gap:3px;flex-wrap:wrap;margin:4px 0 9px}
+.sd3-tabs button{border:0;border-radius:8px;padding:7px 11px;font:650 12.5px inherit;font-family:inherit;background:#dfe2ea;color:#1c2230;cursor:pointer}.sd3-tabs button[aria-selected=true]{background:#1c2230;color:#fff}
+.sd3-city canvas{display:block;width:100%;max-width:420px;margin:0 auto;border-radius:10px;cursor:crosshair}.sd3-city ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.sd3-city li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;background:#fff;border-radius:9px;padding:8px 10px;font-size:12.5px}.sd3-city li b{font-size:13.5px}.sd3-city li span{grid-column:1;color:#4b5366}
+.sd3-city li button{grid-column:2;grid-row:1/3;border:0;border-radius:8px;padding:8px 12px;background:#b3431b;color:#fff;font:650 12.5px inherit;font-family:inherit;cursor:pointer}.sd3-city li button:disabled{background:#c9cdd7;color:#4b5366}
+.sd3-city dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:13px}.sd3-city dt{color:#4b5366}.sd3-city dd{margin:0;font-weight:700;text-align:right}
+.sd3-city label{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;font-size:13px;padding:6px 0}.sd3-city select,.sd3-city input[type=range]{font:inherit;font-size:13px;max-width:190px}
+"""
+pub fn show_menu(city, tab) {
+  let w = city.w
+  let say = l => l[w.lang]
+  if city.win == nil {
+    let el = document.createElement("div")
+    el.className = "sd3-bag"
+    w.game.host.over?.(el)
+    city.win = el
+    el.addEventListener("click", e => {
+      let b = e.target.closest?.("button")
+      if b == nil { return nil }
+      if b.dataset.w == "close" { city.close_menu() }
+      if b.dataset.tab != nil { show_menu(city, b.dataset.tab) }
+      if b.dataset.go != nil { city.close_menu(); city.start(b.dataset.go) }
+      if b.dataset.w == "stop" { city.close_menu(); city.fail() }
+      if b.dataset.w == "nogps" { city.gps = nil; city.route = nil; show_menu(city, "map") }
+    })
+    el.addEventListener("change", e => setting(city, e.target))
+  }
+  let at = TABS.some(t => t[0] == tab) ? tab : "map"
+  let body = match at {
+    "map" => "<canvas width=\"840\" height=\"840\" aria-label=\"{say(["Map of the city", "Mapa da cidade", "Mapa de la ciudad"])}\"></canvas><p>{say(["Touch a place and the way there shows on the radar.", "Toque num lugar e o caminho até lá aparece no radar.", "Toca un lugar y el camino aparece en el radar."])}</p>"
+    "missions" => missions(city, say)
+    "stats" => stats(city, say)
+    "settings" => settings(city, say)
+    _ => controls(say)
+  }
+  city.win.innerHTML = "<div class=\"sd3-win sd3-city\" role=\"dialog\"><header><h2>{html_of(city.name)}</h2><button type=\"button\" data-w=\"close\" aria-label=\"{say(["Close", "Fechar", "Cerrar"])}\">&#215;</button></header><div class=\"sd3-tabs\" role=\"tablist\">" + TABS.map(t => "<button type=\"button\" role=\"tab\" data-tab=\"{t[0]}\" aria-selected=\"{t[0] == at}\">{say(t[1])}</button>").join("") + "</div>" + body + "</div>"
+  let cv = city.win.querySelector("canvas")
+  if cv != nil {
+    draw_map(city, cv)
+    cv.addEventListener("click", e => {
+      let r = cv.getBoundingClientRect()
+      if city.gps?.goal == true { return nil }
+      city.gps = {x: ((e.clientX - r.left) / r.width * 2 - 1) * city.half, z: ((e.clientY - r.top) / r.height * 2 - 1) * city.half}
+      city.route = nil
+      draw_map(city, cv)
+    })
+  }
+}
+fn draw_map(city, cv) {
+  let c = cv.getContext("2d")
+  let k = cv.width / (city.half * 2)
+  let to = v => (v + city.half) * k
+  c.imageSmoothingEnabled = false
+  c.drawImage(city.picture_of_map(), 0, 0, cv.width, cv.height)
+  let way = city.find_way()
+  if way != nil {
+    c.beginPath()
+    for i, p in way { if i == 0 { c.moveTo(to(p[0]), to(p[1])) } else { c.lineTo(to(p[0]), to(p[1])) } }
+    c.strokeStyle = "#ffd23a"
+    c.lineWidth = 9
+    c.lineJoin = "round"
+    c.stroke()
+  }
+  let dot = (x, z, color, r, name = "") => {
+    c.beginPath()
+    c.arc(to(x), to(z), r, 0, Math.PI * 2)
+    c.fillStyle = color
+    c.fill()
+    c.lineWidth = 3
+    c.strokeStyle = "#0b0e16"
+    c.stroke()
+    if name != "" { label(c, name, to(x), to(z) - r - 13, 19, "center") }
+  }
+  for p in ["hospital", "police", "stadium", "harbor", "marina", "school", "island"] { let q = city.spot(p); if q != nil { dot(q.x, q.z, "#ffffff", 6, city.place_title(p)) } }
+  for s in city.stations { dot(s.x, s.z, "#d8413a", 8, city.place_title(s.id)) }
+  for m in city.open_missions() { if m.x != nil and m.goals.length > 0 { dot(m.x, m.z, "#4ad6ff", 11, m.name) } }
+  if city.gps != nil { dot(city.gps.x, city.gps.z, "#ffd23a", 12) }
+  dot(city.w.hero.x, city.w.hero.z, "#2ecc71", 12, ["You", "Você", "Tú"][city.w.lang])
+}
+fn missions(city, say) {
+  if city.missions.length == 0 { return "<p>{say(["This city has no missions yet.", "Esta cidade ainda não tem missões.", "Esta ciudad todavía no tiene misiones."])}</p>" }
+  return "<ul>" + city.missions.map(m => {
+    let done = city.done.has(m.name)
+    let open = city.open_missions().includes(m)
+    let now = city.now != nil and Object.is(city.now.m, m)
+    let text = now ? say(["Give up", "Desistir", "Abandonar"]) : (done ? say(["Done", "Cumprida", "Cumplida"]) : (open ? say(["Start", "Começar", "Empezar"]) : say(["Locked", "Bloqueada", "Bloqueada"])))
+    let how = now ? "data-w=\"stop\"" : (open and city.now == nil ? "data-go=\"{html_of(m.name)}\"" : "disabled")
+    return "<li><b>{html_of(m.name)}</b><span>{html_of(m.about)}  (${m.money})</span><button type=\"button\" {how}>{text}</button></li>"
+  }).join("") + "</ul>"
+}
+fn stats(city, say) {
+  let h = city.w.hero
+  let rows = [[["Money", "Dinheiro", "Dinero"], "$ {floor(city.money)}"], [["Missions done", "Missões cumpridas", "Misiones cumplidas"], "{city.done.size} / {city.missions.length}"], [["Robots beaten", "Robôs vencidos", "Robots vencidos"], city.beaten], [["Police stars", "Estrelas da polícia", "Estrellas de la policía"], city.stars], [["Life", "Vida", "Vida"], "{round(h.hp / h.max * 100)} %"], [["Place", "Lugar", "Lugar"], city.place_name(h.x, h.z)]]
+  return "<dl>" + rows.map(r => "<dt>{say(r[0])}</dt><dd>{html_of(r[1])}</dd>").join("") + "</dl>"
+}
+fn settings(city, say) {
+  let w = city.w
+  let q = w.quality ?? "auto"
+  let opts = [["auto", ["automatic", "automática", "automática"]], ["low", ["light", "leve", "ligera"]], ["medium", ["medium", "média", "media"]], ["high", ["best", "melhor", "mejor"]]].map(o => "<option value=\"{o[0]}\"{o[0] == q ? " selected" : ""}>{say(o[1])}</option>").join("")
+  let slide = (id, name, v, most) => "<label>{say(name)}<input type=\"range\" data-s=\"{id}\" min=\"0\" max=\"{most}\" value=\"{v}\"></label>"
+  return "<label>{say(["Quality", "Qualidade", "Calidad"])}<select data-s=\"quality\">{opts}</select></label>" + slide("far", ["How far you see", "Distância que se vê", "Distancia que se ve"], w.far, 200) + slide("traffic", ["Cars in the streets", "Carros nas ruas", "Autos en las calles"], city.traffic, 30) + slide("people", ["People in the streets", "Pessoas nas ruas", "Gente en las calles"], city.people, 30) + "<label>{say(["Radar", "Radar", "Radar"])}<input type=\"checkbox\" data-s=\"radar\"{city.radar ? " checked" : ""}></label>"
+}
+fn setting(city, el) {
+  let w = city.w
+  match el.dataset?.s {
+    "quality" => { w.good = {low: 0, medium: 1, high: 2}[el.value] ?? 2; w.quality = el.value == "auto" ? nil : el.value }
+    "far" => { w.far = Math.max(40, Number(el.value)) }
+    "traffic" => { city.traffic = Number(el.value) }
+    "people" => { city.people = Number(el.value) }
+    "radar" => { city.radar = el.checked }
+    _ => { nil }
+  }
+}
+fn controls(say) = "<dl>" + [["W A S D", ["walk and drive", "andar e dirigir", "caminar y conducir"]], [say(["Mouse", "Mouse", "Ratón"]), ["look around", "olhar em volta", "mirar"]], [say(["Space", "Espaço", "Espacio"]), ["jump, hand brake", "pular, freio de mão", "saltar, freno de mano"]], ["Ctrl", ["run", "correr", "correr"]], ["E", ["get in or out of cars and of the train", "entrar e sair dos carros e do trem", "subir y bajar de autos y del tren"]], [say(["Click", "Clique", "Clic"]), ["use the blaster", "usar o blaster", "usar el blaster"]], ["M", ["this menu", "este menu", "este menú"]]].map(r => "<dt>{r[0]}</dt><dd>{say(r[1])}</dd>").join("") + "</dl>"

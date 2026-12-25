@@ -1,0 +1,78 @@
+# Models that came from a file (.glb, .gltf, .obj, .stl, .ply or .vox), as the project keeps them.
+#   {pos, nor, col, uv, idx: texts, n, tall, pic: address of a picture, clips: [{name, secs, many, pos: [texts]}]}
+use "./draw" { Shape }
+use "./lists" { Int8, Uint16, Uint32 }
+let Int16 = globalThis.Int16Array
+
+pub fn to_text(list) {
+  let b = new Uint8Array(list.buffer, list.byteOffset, list.byteLength)
+  var s = ""
+  var i = 0
+  while i < b.length {
+    s += String.fromCharCode(...b.subarray(i, i + 8190))
+    i += 8190
+  }
+  return window.btoa(s)
+}
+pub fn from_text(text, kind) {
+  let s = window.atob(str(text ?? ""))
+  let b = new Uint8Array(s.length)
+  for i in 0..s.length { b[i] = s.charCodeAt(i) }
+  return Reflect.construct(kind, [b.buffer])
+}
+# Places are kept as whole numbers from -32767 to 32767, that mean -reach to reach.
+pub fn pack_places(list: any, reach) {
+  let out = new Int16(list.length)
+  for i in 0..list.length { out[i] = round(clamp(list[i] / reach, -1, 1) * 32767) }
+  return to_text(out)
+}
+fn open_places(text, reach) {
+  let a = from_text(text, Int16)
+  let out = new Float32Array(a.length)
+  let k = reach / 32767
+  for i in 0..a.length { out[i] = a[i] * k }
+  return out
+}
+let kept = new Map()
+pub fn open_mesh(m) {
+  let pos = open_places(m.pos, m.reach)
+  let nor = from_text(m.nor, Int8)
+  let col = from_text(m.col, Uint8Array)
+  let idx = m.n < 65536 ? from_text(m.idx, Uint16) : from_text(m.idx, Uint32)
+  let base = Shape(pos, nor, col, idx)
+  if m.uv != nil and m.pic != nil { base.uv = from_text(m.uv, Float32Array) }
+  var pic = nil
+  if m.pic != nil {
+    let img = new window.Image()
+    let t = {cv: document.createElement("canvas"), rev: 0, again: true}
+    t.cv.width = 1
+    t.cv.height = 1
+    img.onload = () => {
+      # sizes that are powers of two repeat in every graphics card
+      let up = v => Math.pow(2, Math.min(10, Math.round(Math.log2(Math.max(2, v)))))
+      t.cv.width = up(img.width)
+      t.cv.height = up(img.height)
+      t.cv.getContext("2d").drawImage(img, 0, 0, t.cv.width, t.cv.height)
+      t.rev = 1
+    }
+    let c = t.cv.getContext("2d")
+    c.fillStyle = "#ffffff"
+    c.fillRect(0, 0, 1, 1)
+    img.src = m.pic
+    pic = t
+  }
+  let clips = m.clips ?? []
+  let made = new Map()
+  let frames = clips.length == 0 ? nil : (clip, t) => {
+    let c = clips.find(x => x.name == clip) ?? clips.find(x => x.name.toLowerCase().includes(clip.toLowerCase())) ?? clips[0]
+    let i = floor(t / c.secs * c.many) % c.many
+    let key = "{c.name}/{i}"
+    if not made.has(key) {
+      let s = Shape(open_places(c.pos[i], m.reach), nor, col, idx)
+      s.uv = base.uv
+      made.set(key, s)
+    }
+    return made.get(key)
+  }
+  return {w: clamp(m.wide ?? 0.7, 0.3, 3), h: m.tall, kind: "mesh", pic: pic, clips: clips.map(c => ({name: c.name, secs: c.secs})), joints: [{name: "body", of: "", at: [0, 0, 0], shape: base, frames: frames}]}
+}

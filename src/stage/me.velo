@@ -3,6 +3,8 @@
 use "../ai/language" as language
 use "../ai/agents" as agents
 use "./synth" { note_number, read_tune }
+use "./deep/script" { WorldTalk, HeroTalk, AimTalk, BagTalk, FormTalk, ThingTalk, RobotTalk, CityTalk }
+use "./turns" { SidesTalk }
 use "./art" { rgb_of, hex_of, turn_hue }
 
 let DEG = Math.PI / 180
@@ -27,6 +29,14 @@ pub class Me {
     self.game = game
     self.a = actor
     self.th = th
+    self.talks = nil
+  }
+
+  # me.world, me.robot, me.chart...: each part of the extensions talks by itself (TALKS, at the end)
+  fn talk(name, kind) {
+    if self.talks == nil { self.talks = {} }
+    if self.talks[name] == nil { self.talks[name] = kind(self) }
+    return self.talks[name]
   }
 
   # ---------- time ----------
@@ -570,8 +580,7 @@ fn ease(how, k) {
 }
 
 # get_x and set_x become the property x, so scripts write me.x += 10
-fn properties() {
-  let proto = Object.getPrototypeOf(Me(nil, nil, nil))
+fn properties(proto) {
   for n in Object.getOwnPropertyNames(proto) {
     if not n.startsWith("get_") { continue }
     let k = n.slice(4)
@@ -581,4 +590,19 @@ fn properties() {
     Object.defineProperty(proto, k, how)
   }
 }
-properties()
+properties(Object.getPrototypeOf(Me(nil, nil, nil)))
+fn door(name, kind) {
+  class Door { fn enter() = self.talk(name, kind) }
+  return Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Door()), "enter").value
+}
+# Each one is made the first time that a script uses it.
+let TALKS = {world: WorldTalk, hero: HeroTalk, aim: AimTalk, bag: BagTalk, form: FormTalk, things: ThingTalk, robot: RobotTalk, city: CityTalk, sides: SidesTalk}
+let mine = Object.getPrototypeOf(Me(nil, nil, nil))
+for name, kind in TALKS {
+  var proto = Object.getPrototypeOf(kind(nil))
+  while proto != nil and not Object.is(proto, Object.prototype) {
+    properties(proto)
+    proto = Object.getPrototypeOf(proto)
+  }
+  Object.defineProperty(mine, name, {get: door(name, kind), configurable: true})
+}

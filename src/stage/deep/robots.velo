@@ -1,0 +1,295 @@
+# Robots made of parts with names. Any part turns on its three axes, and any part can be a sensor.
+#   part: {id, name, kind, of, at: [x, y, z], size: [w, h, d], pivot: [x, y, z], turn: [x, y, z], color, wheel: "l" | "r", sensor, range}
+# at: where the part is, from the middle of its parent. pivot: around what it turns, from -0.5 to 0.5 of its size.
+use "./parts" { join }
+use "./mat" { trs, rgb }
+
+let D = Math.PI / 180
+let p = (id, name, kind, of, at, size, color, more = {}) => ({id: id, name: name, kind: kind, of: of, at: at, size: size, color: color, ...more})
+pub let SENSORS = [["distance", ["distance (ultrasonic)", "distância (ultrassom)", "distancia (ultrasonido)"]], ["laser", ["distance (laser)", "distância (laser)", "distancia (láser)"]], ["color", ["color and light", "cor e luz", "color y luz"]], ["touch", ["touch", "toque", "toque"]], ["heat", ["temperature", "temperatura", "temperatura"]], ["compass", ["compass and tilt", "bússola e inclinação", "brújula e inclinación"]]]
+pub let PART_KINDS = [["box", ["box", "caixa", "caja"]], ["tube", ["cylinder", "cilindro", "cilindro"]], ["ball", ["ball", "esfera", "esfera"]], ["cone", ["cone", "cone", "cono"]], ["wheel", ["wheel", "roda", "rueda"]], ["claw", ["claw", "garra", "garra"]], ["head", ["head with eyes", "cabeça com olhos", "cabeza con ojos"]], ["antenna", ["antenna", "antena", "antena"]], ["arm", ["arm", "braço", "brazo"]], ["ring", ["ring", "anel", "anillo"]]]
+pub let ROBOTS = [
+  {id: "rover", names: ["Explorer rover", "Jipe explorador", "Vehículo explorador"], parts: [
+    p("chassis", ["chassis", "chassi", "chasis"], "box", "", [0, 0.5, 0], [1, 0.28, 1.5], "#3b82f6"),
+    p("panel", ["solar panel", "painel solar", "panel solar"], "box", "chassis", [0, 0.24, 0.2], [1.3, 0.06, 1], "#1e3a8a", {look: "check"}),
+    ...[["l", -1], ["r", 1]].flatMap(s => [["1", -0.52], ["2", 0], ["3", 0.52]].map(z => p("wheel_{s[0]}{z[0]}", ["{s[0] == "l" ? "left" : "right"} wheel {z[0]}", "roda {s[0] == "l" ? "esquerda" : "direita"} {z[0]}", "rueda {s[0] == "l" ? "izquierda" : "derecha"} {z[0]}"], "wheel", "chassis", [s[1] * 0.62, -0.2, z[1]], [0.22, 0.46, 0.46], "#23262f", {wheel: s[0]}))),
+    p("mast", ["mast", "mastro", "mástil"], "tube", "chassis", [0, 0.44, -0.5], [0.1, 0.6, 0.1], "#cbd5e1", {pivot: [0, -0.5, 0]}),
+    p("eyes", ["front eyes", "olhos da frente", "ojos del frente"], "head", "mast", [0, 0.4, 0], [0.44, 0.24, 0.24], "#f59e0b", {sensor: "distance", range: 12}),
+    p("nose", ["color sensor", "sensor de cor", "sensor de color"], "box", "chassis", [0, -0.2, -0.7], [0.2, 0.12, 0.16], "#10b981", {sensor: "color"}),
+    p("bumper", ["bumper", "para-choque", "parachoques"], "box", "chassis", [0, -0.04, -0.82], [0.9, 0.12, 0.08], "#ef4444", {sensor: "touch"}),
+    p("antenna", ["thermometer", "termômetro", "termómetro"], "antenna", "chassis", [-0.36, 0.42, 0.56], [0.1, 0.6, 0.1], "#e2e8f0", {sensor: "heat"}),
+    p("compass", ["compass", "bússola", "brújula"], "tube", "chassis", [0.32, 0.19, -0.42], [0.2, 0.08, 0.2], "#a855f7", {sensor: "compass"}),
+  ]},
+  {id: "arm", names: ["Robot arm", "Braço robótico", "Brazo robótico"], still: true, parts: [
+    p("base", ["base", "base", "base"], "tube", "", [0, 0.14, 0], [1.1, 0.28, 1.1], "#334155"),
+    p("turntable", ["turning base", "base giratória", "base giratoria"], "tube", "base", [0, 0.24, 0], [0.76, 0.22, 0.76], "#f59e0b"),
+    p("shoulder", ["shoulder", "ombro", "hombro"], "arm", "turntable", [0, 0.54, 0], [0.26, 0.94, 0.26], "#f97316", {pivot: [0, -0.5, 0], turn: [18, 0, 0]}),
+    p("elbow", ["elbow", "cotovelo", "codo"], "arm", "shoulder", [0, 0.78, 0], [0.22, 0.8, 0.22], "#fb923c", {pivot: [0, -0.5, 0], turn: [58, 0, 0]}),
+    p("wrist", ["wrist", "punho", "muñeca"], "ball", "elbow", [0, 0.46, 0], [0.24, 0.24, 0.24], "#334155", {turn: [80, 0, 0], sensor: "laser", range: 8}),
+    p("claw_l", ["left finger", "dedo esquerdo", "dedo izquierdo"], "claw", "wrist", [-0.1, 0, -0.24], [0.08, 0.14, 0.34], "#94a3b8", {pivot: [0, 0, 0.5]}),
+    p("claw_r", ["right finger", "dedo direito", "dedo derecho"], "claw", "wrist", [0.1, 0, -0.24], [0.08, 0.14, 0.34], "#94a3b8", {pivot: [0, 0, 0.5]}),
+  ]},
+  {id: "helper", names: ["Helper on wheels", "Ajudante com rodas", "Ayudante con ruedas"], parts: [
+    p("body", ["body", "corpo", "cuerpo"], "box", "", [0, 0.86, 0], [0.62, 0.8, 0.44], "#22c55e"),
+    p("wheel_l", ["left wheel", "roda esquerda", "rueda izquierda"], "wheel", "body", [-0.38, -0.56, 0], [0.16, 0.6, 0.6], "#1f2937", {wheel: "l"}), p("wheel_r", ["right wheel", "roda direita", "rueda derecha"], "wheel", "body", [0.38, -0.56, 0], [0.16, 0.6, 0.6], "#1f2937", {wheel: "r"}),
+    p("neck", ["neck", "pescoço", "cuello"], "tube", "body", [0, 0.46, 0], [0.14, 0.14, 0.14], "#475569"),
+    p("head", ["head", "cabeça", "cabeza"], "head", "neck", [0, 0.24, 0], [0.56, 0.38, 0.4], "#86efac", {sensor: "distance", range: 14}),
+    p("arm_l", ["left arm", "braço esquerdo", "brazo izquierdo"], "arm", "body", [-0.4, 0.2, 0], [0.14, 0.62, 0.14], "#16a34a", {pivot: [0, 0.42, 0]}), p("arm_r", ["right arm", "braço direito", "brazo derecho"], "arm", "body", [0.4, 0.2, 0], [0.14, 0.62, 0.14], "#16a34a", {pivot: [0, 0.42, 0]}),
+    p("foot", ["color sensor", "sensor de cor", "sensor de color"], "box", "body", [0, -0.72, -0.24], [0.18, 0.1, 0.14], "#0ea5e9", {sensor: "color"}),
+    p("chest", ["touch button", "botão de toque", "botón de toque"], "tube", "body", [0, 0, -0.26], [0.22, 0.06, 0.22], "#ef4444", {turn: [90, 0, 0], sensor: "touch"}),
+  ]},
+  {id: "tracker", names: ["Line follower", "Seguidor de linha", "Seguidor de línea"], parts: [
+    p("board", ["board", "placa", "placa"], "box", "", [0, 0.26, 0], [0.62, 0.1, 0.9], "#0f766e"),
+    p("wheel_l", ["left wheel", "roda esquerda", "rueda izquierda"], "wheel", "board", [-0.38, -0.02, 0.2], [0.14, 0.46, 0.46], "#111827", {wheel: "l"}), p("wheel_r", ["right wheel", "roda direita", "rueda derecha"], "wheel", "board", [0.38, -0.02, 0.2], [0.14, 0.46, 0.46], "#111827", {wheel: "r"}),
+    p("caster", ["front ball", "bolinha da frente", "bolita del frente"], "ball", "board", [0, -0.16, -0.3], [0.16, 0.16, 0.16], "#cbd5e1"),
+    p("battery", ["battery", "bateria", "batería"], "box", "board", [0, 0.13, 0.2], [0.36, 0.16, 0.4], "#f59e0b"),
+    p("eye_l", ["left eye", "olho esquerdo", "ojo izquierdo"], "box", "board", [-0.2, -0.1, -0.5], [0.12, 0.08, 0.1], "#ef4444", {sensor: "color"}), p("eye_m", ["middle eye", "olho do meio", "ojo del medio"], "box", "board", [0, -0.1, -0.5], [0.12, 0.08, 0.1], "#ef4444", {sensor: "color"}), p("eye_r", ["right eye", "olho direito", "ojo derecho"], "box", "board", [0.2, -0.1, -0.5], [0.12, 0.08, 0.1], "#ef4444", {sensor: "color"}),
+    p("sonar", ["front eyes", "olhos da frente", "ojos del frente"], "head", "board", [0, 0.17, -0.4], [0.4, 0.2, 0.12], "#38bdf8", {sensor: "distance", range: 8}),
+  ]},
+  {id: "drone", names: ["Drone", "Drone", "Dron"], flies: true, parts: [
+    p("body", ["body", "corpo", "cuerpo"], "box", "", [0, 0.3, 0], [0.5, 0.2, 0.7], "#e2e8f0"),
+    ...[["fl", -1, -1, "front left", "da frente esquerda", "delantera izquierda"], ["fr", 1, -1, "front right", "da frente direita", "delantera derecha"], ["bl", -1, 1, "back left", "de trás esquerda", "trasera izquierda"], ["br", 1, 1, "back right", "de trás direita", "trasera derecha"]].flatMap(s => [p("arm_{s[0]}", ["{s[3]} arm", "haste {s[4]}", "barra {s[5]}"], "box", "body", [s[1] * 0.36, 0.02, s[2] * 0.36], [0.5, 0.05, 0.07], "#475569", {turn: [0, s[1] * s[2] * -45, 0]}), p("rotor_{s[0]}", ["{s[3]} propeller", "hélice {s[4]}", "hélice {s[5]}"], "box", "body", [s[1] * 0.52, 0.09, s[2] * 0.52], [0.56, 0.03, 0.07], "#0ea5e9")]),
+    p("camera", ["camera", "câmera", "cámara"], "ball", "body", [0, -0.12, -0.32], [0.16, 0.16, 0.16], "#1f2937", {sensor: "laser", range: 20}),
+    p("belly", ["height sensor", "sensor de altura", "sensor de altura"], "tube", "body", [0, -0.13, 0.1], [0.14, 0.06, 0.14], "#22c55e", {turn: [-90, 0, 0], sensor: "distance", range: 30}),
+  ]},
+  {id: "crab", names: ["Six-legged robot", "Robô de seis patas", "Robot de seis patas"], parts: [
+    p("body", ["body", "corpo", "cuerpo"], "box", "", [0, 0.5, 0], [0.7, 0.22, 1], "#dc2626"),
+    ...[["l", -1], ["r", 1]].flatMap(s => [["1", -0.36], ["2", 0], ["3", 0.36]].flatMap(z => [p("hip_{s[0]}{z[0]}", ["{s[0] == "l" ? "left" : "right"} leg {z[0]}", "pata {s[0] == "l" ? "esquerda" : "direita"} {z[0]}", "pata {s[0] == "l" ? "izquierda" : "derecha"} {z[0]}"], "box", "body", [s[1] * 0.52, 0, z[1]], [0.42, 0.09, 0.1], "#7f1d1d", {pivot: [0 - s[1] * 0.5, 0, 0], step: s[0] == "l" ? 1 : -1}), p("foot_{s[0]}{z[0]}", ["{s[0] == "l" ? "left" : "right"} foot {z[0]}", "pé {s[0] == "l" ? "esquerdo" : "direito"} {z[0]}", "pie {s[0] == "l" ? "izquierdo" : "derecho"} {z[0]}"], "box", "hip_{s[0]}{z[0]}", [s[1] * 0.42, -0.24, 0], [0.08, 0.52, 0.08], "#450a0a")])),
+    p("eyes", ["eyes", "olhos", "ojos"], "head", "body", [0, 0.18, -0.46], [0.4, 0.22, 0.16], "#fca5a5", {sensor: "distance", range: 10}),
+    p("bumper", ["antennas", "antenas", "antenas"], "box", "body", [0, -0.02, -0.6], [0.5, 0.05, 0.16], "#fecaca", {sensor: "touch"}),
+  ]},
+]
+fn draw_part(q) {
+  let [w, h, d] = q.size
+  let v = q.pivot ?? [0, 0, 0]
+  let at = [0 - v[0] * w, 0 - v[1] * h, 0 - v[2] * d]
+  let o = {at: at, size: [w, h, d], color: q.color}
+  let k = q.kind
+  let more = q.sensor != nil and k != "head" ? [{k: "ball", at: [at[0], at[1], at[2] - d / 2], size: [Math.min(w, h) * 0.5, Math.min(w, h) * 0.5, 0.04], color: "#0f172a", look: "metal"}] : []
+  if k == "wheel" { return [{k: "tube", at: at, size: [h, w, d], color: q.color, turn: [0, 0, 90]}, {k: "tube", at: at, size: [h * 0.55, w + 0.03, d * 0.55], color: "#cbd5e1", turn: [0, 0, 90], look: "metal"}, {k: "box", at: at, size: [w + 0.04, h * 0.5, d * 0.12], color: "#64748b"}] }
+  if k == "head" {
+    let e = Math.min(w * 0.3, h * 0.6)
+    return [{k: "box", ...o, soft: 0.05}, ...[-1, 1].flatMap(s => [{k: "tube", at: [at[0] + s * w * 0.24, at[1], at[2] - d / 2], size: [e, 0.07, e], color: "#0f172a", turn: [90, 0, 0]}, {k: "ball", at: [at[0] + s * w * 0.24, at[1], at[2] - d / 2 - 0.03], size: [e * 0.62, e * 0.62, 0.05], color: "#7dd3fc", look: "glow"}])]
+  }
+  if k == "antenna" { return [{k: "tube", at: at, size: [w * 0.4, h, d * 0.4], color: q.color}, {k: "ball", at: [at[0], at[1] + h / 2, at[2]], size: [w * 1.3, w * 1.3, w * 1.3], color: "#ef4444", look: "glow"}] }
+  if k == "arm" { return [{k: "box", ...o, soft: 0.04}, {k: "ball", at: [at[0], at[1] - h / 2, at[2]], size: [w * 1.3, w * 1.3, w * 1.3], color: "#334155"}, {k: "ball", at: [at[0], at[1] + h / 2, at[2]], size: [w * 1.2, w * 1.2, w * 1.2], color: "#334155"}] }
+  if k == "claw" { return [{k: "box", at: at, size: [w, h, d], color: q.color, soft: 0.02}, {k: "box", at: [at[0], at[1], at[2] - d / 2], size: [w * 1.7, h, 0.06], color: q.color, soft: 0.02}] }
+  if k == "ring" { return [{k: "ring", ...o}] }
+  return [{k: k, ...o, soft: k == "box" ? Math.min(0.05, w / 4, h / 4, d / 4) : 0, look: q.look}, ...more]
+}
+# The parts of a robot as a form that a Figure can wear.
+pub fn robot_form(parts) {
+  var [w, h, d] = [0.4, 0.4, 0.4]
+  # how big everything is, to know what it touches
+  let place = q => {
+    let up = parts.find(x => x.id == q.of)
+    let a = up == nil ? [0, 0, 0] : place(up)
+    return q.at.map((v, i) => v + a[i])
+  }
+  for q in parts {
+    let at = place(q)
+    w = Math.max(w, (Math.abs(at[0]) + q.size[0] / 2) * 2)
+    h = Math.max(h, at[1] + q.size[1] / 2)
+    d = Math.max(d, (Math.abs(at[2]) + q.size[2] / 2) * 2)
+  }
+  return {w: Math.min(w, 1.6), h: h, long: Math.min(d, 2), kind: "robot", joints: parts.map(q => {
+    let v = q.pivot ?? [0, 0, 0]
+    let up = parts.find(x => x.id == q.of)
+    let u = up?.pivot ?? [0, 0, 0]
+    return {name: q.id, of: up == nil ? "" : q.of, at: q.at.map((a, i) => a + v[i] * q.size[i] - (up == nil ? 0 : u[i] * up.size[i])), turn: q.turn ?? [0, 0, 0], parts: draw_part(q), own: q}
+  })}
+}
+pub let COLORS = [["red", "#e0322c", ["red", "vermelho", "rojo"]], ["orange", "#f08a24", ["orange", "laranja", "naranja"]], ["yellow", "#f4cf3a", ["yellow", "amarelo", "amarillo"]], ["green", "#4aa84a", ["green", "verde", "verde"]], ["blue", "#3b6fd8", ["blue", "azul", "azul"]], ["purple", "#8a4bd0", ["purple", "roxo", "morado"]], ["pink", "#f08fb8", ["pink", "rosa", "rosa"]], ["brown", "#7a4e2a", ["brown", "marrom", "marrón"]], ["black", "#2a2b31", ["black", "preto", "negro"]], ["gray", "#8a8d94", ["gray", "cinza", "gris"]], ["white", "#f2f2f0", ["white", "branco", "blanco"]]]
+pub fn color_name(c) {
+  let far = q => {
+    let k = rgb(q[1])
+    let mid = (c[0] + c[1] + c[2] - k[0] - k[1] - k[2]) / 3
+    # the tint matters more than the light
+    return [0, 1, 2].reduce((a, i) => a + Math.pow(c[i] - k[i] - mid * 0.4, 2), 0)
+  }
+  return COLORS.reduce((a, b) => far(b) < far(a) ? b : a)[0]
+}
+
+pub class Robot {
+  fn init(w, being, parts, o = {}, wearing = nil) {
+    self.wearing = wearing
+    self.w = w
+    self.b = being
+    self.parts = parts
+    self.left = 0.0
+    self.right = 0.0
+    self.top = 5.0
+    self.turning = new Map()     # part -> {axis, speed}
+    self.keys = nil
+    self.beams = false
+    self.flies = o.flies == true
+    self.still = o.still == true
+    self.task = nil              # {far} or {turn}
+    self.hand = new Map()
+    self.holds = nil
+    being.fig.by_hand = self.hand
+    being.heavy = not self.still
+    being.fig.look.kind = "robot"
+    self.pose()
+  }
+  fn part(name) = self.parts.find(q => q.id == name) ?? self.parts.find(q => q.name == name or (is_list(q.name) and q.name.includes(name)))
+  fn by(name) {
+    let id = self.part(name)?.id ?? str(name)
+    if not self.hand.has(id) { self.hand.set(id, {rx: 0.0, ry: 0.0, rz: 0.0}) }
+    return self.hand.get(id)
+  }
+  # Another color for one part.
+  fn paint(name, color) {
+    let i = self.parts.findIndex(q => q.id == self.part(name)?.id)
+    if i < 0 or self.parts[i].color == color { return nil }
+    self.parts = self.parts.map((q, j) => j == i ? {...q, color: color} : q)
+    self.b.fig.wear(self.wearing({id: "painted/{self.parts.map(q => q.id + q.color).join(",")}", robot: {parts: self.parts}}))
+    self.b.fig.by_hand = self.hand
+    self.b.fig.look.kind = "robot"
+    self.pose()
+  }
+  fn pose() { self.b.fig.show([], self.b.x, self.b.y, self.b.z, self.b.dir, self.b.size, {}, self.b.lean) }
+  fn matrix(name) {
+    let i = self.b.fig.index(self.part(name)?.id ?? "")
+    return i < 0 ? self.b.fig.root : self.b.fig.mats[i]
+  }
+  fn step(dt) {
+    let b = self.b
+    if self.keys != nil and self.w.game.playing() {
+      let k = self.w.game.keys
+      let q = self.keys
+      let on = (...l) => l.some(n => k.has(n))
+      let z = ((q.which != "letters" and on("up")) or (q.which != "arrows" and on("w")) ? 1 : 0) - ((q.which != "letters" and on("down")) or (q.which != "arrows" and on("s")) ? 1 : 0)
+      let x = ((q.which != "letters" and on("right")) or (q.which != "arrows" and on("d")) ? 1 : 0) - ((q.which != "letters" and on("left")) or (q.which != "arrows" and on("a")) ? 1 : 0)
+      self.left = z * q.speed + x * q.curve
+      self.right = z * q.speed - x * q.curve
+      if self.flies { b.vy = ((on("space") ? 1 : 0) - (on("shift") ? 1 : 0)) * 3 }
+    }
+    var [l, r] = [clamp(self.left, -100, 100), clamp(self.right, -100, 100)]
+    if self.task != nil {
+      let t = self.task
+      if t.far != nil {
+        l = Math.sign(t.far) * 60
+        r = l
+      } else {
+        l = Math.sign(t.turn) * 45
+        r = 0 - l
+      }
+    }
+    let v = (l + r) / 200 * self.top
+    let spin = (l - r) / 200 * 190
+    if self.task?.turn != nil {
+      let d = clamp(self.task.turn, -Math.abs(spin * dt), Math.abs(spin * dt))
+      b.dir += d
+      self.task.turn -= d
+      if Math.abs(self.task.turn) < 0.01 { self.task = nil }
+    } else {
+      b.dir += spin * dt
+      if v != 0 {
+        let a = b.dir * D
+        let [x, z] = [b.x, b.z]
+        var d = v * dt
+        if self.task?.far != nil { d = clamp(self.task.far, 0 - Math.abs(d), Math.abs(d)) }
+        self.w.shift(b, Math.sin(a) * d, 0, 0 - Math.cos(a) * d, 0.56)
+        if self.task?.far != nil {
+          self.task.far -= d
+          # it hit something: the walk ends
+          if Math.abs(self.task.far) < 0.005 or Math.hypot(b.x - x, b.z - z) < Math.abs(d) * 0.2 { self.task = nil }
+        }
+      }
+    }
+    if self.flies {
+      b.heavy = false
+      self.w.shift(b, 0, (b.vy ?? 0) * dt, 0, 0)
+      for q in self.parts { if q.id.startsWith("rotor") { self.by(q.id).ry += 1500 * dt } }
+    }
+    for q in self.parts {
+      if q.wheel != nil { self.by(q.id).rx -= (q.wheel == "l" ? l : r) / 100 * self.top * dt / (q.size[1] / 2) / D }
+      if q.step != nil and (l != 0 or r != 0) {
+        let n = Number(q.id.at(-1)) + (q.step > 0 ? 0 : 1)
+        self.by(q.id).ry = Math.sin(self.w.time * 11 + n * Math.PI) * 20 * Math.sign(q.step > 0 ? l : 0 - r)
+        self.by(q.id).rz = Math.max(0, Math.cos(self.w.time * 11 + n * Math.PI)) * 14 * (q.step > 0 ? -1 : 1)
+      }
+    }
+    if self.holds != nil {
+      let m = self.matrix(self.holds.part)
+      let o = self.holds.b
+      if o.lost == true or o.gone { self.holds = nil } else { o.x = m[12]; o.y = m[13] - o.tall() / 2; o.z = m[14]; o.vy = 0.0; o.home = [o.x, o.y, o.z] }
+    }
+    for e in self.turning.entries() { self.by(e[0])[e[1].axis] += e[1].speed * dt }
+    self.pose()
+  }
+  # ---------- sensors ----------
+  # The line of a sensor: from its middle to where it looks
+  fn line(q) {
+    let m = self.matrix(q.id)
+    let l = Math.hypot(m[8], m[9], m[10])
+    return {o: [m[12], m[13], m[14]], d: [0 - m[8] / l, 0 - m[9] / l, 0 - m[10] / l]}
+  }
+  # What is in front of a sensor: {far, name}
+  fn scan(name) {
+    let q = self.part(name) ?? self.parts.find(x => x.sensor == "distance" or x.sensor == "laser")
+    if q == nil { return {far: 0, name: ""} }
+    let most = q.range ?? 12
+    let s = self.line(q)
+    let land = self.w.land.ray(...s.o, ...s.d, most)
+    var best = {far: most, name: ""}
+    if land != nil and land.t < best.far { best = {far: land.t, name: land.hill == true ? "grass" : self.w.tiles.key(land.b), at: land} }
+    for o in [...self.w.beings, self.w.hero] {
+      if Object.is(o, self.b) or o.gone == true or o.lost == true { continue }
+      let hero = Object.is(o, self.w.hero)
+      let [w, l] = hero ? [0.6, 0.6] : o.wide()
+      let t = self.w.box(s.o, s.d, [o.x - w / 2, o.y, o.z - l / 2], [o.x + w / 2, o.y + (hero ? 1.8 : o.tall()), o.z + l / 2])
+      if t != nil and t < best.far { best = {far: t, name: hero ? "player" : o.name, being: hero ? nil : o} }
+    }
+    let c = self.w.city?.ray(...s.o, ...s.d, best.far)
+    if c != nil and c < best.far { best = {far: c, name: "building"} }
+    return best
+  }
+  # The color under a sensor of color (or in front of it, when it looks ahead).
+  fn color(name) {
+    let q = self.part(name) ?? self.parts.find(x => x.sensor == "color")
+    if q == nil { return [0, 0, 0] }
+    let m = self.matrix(q.id)
+    let l = Math.hypot(m[4], m[5], m[6])
+    let down = q.ahead == true ? self.line(q).d : [0 - m[4] / l, 0 - m[5] / l, 0 - m[6] / l]
+    let r = self.w.land.ray(m[12], m[13], m[14], ...down, q.range ?? 1.6)
+    if r == nil { return [0, 0, 0] }
+    if r.hill == true { return self.w.land.smooth.color(m[12], m[14], r.y, 1).slice(0, 3).map(v => round(v)) }
+    let t = self.w.tiles.at(r.b)
+    return r.ny != 0 ? t.top_rgb : t.side_rgb
+  }
+  fn touch(name) {
+    let q = self.part(name) ?? self.parts.find(x => x.sensor == "touch")
+    if q == nil { return false }
+    let s = self.line(q)
+    let far = q.size[2] / 2 + 0.22
+    let [x, y, z] = [0, 1, 2].map(i => s.o[i] + s.d[i] * far)
+    let r = Math.max(q.size[0], 0.2) / 2 * 0.8
+    return self.w.hit(x, y - 0.08, z, Math.min(r * 2, 0.7), 0.16, self.b) != nil or self.w.beings.some(o => not Object.is(o, self.b) and not o.gone and Math.hypot(o.x - x, o.z - z) < o.wide()[0] / 2 + 0.2 and y > o.y - 0.1 and y < o.y + o.tall()) or Math.hypot(self.w.hero.x - x, self.w.hero.z - z) < 0.45 and Math.abs(self.w.hero.y + 0.9 - y) < 1
+  }
+  fn heat(name) {
+    let m = self.matrix(name)
+    let w = self.w
+    # warm in the day, cold at night and on top of the mountains
+    var t = 22 + 7 * Math.sin((w.hour - 8) / 24 * Math.PI * 2) - Math.max(0, m[13] - 24) * 0.6
+    if ["snow", "mountains"].includes(w.land.kind) { t -= 16 }
+    if ["desert", "volcano", "dunes"].includes(w.land.kind) or w.land.def.smooth == "dunes" { t += 13 }
+    for l in w.lamps { let d = Math.hypot(l.x - m[12], l.y - m[13], l.z - m[14]); if d < 7 { t += (l.c[0] > l.c[2] * 1.5 ? 60 : 6) * Math.pow(1 - d / 7, 2) } }
+    for o in w.beings { if o.fig.look.light != nil and o.fig.look.light[0] > 1.5 { let d = Math.hypot(o.x - m[12], o.y - m[13], o.z - m[14]); if d < 7 { t += 90 * Math.pow(1 - d / 7, 2) } } }
+    return round(t, 1)
+  }
+  # ---------- drawing ----------
+  # The lines of the sensors, for people to see.
+  fn show(items) {
+    if not self.beams { return nil }
+    for q in self.parts { if q.sensor == "distance" or q.sensor == "laser" {
+      let s = self.line(q)
+      let r = self.scan(q.id)
+      let mid = [0, 1, 2].map(i => s.o[i] + s.d[i] * r.far / 2)
+      let k = q.sensor == "laser" ? 0.02 : 0.05
+      items.push({s: BEAM, m: trs(mid[0], mid[1], mid[2], Math.asin(clamp(0 - s.d[1], -1, 1)) * -1, Math.atan2(0 - s.d[0], 0 - s.d[2]), 0, k, k, r.far, new Float32Array(16)), glow: 1, op: 0.65, shade: false, tint: q.sensor == "laser" ? [1, 0.25, 0.2] : [0.35, 0.85, 1]})
+    } }
+  }
+}
+let BEAM = join([{k: "box", size: [1, 1, 1], color: "#ffffff", tint: true, look: "glow"}])

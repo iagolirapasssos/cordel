@@ -1,0 +1,1060 @@
+# An open city: streets, buildings, traffic, people, a train, police, money and missions.
+use "./mixer" { Mixer }
+use "./parts" { join }
+use "./forms" { FORMS }
+use "./figure" { Figure, look_for }
+use "./mat" { trs, rgb }
+use "./hero" { turn_to, RIDES }
+use "./label" { label }
+use "./noise" { dice }
+use "./city_menu" { show_menu }
+
+let D = Math.PI / 180
+pub let CELL = 36            # from the middle of a street to the next one
+let ROAD = 5.0               # half of a street
+let WALK = 7.4               # where the sidewalk ends
+pub let LEVEL = 10.0
+let SEA = 9.1
+# what each square of the plan is
+pub let SQUARES = [["C", ["downtown", "centro", "centro"], "#6d7f9c"], ["S", ["shops", "comércio", "comercio"], "#e09a4a"], ["H", ["houses", "casas", "casas"], "#d9705c"], ["P", ["park", "parque", "parque"], "#5fa84a"], ["I", ["harbor", "porto", "puerto"], "#8a7f72"], ["M", ["marina", "marina", "marina"], "#4aa3c9"], ["B", ["beach", "praia", "playa"], "#ead9a2"], ["W", ["sea", "mar", "mar"], "#2f7fc4"], ["h", ["hospital", "hospital", "hospital"], "#f1f3f7"], ["p", ["police station", "delegacia", "comisaría"], "#2c4a86"], ["s", ["school", "escola", "escuela"], "#c9a23a"], ["L", ["lighthouse island", "ilha do farol", "isla del faro"], "#d8413a"], ["T", ["stadium", "estádio", "estadio"], "#3f8a6a"], ["E", ["empty lot", "terreno vazio", "terreno vacío"], "#a5b08a"]]
+pub let PLAN = ["HHHHPHHHW", "HSSHHSHIW", "HSCCSCSIW", "PHChCCSIW", "HSCCPCSIW", "HHSpCSHIW", "HPSSsTHMW", "BBBBBBBMW", "WWWWLWWWW"]
+let DRY = k => k != "W" and k != "B" and k != "L"
+pub let PLACES = [["beach", ["beach", "praia", "playa"], "B"], ["marina", ["marina", "marina", "marina"], "M"], ["center", ["downtown", "centro", "centro"], "C"], ["park", ["park", "parque", "parque"], "P"], ["harbor", ["harbor", "porto", "puerto"], "I"], ["hospital", ["hospital", "hospital", "hospital"], "h"], ["police", ["police station", "delegacia", "comisaría"], "p"], ["school", ["school", "escola", "escuela"], "s"], ["stadium", ["stadium", "estádio", "estadio"], "T"], ["island", ["lighthouse island", "ilha do farol", "isla del faro"], "L"], ["north", ["North station", "estação Norte", "estación Norte"], nil], ["east", ["East station", "estação Leste", "estación Este"], nil], ["south", ["South station", "estação Sul", "estación Sur"], nil], ["west", ["West station", "estação Oeste", "estación Oeste"], nil]]
+let WALLS = ["#c9b79c", "#b0563f", "#8fa0b5", "#d8d3c8", "#7d8a99", "#a88f6d", "#c98a5c", "#93a58c", "#e0cfa8", "#6f7f94"]
+let HOMES = ["#f0dcb4", "#e9b7a2", "#b8d3dc", "#dfe6c4", "#f3e8e0", "#d3c0dd"]
+let CARS = ["car", "car", "taxi", "van", "pickup", "race_car", "car"]
+let PAINTS = ["#d8413a", "#3a7bd5", "#2ecc71", "#f39c12", "#ecf0f1", "#30343c", "#9b59b6", "#1abc9c", "#8a939f"]
+let FOLK = ["person", "girl", "boy", "worker", "explorer", "cat_kid"]
+let kept = new Map()
+fn model(id, color = nil) {
+  let k = "{id}/{color}"
+  if not kept.has(k) {
+    let f = FORMS[id][2](color)
+    kept.set(k, join(f.joints.flatMap(j => {
+      let up = f.joints.find(x => x.name == j.of)
+      let at = up == nil ? j.at : j.at.map((v, i) => v + up.at[i])
+      return j.parts.map(p => ({...p, at: (p.at ?? [0, 0, 0]).map((v, i) => v + at[i])}))
+    })))
+  }
+  return kept.get(k)
+}
+
+pub class City {
+  # def: {name, seed, plan: [rows], tall (percent), walls: [colors], road, sky...}
+  fn init(w, def = nil) {
+    self.w = w
+    self.def = def ?? {}
+    self.name = self.def.name ?? "Cordel"
+    self.plan = self.def.plan ?? PLAN
+    self.n = self.plan.length
+    self.seed = self.def.seed ?? 5
+    self.half = self.n * CELL / 2
+    self.blocks = new Map()       # squares already drawn: key -> {shape, solids}
+    self.cars = []
+    self.folk = []
+    self.robots = []
+    self.shots = []
+    self.money = 0
+    self.stars = 0
+    self.calm = 0.0
+    self.beaten = 0
+    self.missions = []
+    self.now = nil                # {m, step, left, spot...}
+    self.done = new Set()
+    self.riding = false
+    self.win = nil
+    self.gps = nil
+    self.route = nil
+    self.menu = false
+    self.items = {blaster: false, vest: 0}
+    self.said = []
+    self.radar = true
+    self.traffic = self.def.traffic ?? 14
+    self.people = self.def.people ?? 16
+    self.wait = 0.0
+    self.where = ""
+    self.map = nil
+    self.train = {t: 0.0, stop: 6.0, x: 0.0, z: 0.0, dir: 0.0, at: nil, fig: Figure(look_for("train", nil))}
+    self.rail()
+    self.near_car = nil
+    self.night_lamps = []
+    self.player_form = nil
+    self.roles = {folk: [], thief: []}
+  }
+  # ---------- the plan ----------
+  fn kind(cx, cz) = cx < 0 or cz < 0 or cx >= self.n or cz >= self.n ? "W" : str(self.plan[cz]).at(cx) ?? "W"
+  fn cell(v) = Math.floor((v + self.half) / CELL)
+  fn line(i) = i * CELL - self.half
+  # Is there a street along this line? axis "x": it goes to the east, on the line z = line(i), in column c
+  fn street(axis, i, c) = axis == "x" ? DRY(self.kind(c, i - 1)) or DRY(self.kind(c, i)) : DRY(self.kind(i - 1, c)) or DRY(self.kind(i, c))
+  fn road(x, z) {
+    let [i, j] = [Math.round((x + self.half) / CELL), Math.round((z + self.half) / CELL)]
+    return Math.abs(x - self.line(i)) < ROAD and self.street("z", i, self.cell(z)) or Math.abs(z - self.line(j)) < ROAD and self.street("x", j, self.cell(x))
+  }
+  # How high the ground is.
+  fn floor_at(x, z) {
+    let k = self.kind(self.cell(x), self.cell(z))
+    if self.road(x, z) { return LEVEL }
+    if k == "W" { return 3.0 }
+    let [cx, cz] = [self.cell(x), self.cell(z)]
+    let [u, v] = [x - self.line(cx), z - self.line(cz)]
+    if k == "B" {
+      # the sand goes down to the water
+      let to = self.kind(cx, cz + 1) == "W" or self.kind(cx, cz + 1) == "L" ? v / CELL : (self.kind(cx + 1, cz) == "W" ? u / CELL : 0.0)
+      return LEVEL + 0.12 - Math.pow(to, 2.2) * 3.4
+    }
+    if k == "L" { let d = Math.hypot(u - CELL / 2, v - CELL / 2); return d < 13 ? LEVEL + 1.6 - Math.pow(d / 13, 3) * 5 : 3.0 }
+    if k == "M" and u > CELL * 0.62 { return 3.0 }
+    return LEVEL + 0.16
+  }
+  fn sea_at(x, z) = self.floor_at(x, z) < SEA - 0.3 ? SEA : -100.0
+  fn begin() { let p = self.spot(self.def.begin ?? "center") ?? {x: 0.0, z: 6.2}; return [p.x, LEVEL + 0.2, p.z] }
+  fn open_menu(tab) { self.menu = true; self.w.hud.unlock(); show_menu(self, tab) }
+  fn close_menu() { self.menu = false; self.win?.remove(); self.win = nil }
+  fn wet(x, y, z) = y < SEA and self.floor_at(x, z) < SEA - 0.3
+  fn place_name(x, z) = (SQUARES.find(q => q[0] == self.kind(self.cell(x), self.cell(z))) ?? SQUARES[7])[1][self.w.lang]
+  fn place_title(id) = PLACES.find(q => q[0] == id)?.at(1).at(self.w.lang) ?? ""
+  # {x, z} of a place by its name
+  fn spot(name) {
+    let p = PLACES.find(q => q[0] == name or q[1].includes(name))
+    if p == nil { return nil }
+    if p[2] == nil { let s = self.stations.find(q => q.id == p[0]); return {x: s.x + 6.2, z: s.z + 6.2} }
+    let mid = (self.n - 1) / 2
+    var best = nil
+    for cz in 0..self.n { for cx in 0..self.n { if self.kind(cx, cz) == p[2] {
+      let d = Math.hypot(cx - mid, cz - mid)
+      if best == nil or d < best.d { best = {d: d, cx: cx, cz: cz} }
+    } } }
+    if best == nil { return nil }
+    # in front of it, on the sidewalk
+    if p[0] == "island" { return {x: self.line(best.cx) + CELL / 2 + 6, z: self.line(best.cz) + CELL / 2 + 4} }
+    return {x: self.line(best.cx) + CELL / 2, z: self.line(best.cz) + (p[0] == "beach" ? 12 : 6.2)}
+  }
+
+  # ---------- drawing the squares ----------
+  fn square(cx, cz) {
+    let key = "{cx},{cz}"
+    let had = self.blocks.get(key)
+    if had != nil { return had }
+    let m = Mixer()
+    let glass = Mixer()
+    let solids = []
+    let lamps = []
+    let [x0, z0] = [self.line(cx), self.line(cz)]
+    let k = self.kind(cx, cz)
+    let r = n => dice(cx * 31 + n, cz * 17 + n * 7, self.seed)
+    let Y = LEVEL + 0.16
+    let dry = DRY(k)
+    # streets are drawn by the square at their south or east
+    let ways = {n: self.street("x", cz, cx), w: self.street("z", cz >= 0 ? cx : 0, cz), s: self.street("x", cz + 1, cx), e: self.street("z", cx + 1, cz)}
+    let road = self.def.road ?? "#4a4d56"
+    if ways.n { m.box(x0 + (ways.w ? ROAD : 0), LEVEL - 1.4, z0 - ROAD, x0 + CELL - (ways.e ? ROAD : 0), LEVEL, z0 + ROAD, road, "lane"); for i in 0..5 { m.box(x0 + 7 + i * 5, LEVEL, z0 - 0.12, x0 + 9.4 + i * 5, LEVEL + 0.012, z0 + 0.12, "#f3cf4a") } }
+    if ways.w { m.box(x0 - ROAD, LEVEL - 1.4, z0 + (ways.n ? ROAD : 0), x0 + ROAD, LEVEL, z0 + CELL - (ways.s ? ROAD : 0), road, "lane"); for i in 0..5 { m.box(x0 - 0.12, LEVEL, z0 + 7 + i * 5, x0 + 0.12, LEVEL + 0.012, z0 + 9.4 + i * 5, "#f3cf4a") } }
+    let cross = self.street("x", cz, cx) or self.street("z", cx, cz) or self.street("x", cz, cx - 1) or self.street("z", cx, cz - 1)
+    if cross {
+      m.box(x0 - ROAD, LEVEL - 1.4, z0 - ROAD, x0 + ROAD, LEVEL, z0 + ROAD, road, "lane")
+      # crossings for people
+      for i in 0..5 {
+        if ways.n { m.box(x0 + ROAD + 0.4, LEVEL, z0 - 4.2 + i * 1.9, x0 + ROAD + 2, LEVEL + 0.012, z0 - 3.2 + i * 1.9, "#eef0f2") }
+        if ways.w { m.box(x0 - 4.2 + i * 1.9, LEVEL, z0 + ROAD + 0.4, x0 - 3.2 + i * 1.9, LEVEL + 0.012, z0 + ROAD + 2, "#eef0f2") }
+      }
+    }
+    let [a, b, c, d] = [x0 + (ways.w ? ROAD : 0), z0 + (ways.n ? ROAD : 0), x0 + CELL - (ways.e ? ROAD : 0), z0 + CELL - (ways.s ? ROAD : 0)]
+    let solid = (q0, q1, q2, q3, q4, q5) => solids.push([Math.min(q0, q3), q1, Math.min(q2, q5), Math.max(q0, q3), q4, Math.max(q2, q5)])
+    let put = (id, x, z, dir = 0, size = 1.0, color = nil, wide = 0) => {
+      let y = self.floor_at(x, z)
+      m.add(model(id, color), x, y, z, dir, size)
+      if wide > 0 { solid(x - wide, y - 1, z - wide, x + wide, y + 3, z + wide) }
+    }
+    if dry {
+      m.box(a, LEVEL - 1, b, c, Y, d, "#b9bcc2", "check")
+      if k != "I" and k != "M" {
+        # lamps and trees along the sidewalks
+        for p in [[a + 1.1, b + 1.1, 45], [c - 1.1, d - 1.1, 225]] { m.add(model("street_lamp"), p[0], Y, p[1], p[2]); solid(p[0] - 0.15, Y, p[1] - 0.15, p[0] + 0.15, Y + 3.2, p[1] + 0.15); lamps.push({x: p[0], y: Y + 3, z: p[1], c: [1.5, 1.25, 0.8], r: 12}) }
+        for i in 0..2 { put("tree", a + 1.2, b + 9 + i * 9, 0, 0.8 + r(i + 80) * 0.3, r(i + 90) < 0.3 ? "#6fae4a" : nil, 0.2); put("tree", c - 1.2, b + 6 + i * 9, 0, 0.8 + r(i + 84) * 0.3, nil, 0.2) }
+      }
+    }
+    let [ix, iz, jx, jz] = [a + 2.6, b + 2.6, c - 2.6, d - 2.6]
+    let walls = self.def.walls ?? WALLS
+    let up = (self.def.tall ?? 100) / 100
+    let house = (x, z, w, l, h, color, look, base = nil) => {
+      m.box(x, Y, z, x + w, Y + h, z + l, color, look)
+      if base != nil { m.box(x - 0.12, Y, z - 0.12, x + w + 0.12, Y + 3.4, z + l + 0.12, base, "shop") }
+      m.box(x - 0.15, Y + h, z - 0.15, x + w + 0.15, Y + h + 0.5, z + l + 0.15, "#6b7280")
+      solid(x, Y - 1, z, x + w, Y + h + 0.5, z + l)
+    }
+    if k == "C" {
+      let one = r(1) < 0.45
+      let lots = one ? [[ix + 1, iz + 1, jx - ix - 2, jz - iz - 2, 34 + r(2) * 44]] : [[ix, iz, 9.6, 9.6, 18 + r(3) * 34], [jx - 9.6, iz, 9.6, 9.6, 14 + r(4) * 40], [ix, jz - 9.6, 9.6, 9.6, 16 + r(5) * 30], [jx - 9.6, jz - 9.6, 9.6, 9.6, 18 + r(6) * 36]]
+      for i, q in lots {
+        let color = walls[floor(r(10 + i) * walls.length)]
+        let h = Math.max(10, Math.round(q[4] * up / 3.2) * 3.2)
+        house(q[0], q[1], q[2], q[3], h, color, "windows", walls[floor(r(20 + i) * walls.length)])
+        if h > 30 {
+          let s = q[2] * 0.2
+          m.box(q[0] + s, Y + h, q[1] + s, q[0] + q[2] - s, Y + h + 6.4, q[1] + q[3] - s, color, "windows")
+          m.box(q[0] + q[2] / 2 - 0.15, Y + h + 6.4, q[1] + q[3] / 2 - 0.15, q[0] + q[2] / 2 + 0.15, Y + h + 14, q[1] + q[3] / 2 + 0.15, "#d8413a")
+        } else { m.box(q[0] + 1.5, Y + h, q[1] + 1.5, q[0] + 4, Y + h + 1.8, q[1] + 4, "#8a919e", "metal") }
+      }
+    } else if k == "S" {
+      for i, q in [[ix, iz], [jx - 8.6, iz], [ix, jz - 8.6], [jx - 8.6, jz - 8.6]] {
+        if r(i + 30) < 0.12 { put("bench", q[0] + 4, q[1] + 4, i * 90, 1, nil, 0.4); put("tree", q[0] + 6, q[1] + 6, 0, 1, nil, 0.25); continue }
+        let color = walls[floor(r(40 + i) * walls.length)]
+        house(q[0], q[1], 8.6, 8.6, 3.2 * (2 + floor(r(50 + i) * 4 * up)), color, "windows", PAINTS[floor(r(60 + i) * PAINTS.length)])
+      }
+    } else if k == "H" {
+      m.box(ix, Y, iz, jx, Y + 0.04, jz, "#6da64c", "speck")
+      for i, q in [[ix + 4.6, iz + 4.4, 0], [jx - 4.6, iz + 4.4, 0], [ix + 4.6, jz - 4.4, 180], [jx - 4.6, jz - 4.4, 180]] {
+        let color = HOMES[floor(r(30 + i) * HOMES.length)]
+        m.add(model("house", color), q[0], Y, q[1], q[2], 1.25)
+        solid(q[0] - 2.75, Y - 1, q[1] - 2.75, q[0] + 2.75, Y + 3.4, q[1] + 2.75)
+        put(r(i + 40) < 0.5 ? "bush" : "tree", q[0] + 3.7, q[1] + (q[2] == 0 ? 3 : -3), 0, 0.8, nil, 0.2)
+      }
+    } else if k == "P" {
+      m.box(ix - 1, Y, iz - 1, jx + 1, Y + 0.05, jz + 1, "#5fa347", "speck")
+      let [mx, mz] = [(ix + jx) / 2, (iz + jz) / 2]
+      m.box(mx - 1, Y + 0.05, iz - 1, mx + 1, Y + 0.07, jz + 1, "#d8c39a", "speck")
+      m.box(ix - 1, Y + 0.05, mz - 1, jx + 1, Y + 0.07, mz + 1, "#d8c39a", "speck")
+      m.box(mx - 2.2, Y, mz - 2.2, mx + 2.2, Y + 0.6, mz + 2.2, "#d8d3c8", "check")
+      m.box(mx - 1.9, Y + 0.6, mz - 1.9, mx + 1.9, Y + 0.62, mz + 1.9, "#3f9ad0", "water")
+      m.box(mx - 0.3, Y + 0.6, mz - 0.3, mx + 0.3, Y + 1.8, mz + 0.3, "#eceae6")
+      m.box(mx - 0.8, Y + 1.8, mz - 0.8, mx + 0.8, Y + 2, mz + 0.8, "#eceae6")
+      solid(mx - 2.2, Y - 1, mz - 2.2, mx + 2.2, Y + 0.6, mz + 2.2)
+      for i in 0..12 {
+        let [x, z] = [ix + r(i + 100) * (jx - ix), iz + r(i + 120) * (jz - iz)]
+        if Math.abs(x - mx) < 1.8 or Math.abs(z - mz) < 1.8 or Math.hypot(x - mx, z - mz) < 4 { continue }
+        let q = r(i + 140)
+        put(q < 0.55 ? "tree" : (q < 0.7 ? "pine" : (q < 0.85 ? "bush" : "rock")), x, z, r(i) * 360, 0.8 + r(i + 160) * 0.7, nil, 0.25)
+      }
+      for s in [-1, 1] { put("bench", mx + s * 3.4, mz + 1.7, 0, 1, nil, 0); put("bench", mx + s * 3.4, mz - 1.7, 180, 1, nil, 0) }
+    } else if k == "I" or k == "M" {
+      m.box(a, Y, b, c, Y + 0.02, d, "#9b9a96", "speck")
+      if k == "I" {
+        house(ix, iz, 13, 9, 7, "#8a7f72", "plank")
+        let tint = ["#c0442f", "#2f6fb0", "#3f8a4c", "#d9a02c", "#7a5a9a"]
+        for i in 0..9 {
+          let [x, z] = [ix + 1 + (i % 3) * 7.2, jz - 2.6 - floor(i / 3) * 3.2]
+          let n = 1 + floor(r(i + 60) * 3)
+          for q in 0..n { m.box(x, Y + q * 2.5, z, x + 6, Y + q * 2.5 + 2.45, z + 2.4, tint[floor(r(i * 3 + q + 70) * 5)], "gate") }
+          solid(x, Y - 1, z, x + 6, Y + n * 2.5, z + 2.4)
+        }
+        # a crane
+        m.box(jx - 3, Y, iz + 2, jx - 2, Y + 16, iz + 3, "#e0a02c", "metal")
+        m.box(jx - 12, Y + 15, iz + 2.2, jx + 3, Y + 16, iz + 2.8, "#e0a02c", "metal")
+        m.box(jx - 10.2, Y + 7, iz + 2.4, jx - 10, Y + 15, iz + 2.6, "#3a3d47")
+        solid(jx - 3, Y - 1, iz + 2, jx - 2, Y + 16, iz + 3)
+      } else {
+        house(ix, iz + 6, 7, 10, 5, "#f1f3f7", "plank", "#3a7bd5")
+        for i in 0..3 {
+          let z = iz + 3 + i * 9
+          m.box(x0 + CELL * 0.6, LEVEL - 0.3, z, x0 + CELL - 2, LEVEL + 0.1, z + 2, "#b98a53", "plank")
+          solid(x0 + CELL * 0.6, LEVEL - 0.6, z, x0 + CELL - 2, LEVEL + 0.1, z + 2)
+        }
+      }
+    } else if k == "h" or k == "p" or k == "s" {
+      let color = k == "h" ? "#f3f5f9" : (k == "p" ? "#5b78b8" : "#e0b04a")
+      house(ix + 1, iz + 3, jx - ix - 2, jz - iz - 6, 3.2 * (k == "h" ? 5 : 3), color, "windows", k == "h" ? "#d8e6ee" : (k == "p" ? "#22345e" : "#b0563f"))
+      let [mx, y] = [(ix + jx) / 2, Y + 7.4]
+      if k == "h" { m.box(mx - 0.6, y - 1.8, iz + 2.7, mx + 0.6, y + 1.8, iz + 3, "#e0322c", "glow"); m.box(mx - 1.8, y - 0.6, iz + 2.7, mx + 1.8, y + 0.6, iz + 3, "#e0322c", "glow") }
+      else if k == "p" { m.add(model("star", "#ffd84a"), mx, y - 2.2, iz + 2.8, 0, 3.4) }
+      else { m.add(model("flag"), ix, Y, iz, 0, 2); for i in 0..4 { put("tree", ix + i * 6, jz, 0, 0.9, nil, 0.2) } }
+      lamps.push({x: mx, y: y, z: iz + 1, c: k == "h" ? [1.4, 0.6, 0.5] : [1.2, 1.1, 0.6], r: 14})
+    } else if k == "T" {
+      m.box(ix + 4, Y, iz + 4, jx - 4, Y + 0.04, jz - 4, "#4aa84a", "check")
+      for s in [0, 1, 2, 3] {
+        let t = s * 1.0
+        for q in [[ix + s, iz + s, jx - s, iz + s + 1], [ix + s, jz - s - 1, jx - s, jz - s], [ix + s, iz + s + 1, ix + s + 1, jz - s - 1], [jx - s - 1, iz + s + 1, jx - s, jz - s - 1]] { m.box(q[0], Y, q[1], q[2], Y + 4 - t, q[3], s % 2 == 0 ? "#3f8a6a" : "#eceae6") }
+      }
+      for q in [[ix, iz, jx, iz + 3], [ix, jz - 3, jx, jz], [ix, iz, ix + 3, jz], [jx - 3, iz, jx, (iz + jz) / 2 - 2], [jx - 3, (iz + jz) / 2 + 2, jx, jz]] { solid(q[0], Y - 1, q[1], q[2], Y + 3, q[3]) }
+      m.add(model("goal"), (ix + jx) / 2, Y, iz + 5.4, 180)
+      m.add(model("goal"), (ix + jx) / 2, Y, jz - 5.4, 0)
+    } else if k == "E" { m.box(ix, Y, iz, jx, Y + 0.05, jz, "#a5b08a", "speck") }
+    else if k == "B" {
+      # sand in steps that go down
+      let to_s = self.kind(cx, cz + 1) == "W" or self.kind(cx, cz + 1) == "L"
+      for i in 0..12 {
+        let [p, q] = [b + (d - b) * i / 12, b + (d - b) * (i + 1) / 12]
+        let y = self.floor_at(x0 + CELL / 2, (p + q) / 2)
+        m.box(a, 2, p, c, to_s ? y : LEVEL + 0.12, q, "#ead9a2", "speck")
+      }
+      for i in 0..5 {
+        let [x, z] = [a + 3 + i * 6 + r(i) * 2, b + 3 + r(i + 9) * 10]
+        if i % 2 == 0 { put("palm", x, z, r(i + 4) * 360, 1 + r(i + 7) * 0.4, nil, 0.25) } else {
+          let y = self.floor_at(x, z)
+          m.box(x - 0.05, y, z - 0.05, x + 0.05, y + 2.4, z + 0.05, "#eceae6")
+          m.box(x - 1.3, y + 2.3, z - 1.3, x + 1.3, y + 2.5, z + 1.3, PAINTS[i], "plank")
+          m.box(x - 0.5, y, z + 0.4, x + 0.5, y + 0.05, z + 2.2, PAINTS[i + 2], "plank")
+        }
+      }
+    } else if k == "L" {
+      let [mx, mz] = [x0 + CELL / 2, z0 + CELL / 2]
+      for i in 0..9 { let q = 13 - i * 1.4; m.box(mx - q, 2, mz - q * 0.8, mx + q, self.floor_at(mx + Math.min(q, 12.8), mz) , mz + q * 0.8, i > 3 ? "#6da64c" : "#ead9a2", "speck") }
+      let y = LEVEL + 1.4
+      for i in 0..5 { let q = 2.2 - i * 0.24; m.box(mx - q, y + i * 3, mz - q, mx + q, y + i * 3 + 3, mz + q, i % 2 == 0 ? "#f3f5f9" : "#d8413a") }
+      m.box(mx - 1.6, y + 15, mz - 1.6, mx + 1.6, y + 15.3, mz + 1.6, "#3a3d47")
+      m.box(mx - 0.9, y + 15.3, mz - 0.9, mx + 0.9, y + 17, mz + 0.9, "#fff0b0", "glow")
+      m.box(mx - 1.2, y + 17, mz - 1.2, mx + 1.2, y + 17.6, mz + 1.2, "#d8413a")
+      solid(mx - 2.2, 0, mz - 2.2, mx + 2.2, y + 17, mz + 2.2)
+      lamps.push({x: mx, y: y + 16, z: mz, c: [2.4, 2.1, 1.3], r: 26})
+      for i in 0..4 { put("palm", mx + Math.cos(i * 1.6) * 7, mz + Math.sin(i * 1.6) * 6, i * 70, 1, nil, 0.25) }
+    }
+    # the rail of the train passes over some streets
+    for p in self.pillars { if p[0] >= x0 and p[0] < x0 + CELL and p[1] >= z0 and p[1] < z0 + CELL { m.box(p[0] - 0.4, LEVEL, p[1] - 0.4, p[0] + 0.4, RAIL - 0.6, p[1] + 0.4, "#9aa0ab", "speck"); solid(p[0] - 0.4, LEVEL - 1, p[1] - 0.4, p[0] + 0.4, RAIL, p[1] + 0.4) } }
+    for q in self.beams { if q[0] >= x0 and q[0] < x0 + CELL and q[1] >= z0 and q[1] < z0 + CELL { m.box(q[2], RAIL - 0.6, q[3], q[4], RAIL, q[5], "#7d848f", "speck") } }
+    let out = {shape: m.shape(), solids: solids, lamps: lamps, x: x0 + CELL / 2, z: z0 + CELL / 2, cars: []}
+    self.blocks.set(key, out)
+    return out
+  }
+
+  # ---------- the train ----------
+  # It goes around the city over the streets, and stops at four stations.
+  fn rail() {
+    let lo = 1
+    var hi = self.n - 2
+    while hi > lo + 1 and not (self.street("x", hi, lo) and self.street("z", hi, lo)) { hi -= 1 }
+    let [a, b] = [self.line(lo), self.line(hi)]
+    self.loop_ = [[a, a], [b, a], [b, b], [a, b]]
+    self.side = b - a
+    let mid = Math.round((lo + hi) / 2)
+    let m = self.line(mid) + CELL / 2
+    self.stations = [{id: "north", x: m, z: a, at: m - a}, {id: "east", x: b, z: m, at: self.side + m - a}, {id: "south", x: m, z: b, at: self.side * 3 - (m - a)}, {id: "west", x: a, z: m, at: self.side * 4 - (m - a)}]
+    self.pillars = []
+    self.beams = []
+    for i in lo..hi { for j in 0..3 {
+      let v = self.line(i) + 6 + j * 12
+      self.pillars.push([v, a], [b, v], [v, b], [a, v])
+      let [p, q] = [v - 6, v + 6]
+      self.beams.push([v, a, p, a - 0.7, q, a + 0.7], [b, v, b - 0.7, p, b + 0.7, q], [v, b, p, b - 0.7, q, b + 0.7], [a, v, a - 0.7, p, a + 0.7, q])
+    } }
+  }
+  fn on_rail(t) {
+    let s = ((t % (self.side * 4)) + self.side * 4) % (self.side * 4)
+    let i = floor(s / self.side)
+    let k = (s - i * self.side) / self.side
+    let [p, q] = [self.loop_[i], self.loop_[(i + 1) % 4]]
+    return {x: p[0] + (q[0] - p[0]) * k, z: p[1] + (q[1] - p[1]) * k, dir: [90, 180, 270, 0][i]}
+  }
+  fn move_train(dt) {
+    let t = self.train
+    t.was = {x: t.x, z: t.z, dir: t.dir}
+    if t.stop > 0 {
+      t.stop -= dt
+      if t.stop <= 0 { t.at = nil }
+    } else {
+      let before = t.t
+      t.t += 13 * dt
+      for s in self.stations {
+        let whole = self.side * 4
+        if (before % whole) < s.at and (t.t % whole) >= s.at {
+          t.stop = 7.0
+          t.at = s.id
+          t.t = floor(t.t / whole) * whole + s.at
+          if self.riding { self.say(PLACES.find(p => p[0] == s.id)[1][self.w.lang], 4) }
+        }
+      }
+    }
+    let q = self.on_rail(t.t)
+    t.x = q.x
+    t.z = q.z
+    t.dir = turn_to(t.dir, q.dir, dt * 5)
+  }
+  fn inside_ride(h) = self.riding == true
+  fn carry(h) {
+    h.was = [h.x, h.y, h.z]
+    h.was_face = h.face
+    h.x = self.train.x
+    h.y = RAIL + 0.6
+    h.z = self.train.z
+    h.peak = h.y
+    h.vy = 0.0
+    h.face = self.train.dir
+    h.moving = 0.0
+  }
+
+  # ---------- what blocks the way ----------
+  fn hit(x, y, z, r, h) {
+    if y + 0.001 < self.floor_at(x, z) { return true }
+    for cx in self.cell(x - r - 0.5)..self.cell(x + r + 0.5) + 1 { for cz in self.cell(z - r - 0.5)..self.cell(z + r + 0.5) + 1 {
+      for s in self.square(cx, cz).solids { if x + r > s[0] and x - r < s[3] and z + r > s[2] and z - r < s[5] and y + h > s[1] and y + 0.001 < s[4] { return true } }
+    } }
+    for c in self.cars { if c.driver == nil and Math.abs(c.x - x) < 0.9 + r and Math.abs(c.z - z) < 0.9 + r and y < c.y + 1.2 and y + h > c.y { return true } }
+    return nil
+  }
+  fn ray(ox, oy, oz, dx, dy, dz, far) {
+    var best = nil
+    if dy < 0 { let t = (oy - LEVEL) / (0 - dy); if t < far { best = t } }
+    let seen = new Set()
+    var t = 0.0
+    while t <= far + 1 {
+      let [cx, cz] = [self.cell(ox + dx * t), self.cell(oz + dz * t)]
+      let k = cx * 1000 + cz
+      if not seen.has(k) {
+        seen.add(k)
+        for s in self.square(cx, cz).solids {
+          let q = self.w.box([ox, oy, oz], [dx, dy, dz], [s[0], s[1], s[2]], [s[3], s[4], s[5]])
+          if q != nil and q < (best ?? far) { best = q }
+        }
+      }
+      t += 8
+    }
+    return best
+  }
+
+  # ---------- cars and people ----------
+  # A place to begin on a street, not too close to the player.
+  fn begin_street(near, far) {
+    let h = self.w.hero
+    for i in 0..12 {
+      let a = Math.random() * Math.PI * 2
+      let d = near + Math.random() * (far - near)
+      let [x, z] = [h.x + Math.cos(a) * d, h.z + Math.sin(a) * d]
+      let axis = Math.random() < 0.5 ? "x" : "z"
+      let j = Math.round(((axis == "x" ? z : x) + self.half) / CELL)
+      let c = self.cell(axis == "x" ? x : z)
+      if j < 0 or j > self.n or c < 0 or c >= self.n or not self.street(axis, j, c) { continue }
+      let sign = Math.random() < 0.5 ? 1 : -1
+      return {axis: axis, j: j, sign: sign, x: axis == "x" ? x : self.line(j) - sign * 2.4, z: axis == "x" ? self.line(j) + sign * 2.4 : z}
+    }
+    return nil
+  }
+  fn add_car(kind, color, x, z, dir = 0.0) {
+    let c = {kind: kind, color: color, fig: Figure(look_for(kind, color)), x: x, y: self.wet(x, SEA - 0.5, z) ? SEA - 0.3 : Math.max(LEVEL, self.floor_at(x, z)), z: z, dir: dir, was: [x, z, dir], v: 0.0, driver: nil, parked: true}
+    self.cars.push(c)
+    return c
+  }
+  fn move_cars(dt) {
+    let h = self.w.hero
+    let far = 105
+    self.cars = self.cars.filter(c => c.keep == true or c.parked == true or Math.hypot(c.x - h.x, c.z - h.z) < far + 25)
+    if self.cars.filter(c => c.driver == "traffic").length < self.traffic and self.wait <= 0 {
+      let q = self.begin_street(45, far)
+      if q != nil and not self.cars.some(c => Math.hypot(c.x - q.x, c.z - q.z) < 9) {
+        let kind = CARS[floor(Math.random() * CARS.length)]
+        let c = self.add_car(kind, kind == "taxi" ? nil : PAINTS[floor(Math.random() * PAINTS.length)], q.x, q.z, q.axis == "x" ? (q.sign > 0 ? 90 : 270) : (q.sign > 0 ? 180 : 0))
+        c.parked = false
+        c.driver = "traffic"
+        c.axis = q.axis
+        c.j = q.j
+        c.sign = q.sign
+      }
+    }
+    for c in self.cars {
+      c.was = [c.x, c.z, c.dir]
+      if c.parked == true { continue }
+      if c.driver == "police" { self.chase(c, dt); continue }
+      # look ahead: other cars, people and the player
+      let [fx, fz] = [Math.sin(c.dir * D), 0 - Math.cos(c.dir * D)]
+      let block = [h, ...self.cars, ...self.folk].some(o => {
+        if Object.is(o, c) or o.down == true { return false }
+        let [x, z] = [o.x - c.x, o.z - c.z]
+        let f = x * fx + z * fz
+        return f > 0.5 and f < 6 + c.v * 0.7 and Math.abs(x * fz - z * fx) < 1.7
+      })
+      c.v += ((block ? 0 : 9) - c.v) * Math.min(1, dt * (block ? 5 : 1.4))
+      if block and Math.hypot(h.x - c.x, h.z - c.z) < 8 {
+        c.horn = (c.horn ?? 0) + dt
+        if c.horn > 3 { c.horn = -4.0; self.w.sound("horn") }
+      }
+      if c.turn != nil {
+        # around a corner
+        c.x += fx * c.v * dt
+        c.z += fz * c.v * dt
+        c.dir = turn_to(c.dir, c.turn.dir, 1)
+        if Math.hypot(c.x - c.turn.x, c.z - c.turn.z) < 0.01 or true { c.turn = nil }
+      } else {
+        let along = c.axis == "x" ? c.x : c.z
+        let next = c.sign > 0 ? Math.ceil((along + self.half + 0.01) / CELL) : Math.floor((along + self.half - 0.01) / CELL)
+        let left = (self.line(next) - along) * c.sign
+        let move = c.v * dt
+        # the lane of the street
+        let lane = c.axis == "x" ? self.line(c.j) + c.sign * 2.4 : self.line(c.j) - c.sign * 2.4
+        if c.axis == "x" { c.x += c.sign * move; c.z += (lane - c.z) * Math.min(1, dt * 5) } else { c.z += c.sign * move; c.x += (lane - c.x) * Math.min(1, dt * 5) }
+        c.dir = turn_to(c.dir, c.axis == "x" ? (c.sign > 0 ? 90 : 270) : (c.sign > 0 ? 180 : 0), dt * 6)
+        # where to go at the next corner is chosen once, in the middle of it
+        if left < 2.2 and c.last != "{c.axis}{next}{c.j}" {
+          c.last = "{c.axis}{next}{c.j}"
+          let ways = []
+          let cell = c.sign > 0 ? next : next - 1
+          if self.street(c.axis, c.j, cell) and cell >= 0 and cell < self.n { ways.push([c.axis, c.j, c.sign], [c.axis, c.j, c.sign]) }
+          let other = c.axis == "x" ? "z" : "x"
+          for s in [1, -1] {
+            let q = s > 0 ? c.j : c.j - 1
+            if q >= 0 and q < self.n and self.street(other, next, q) { ways.push([other, next, s]) }
+          }
+          if ways.length == 0 { c.sign = 0 - c.sign } else {
+            let q = ways[floor(Math.random() * ways.length)]
+            c.axis = q[0]
+            c.j = q[1]
+            c.sign = q[2]
+          }
+        }
+      }
+      c.fig.step(dt, {moved: c.v * dt, speed: c.v, air: false})
+      self.bump(c, dt)
+    }
+  }
+  # A car that moves pushes people out of the way.
+  fn bump(c, dt) {
+    for p in [...self.folk, ...self.robots] { if p.down != true and Math.hypot(p.x - c.x, p.z - c.z) < 1.5 and c.v > 4 { self.knock(p, c.x, c.z, c.driver == nil) } }
+  }
+  fn knock(p, x, z, mine) {
+    p.down = true
+    p.up = self.w.time + 2.6
+    p.fig.play("fall")
+    let l = Math.max(0.3, Math.hypot(p.x - x, p.z - z))
+    p.kx = (p.x - x) / l * 7
+    p.kz = (p.z - z) / l * 7
+    self.w.sound("hit")
+    if mine and p.robot != true { self.crime(1) }
+  }
+  fn move_folk(dt) {
+    let h = self.w.hero
+    self.folk = self.folk.filter(p => Math.hypot(p.x - h.x, p.z - h.z) < 85)
+    if self.folk.length < self.people and self.wait <= 0 {
+      let q = self.begin_street(18, 70)
+      if q != nil {
+        let id = self.roles.folk.length > 0 and Math.random() < 0.6 ? self.roles.folk[floor(Math.random() * self.roles.folk.length)] : FOLK[floor(Math.random() * FOLK.length)]
+        let p = {fig: Figure(look_for(id, is_str(id) and Math.random() < 0.7 ? PAINTS[floor(Math.random() * PAINTS.length)] : nil)), x: q.x, z: q.z, dir: 0.0, was: [q.x, q.z, 0.0], speed: 1.1 + Math.random() * 0.8, axis: q.axis, j: q.j, sign: q.sign, side: Math.random() < 0.5 ? 1 : -1}
+        if q.axis == "x" { p.z = self.line(q.j) + p.side * 6.1 } else { p.x = self.line(q.j) + p.side * 6.1 }
+        self.folk.push(p)
+      }
+    }
+    for p in self.folk {
+      p.was = [p.x, p.z, p.dir]
+      if p.down == true { self.lie(p, dt); continue }
+      let afraid = (self.w.time - (self.scare ?? -99)) < 5 and Math.hypot(p.x - h.x, p.z - h.z) < 22
+      let v = p.speed * (afraid ? 3.2 : 1)
+      let along = p.axis == "x" ? p.x : p.z
+      let next = p.sign > 0 ? Math.ceil((along + self.half + 6.3) / CELL) : Math.floor((along + self.half - 6.3) / CELL)
+      let left = (self.line(next) - along) * p.sign
+      if p.axis == "x" { p.x += p.sign * v * dt; p.z += (self.line(p.j) + p.side * 6.1 - p.z) * Math.min(1, dt * 3) } else { p.z += p.sign * v * dt; p.x += (self.line(p.j) + p.side * 6.1 - p.x) * Math.min(1, dt * 3) }
+      if left < 6.3 {
+        # at the corner people turn around the square, so nobody needs to cross
+        let other = p.axis == "x" ? "z" : "x"
+        let sign = p.side
+        let q = sign > 0 ? p.j : p.j - 1
+        if q >= 0 and q < self.n and self.street(other, next, q) {
+          let side = 0 - p.sign
+          p.axis = other
+          p.j = next
+          p.side = side
+          p.sign = sign
+        } else { p.sign = 0 - p.sign }
+      }
+      p.dir = turn_to(p.dir, p.axis == "x" ? (p.sign > 0 ? 90 : 270) : (p.sign > 0 ? 180 : 0), dt * 8)
+      p.fig.step(dt, {moved: v * dt, speed: v, air: false})
+      # the car of the player
+      if h.ride != nil and Math.abs(h.ride.v) > 4 and Math.hypot(p.x - h.x, p.z - h.z) < 1.7 { self.knock(p, h.x, h.z, true) }
+    }
+  }
+  fn lie(p, dt) {
+    p.x += (p.kx ?? 0) * dt
+    p.z += (p.kz ?? 0) * dt
+    p.kx = (p.kx ?? 0) * Math.exp(-4 * dt)
+    p.kz = (p.kz ?? 0) * Math.exp(-4 * dt)
+    p.fig.step(dt, {moved: 0, speed: 0, air: false})
+    if self.w.time > p.up { p.down = false; p.fig.rest() }
+  }
+
+  # ---------- police ----------
+  fn crime(n) {
+    self.scare = self.w.time
+    self.stars = clamp(self.stars + n, 0, 5)
+    self.calm = 0.0
+  }
+  fn chase(c, dt) {
+    let h = self.w.hero
+    let [x, z] = [h.x - c.x, h.z - c.z]
+    let d = Math.hypot(x, z)
+    # it follows the streets: first the line that is nearer to the player
+    var [gx, gz] = [x, z]
+    let free = self.ray(c.x, c.y + 0.8, c.z, x / Math.max(1, d), 0, z / Math.max(1, d), Math.min(d, 40))
+    if free != nil and free < d - 1 {
+      let [ix, iz] = [self.line(Math.round((c.x + self.half) / CELL)), self.line(Math.round((c.z + self.half) / CELL))]
+      if Math.abs(c.x - ix) < 4 and Math.abs(z) > 8 { gx = ix - c.x; gz = Math.sign(z) * 12 } else if Math.abs(c.z - iz) < 4 { gx = Math.sign(x) * 12; gz = iz - c.z } else { gx = ix - c.x; gz = iz - c.z }
+    }
+    c.dir = turn_to(c.dir, Math.atan2(gx, 0 - gz) / D, dt * 2.6)
+    c.v += ((d < 5 ? 0 : 16) - c.v) * Math.min(1, dt * 1.6)
+    let [fx, fz] = [Math.sin(c.dir * D) * c.v * dt, 0 - Math.cos(c.dir * D) * c.v * dt]
+    let me = c.driver
+    c.driver = "ghost"
+    if self.hit(c.x + fx, c.y + 0.3, c.z + fz, 0.9, 1) == nil { c.x += fx; c.z += fz } else { c.v *= -0.4; c.dir += 30 * dt }
+    c.driver = me
+    c.fig.step(dt, {moved: c.v * dt, speed: c.v, air: false})
+    if d < 5.5 and h.ride == nil and h.moving < 6 { c.near = (c.near ?? 0) + dt } else if d < 5 and h.ride != nil and Math.abs(h.ride.v) < 2.4 { c.near = (c.near ?? 0) + dt } else { c.near = 0.0 }
+    if c.near > 2.2 { self.arrest() }
+  }
+  fn move_police(dt) {
+    let h = self.w.hero
+    let cops = self.cars.filter(c => c.driver == "police")
+    if self.stars == 0 { for c in cops { c.driver = "traffic"; c.axis = "x"; c.j = Math.round((c.z + self.half) / CELL); c.sign = 1 }; return nil }
+    if cops.length < self.stars and self.wait <= 0 {
+      let q = self.begin_street(40, 75)
+      if q != nil { let c = self.add_car("police_car", nil, q.x, q.z, 0.0); c.parked = false; c.driver = "police" }
+    }
+    let close = cops.some(c => Math.hypot(c.x - h.x, c.z - h.z) < 38)
+    self.calm = close ? 0.0 : self.calm + dt
+    if self.calm > 9 {
+      self.calm = 0.0
+      self.stars -= 1
+      if self.stars == 0 { self.say(["You lost them!", "Você despistou a polícia!", "¡Los despistaste!"][self.w.lang], 3); self.check("lost") }
+    }
+    if floor(self.w.time * 2) != self.siren and close { self.siren = floor(self.w.time * 2); if self.siren % 3 == 0 { self.w.sound("horn") } }
+  }
+  fn arrest() {
+    let w = self.w
+    self.stars = 0
+    self.money = Math.max(0, self.money - 50)
+    let p = self.spot("police") ?? {x: 0, z: 0}
+    w.hero.drive("none")
+    w.hero.go(p.x, LEVEL + 0.2, p.z)
+    self.banner(["Arrested", "Detido", "Detenido"][w.lang], ["The fine was $50", "A multa foi de $50", "La multa fue de $50"][w.lang])
+    w.tell("arrested")
+    self.fail()
+    for c in self.cars { if c.driver == "police" { c.driver = nil; c.parked = false; c.x = 9999 } }
+    self.cars = self.cars.filter(c => c.x < 9000)
+  }
+  fn knocked() {
+    let w = self.w
+    self.stars = 0
+    let p = self.spot("hospital") ?? {x: 0, z: 0}
+    w.hero.drive("none")
+    w.hero.go(p.x, LEVEL + 0.2, p.z)
+    w.hero.hp = w.hero.max
+    self.banner(["Knocked out", "Nocauteado", "Noqueado"][w.lang], ["You woke up at the hospital", "Você acordou no hospital", "Despertaste en el hospital"][w.lang])
+    w.tell("knocked")
+    self.fail()
+  }
+
+  # ---------- thief robots and the blaster ----------
+  fn add_robots(n, x, z) { for i in 0..clamp(round(n), 0, 12) {
+    let id = self.roles.thief.length > 0 ? self.roles.thief[i % self.roles.thief.length] : "robot"
+    let [px, pz] = [x + (Math.random() - 0.5) * 9, z + (Math.random() - 0.5) * 9]
+    self.robots.push({robot: true, fig: Figure(look_for(id, "#8a3a4a")), x: px, z: pz, dir: Math.random() * 360, was: [px, pz, 0.0], hp: 3, wait: 1.0})
+  } }
+  fn move_robots(dt) {
+    let h = self.w.hero
+    for r in self.robots {
+      r.was = [r.x, r.z, r.dir]
+      r.flash = Math.max(0, (r.flash ?? 0) - dt)
+      if r.down == true { self.lie(r, dt); if r.hp <= 0 and self.w.time > r.up - 1 { r.out = true }; continue }
+      let [x, z] = [h.x - r.x, h.z - r.z]
+      let d = Math.hypot(x, z)
+      if d < 26 {
+        r.dir = turn_to(r.dir, Math.atan2(x, 0 - z) / D, dt * 6)
+        if d > 7 {
+          let [mx, mz] = [x / d * 2.6 * dt, z / d * 2.6 * dt]
+          if self.hit(r.x + mx, LEVEL + 0.3, r.z, 0.3, 1.4) == nil { r.x += mx }
+          if self.hit(r.x, LEVEL + 0.3, r.z + mz, 0.3, 1.4) == nil { r.z += mz }
+        }
+        r.wait -= dt
+        if r.wait <= 0 { r.wait = 1.4 + Math.random(); self.shoot(r.x, LEVEL + 1.3, r.z, x / d, 0, z / d, r) }
+      }
+      r.fig.step(dt, {moved: Math.hypot(r.x - r.was[0], r.z - r.was[1]), speed: 2.6, air: false})
+      if h.ride != nil and Math.abs(h.ride.v) > 4 and d < 1.8 { r.hp = 0; self.knock(r, h.x, h.z, false) }
+    }
+    let had = self.robots.length
+    self.robots = self.robots.filter(r => r.out != true)
+    if self.robots.length < had { self.beaten += had - self.robots.length; self.money += 20 * (had - self.robots.length); self.check("robot") }
+    for s in self.shots {
+      s.x += s.dx * 30 * dt
+      s.y += s.dy * 30 * dt
+      s.z += s.dz * 30 * dt
+      s.life -= dt
+      if self.hit(s.x, s.y, s.z, 0.05, 0.1) != nil { s.life = 0 }
+      if s.from == "hero" {
+        for r in [...self.robots, ...self.folk] { if r.down != true and Math.hypot(r.x - s.x, r.z - s.z) < 0.7 and Math.abs(LEVEL + 1 - s.y) < 1.2 {
+          s.life = 0
+          r.hp = (r.hp ?? 1) - 1
+          r.flash = 0.2
+          self.w.pop(s.x, s.y, s.z, "#6ff0ff", 8)
+          if r.hp <= 0 { self.knock(r, s.x - s.dx, s.z - s.dz, true) }
+        } }
+      } else if Math.hypot(h.x - s.x, h.z - s.z) < 0.6 and s.y > h.y and s.y < h.y + 1.9 and s.life > 0 {
+        s.life = 0
+        if self.items.vest > 0 { self.items.vest -= 1; self.w.pop(s.x, s.y, s.z, "#6ff0ff", 6) } else { h.hurt(2) }
+      }
+    }
+    self.shots = self.shots.filter(s => s.life > 0)
+  }
+  fn shoot(x, y, z, dx, dy, dz, from) {
+    self.shots.push({x: x + dx * 0.7, y: y, z: z + dz * 0.7, dx: dx, dy: dy, dz: dz, life: 1.6, from: from})
+    self.w.sound("shot")
+  }
+
+  # ---------- missions ----------
+  fn mission(name) = self.missions.find(m => m.name == str(name))
+  fn add_mission(name, about, money, x, z) {
+    let had = self.mission(name)
+    let m = had ?? {name: str(name), goals: []}
+    m.about = str(about)
+    m.money = money
+    m.x = x
+    m.z = z
+    if had == nil { self.missions.push(m) }
+  }
+  fn add_goal(name, goal) {
+    if self.mission(name) == nil { self.add_mission(name, "", 0, 0, 0) }
+    self.mission(name).goals.push(goal)
+  }
+  fn open_missions() = self.missions.filter(m => not self.done.has(m.name) and (m.after == nil or self.done.has(m.after)))
+  fn start(name) {
+    let m = self.mission(name)
+    if m == nil or m.goals.length == 0 { return nil }
+    self.now = {m: m, step: 0, left: m.limit, spot: nil, part: 0, count: 0, had: self.beaten}
+    self.banner(m.name, m.about)
+    self.w.sound("win")
+    self.w.tell("mission:{m.name}:start")
+    self.set_goal()
+  }
+  fn goal() = self.now?.m.goals[self.now.step]
+  fn set_goal() {
+    let n = self.now
+    let g = self.goal()
+    n.part = 0
+    n.had = self.beaten
+    if g.kind == "robots" { self.add_robots(g.much, g.x, g.z); self.items.blaster = true }
+    if g.kind == "ride" and not self.cars.some(c => c.kind == g.ride and Math.hypot(c.x - g.x, c.z - g.z) < 8) { self.add_car(g.ride, PAINTS[floor(Math.random() * PAINTS.length)], g.x, g.z, 90).keep = true }
+    if g.kind == "police" { self.crime(g.much) }
+    self.aim_goal()
+    if g.text != "" { self.say(g.text, 5) }
+  }
+  fn aim_goal() {
+    let g = self.goal()
+    let p = g.kind == "race" ? g.points[self.now.part] : (g.kind == "bring" and self.now.part == 1 ? [g.x2, g.z2] : (g.kind == "train" ? nil : (g.x == nil ? nil : [g.x, g.z])))
+    if g.kind == "train" { let s = self.stations.find(q => q.id == g.station) ?? self.stations[0]; self.gps = {x: s.x, z: s.z, goal: true} } else { self.gps = p == nil ? nil : {x: p[0], z: p[1], goal: true} }
+    self.route = nil
+  }
+  # what: "lost" the police, "robot" beaten, or "" for the place where the player is
+  fn check(what) {
+    let n = self.now
+    if n == nil { return nil }
+    let g = self.goal()
+    let h = self.w.hero
+    let near = (x, z, r) => Math.hypot(h.x - x, h.z - z) < r
+    var ok = false
+    if g.kind == "go" { ok = near(g.x, g.z, 4.5) and (g.how == "any" or (g.how == "ride") == (h.ride != nil)) }
+    else if g.kind == "ride" { ok = h.ride?.kind == g.ride }
+    else if g.kind == "robots" { ok = self.beaten - n.had >= g.much }
+    else if g.kind == "police" { ok = what == "lost" }
+    else if g.kind == "train" { ok = self.riding == true and self.train.at == g.station }
+    else if g.kind == "race" {
+      let p = g.points[n.part]
+      if p != nil and near(p[0], p[1], 6) {
+        n.part += 1
+        self.w.sound("take")
+        if n.part >= g.points.length { ok = true } else { self.aim_goal() }
+      }
+    } else if g.kind == "bring" {
+      if n.part == 0 and near(g.x, g.z, 3.5) { n.part = 1; self.w.sound("take"); self.say(["You have the package. Take it there!", "Você pegou o pacote. Leve até lá!", "¡Tienes el paquete. Llévalo!"][self.w.lang], 4); self.aim_goal() }
+      else if n.part == 1 and near(g.x2, g.z2, 4.5) { ok = true }
+    }
+    if not ok { return nil }
+    n.step += 1
+    if n.step < n.m.goals.length { return self.set_goal() }
+    let m = n.m
+    self.now = nil
+    self.gps = nil
+    self.done.add(m.name)
+    self.money += m.money
+    self.banner(["Mission done!", "Missão cumprida!", "¡Misión cumplida!"][self.w.lang], "{m.name}   + ${m.money}")
+    self.w.sound("win")
+    self.w.tell("mission:{m.name}:done")
+  }
+  fn fail() {
+    let n = self.now
+    if n == nil { return nil }
+    self.now = nil
+    self.gps = nil
+    self.banner(["Mission failed", "A missão falhou", "La misión falló"][self.w.lang], n.m.name)
+    self.w.sound("lose")
+    self.w.tell("mission:{n.m.name}:fail")
+  }
+
+  # ---------- a step ----------
+  fn say(text, secs) { self.w.hud.say(str(text), secs) }
+  fn banner(title, text) { self.w.hud.say(str(text), 4, str(title)) }
+  fn step(dt) {
+    let h = self.w.hero
+    self.wait = self.wait <= 0 ? 0.12 : self.wait - dt
+    self.move_train(dt)
+    self.move_cars(dt)
+    self.move_folk(dt)
+    self.move_robots(dt)
+    self.move_police(dt)
+    if self.now != nil {
+      if self.now.left != nil {
+        self.now.left -= dt
+        if self.now.left <= 0 { self.fail() }
+      }
+      self.check("")
+    } else {
+      for m in self.open_missions() { if m.x != nil and Math.hypot(h.x - m.x, h.z - m.z) < 2.6 and h.ride == nil and m.goals.length > 0 { self.start(m.name); break } }
+    }
+    # the nearest car to get in
+    self.near_car = h.ride != nil or self.riding ? nil : self.cars.filter(c => Math.hypot(c.x - h.x, c.z - h.z) < 3.4 and Math.abs(c.y - h.y) < 2.5).at(0)
+    self.near_train = not self.riding and self.train.at != nil and Math.hypot(self.train.x - h.x, self.train.z - h.z) < 15
+    if self.w.hud.life and h.hp <= 0 and h.dead != true { self.knocked() }
+    let name = self.place_name(h.x, h.z)
+    if name != self.where { self.where = name; self.where_until = self.w.time + 3 }
+  }
+  # The key to get in and out of cars and of the train.
+  fn act() {
+    let h = self.w.hero
+    if self.riding {
+      if self.train.at == nil { return self.say(["Wait for the station", "Espere a estação", "Espera la estación"][self.w.lang], 2) }
+      let s = self.stations.find(q => q.id == self.train.at)
+      self.riding = false
+      h.go(s.x + 6.2, LEVEL + 0.3, s.z + 6.2)
+      return nil
+    }
+    if h.ride != nil {
+      let r = h.ride
+      let c = self.add_car(r.kind, r.color, h.x, h.z, h.face)
+      c.y = h.y
+      c.keep = true
+      let a = h.face * D
+      h.drive("none")
+      for s in [-1, 1] { for f in [2, 3.4] { if self.hit(h.x + Math.cos(a) * s * f, h.y + 0.4, h.z + Math.sin(a) * s * f, 0.4, 1.6) == nil { h.go(h.x + Math.cos(a) * s * f, h.y + 0.4, h.z + Math.sin(a) * s * f); return nil } } }
+      h.y += 1.6
+      return nil
+    }
+    if self.near_train { self.riding = true; return nil }
+    let c = self.near_car
+    if c == nil { return nil }
+    if c.driver == "police" { self.crime(2) } else if c.driver == "traffic" { self.crime(Math.random() < 0.5 ? 1 : 0) }
+    self.cars = self.cars.filter(q => not Object.is(q, c))
+    h.go(c.x, c.y + 0.05, c.z)
+    h.drive(c.kind, c.color)
+    h.ride.color = c.color
+    h.face = c.dir
+    h.dir = c.dir
+    h.ride.v = c.v * 0.5
+  }
+  fn fire() {
+    if not self.items.blaster or self.w.hero.ride != nil or self.riding or self.w.time - (self.fired ?? -9) < 0.25 { return false }
+    self.fired = self.w.time
+    let h = self.w.hero
+    let s = self.w.sight()
+    if s == nil { return false }
+    # from the hand to what the aim shows
+    let far = Math.min(40, self.ray(...s.o, ...s.d, 40) ?? 40)
+    let to = [0, 1, 2].map(i => s.o[i] + s.d[i] * Math.max(6, far))
+    let d = [to[0] - h.x, to[1] - h.y - 1.3, to[2] - h.z]
+    let l = Math.hypot(...d)
+    self.shoot(h.x, h.y + 1.3, h.z, d[0] / l, d[1] / l, d[2] / l, "hero")
+    h.fig.play("attack", true)
+    return true
+  }
+
+  # ---------- drawing ----------
+  fn show(items, fixed, lamps, cam, part) {
+    let far = self.w.far
+    let r = Math.ceil(far / CELL) + 1
+    let [cx, cz] = [self.cell(cam.x), self.cell(cam.z)]
+    let end = performance.now() + (self.blocks.size < 9 ? 400 : 8)
+    let list = []
+    for a in -r..r + 1 { for b in -r..r + 1 { if cx + a >= -1 and cz + b >= -1 and cx + a <= self.n and cz + b <= self.n { list.push([cx + a, cz + b, Math.hypot(a, b)]) } } }
+    list.sort((a, b) => a[2] - b[2])
+    for q in list {
+      if q[2] > far / CELL + 0.8 { continue }
+      if not self.blocks.has("{q[0]},{q[1]}") and performance.now() > end { continue }
+      let s = self.square(q[0], q[1])
+      if s.shape != nil { fixed.push({s: s.shape, x: 0, y: 0, z: 0, c: [s.x, 24, s.z], r: 52}) }
+      if q[2] < 2 { lamps.push(...s.lamps) }
+    }
+    fixed.push({s: WATER, x: Math.round(cam.x / 8) * 8, y: SEA, z: Math.round(cam.z / 8) * 8, c: [0, 0, 0], r: nil, water: true})
+    let at = (a, b) => a + (b - a) * part
+    let bend = (a, b) => a + (((b - a) % 360 + 540) % 360 - 180) * part
+    for c in self.cars { if Math.hypot(c.x - cam.x, c.z - cam.z) < far { c.fig.show(items, at(c.was[0], c.x), c.y, at(c.was[1], c.z), bend(c.was[2], c.dir), 1, {}) } }
+    for p in [...self.folk, ...self.robots] { if Math.hypot(p.x - cam.x, p.z - cam.z) < Math.min(far, 70) { p.fig.show(items, at(p.was[0], p.x), Math.max(LEVEL, self.floor_at(p.x, p.z)), at(p.was[1], p.z), bend(p.was[2], p.dir), 1, {flash: (p.flash ?? 0) > 0 ? [0.4, 0.95, 1, 0.6] : nil}) } }
+    let t = self.train
+    if Math.hypot(t.x - cam.x, t.z - cam.z) < far + 10 { t.fig.show(items, at(t.was?.x ?? t.x, t.x), RAIL, at(t.was?.z ?? t.z, t.z), t.dir, 1, {}) }
+    for s in self.shots { items.push({s: SHOT, m: trs(s.x, s.y, s.z, 0, 0, 0, 0.26, 0.26, 0.26, new Float32Array(16)), glow: 1, shade: false}) }
+    # light over the goal and over the missions that can begin
+    let mark = (x, z, color, wide) => items.push({s: PILLAR, m: trs(x, LEVEL + 3, z, 0, self.w.time, 0, wide, 6, wide, new Float32Array(16)), tint: rgb(color).map(v => v / 255), glow: 1, op: 0.45, shade: false})
+    if self.gps?.goal == true { mark(self.gps.x, self.gps.z, "#ffd23a", self.goal()?.kind == "race" ? 6 : 2.4) }
+    if self.now == nil { for m in self.open_missions() { if m.x != nil and m.goals.length > 0 and Math.hypot(m.x - cam.x, m.z - cam.z) < far { mark(m.x, m.z, "#4ad6ff", 2) } } }
+  }
+
+  # ---------- the radar and the rest over the picture ----------
+  fn picture_of_map() {
+    if self.map != nil { return self.map }
+    let cv = document.createElement("canvas")
+    let k = 14
+    cv.width = self.n * k
+    cv.height = self.n * k
+    let c = cv.getContext("2d")
+    for z in 0..self.n { for x in 0..self.n {
+      let q = SQUARES.find(s => s[0] == self.kind(x, z)) ?? SQUARES[7]
+      c.fillStyle = q[2]
+      c.fillRect(x * k, z * k, k, k)
+    } }
+    c.fillStyle = "#30343c"
+    for i in 0..self.n + 1 { for j in 0..self.n {
+      if self.street("x", i, j) { c.fillRect(j * k - 1.5, i * k - 1.5, k + 3, 3) }
+      if self.street("z", i, j) { c.fillRect(i * k - 1.5, j * k - 1.5, 3, k + 3) }
+    } }
+    self.map = cv
+    return cv
+  }
+  # The way along the streets to the place of the GPS: a list of corners.
+  fn find_way() {
+    let g = self.gps
+    if g == nil { return nil }
+    let h = self.w.hero
+    if self.route != nil and self.w.time - self.route.t < 1.5 { return self.route.list }
+    let node = (x, z) => [clamp(Math.round((x + self.half) / CELL), 0, self.n), clamp(Math.round((z + self.half) / CELL), 0, self.n)]
+    let [a, b] = [node(h.x, h.z), node(g.x, g.z)]
+    let from = new Map([["{a[0]},{a[1]}", nil]])
+    let queue = [a]
+    var i = 0
+    while i < queue.length {
+      let q = queue[i]
+      i += 1
+      if q[0] == b[0] and q[1] == b[1] { break }
+      for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] {
+        let [x, z] = [q[0] + d[0], q[1] + d[1]]
+        let ok = d[0] != 0 ? self.street("x", q[1], Math.min(q[0], x)) : self.street("z", q[0], Math.min(q[1], z))
+        if x < 0 or z < 0 or x > self.n or z > self.n or not ok or from.has("{x},{z}") { continue }
+        from.set("{x},{z}", q)
+        queue.push([x, z])
+      }
+    }
+    let list = [[g.x, g.z]]
+    var q = from.has("{b[0]},{b[1]}") ? b : nil
+    while q != nil {
+      list.push([self.line(q[0]), self.line(q[1])])
+      q = from.get("{q[0]},{q[1]}")
+    }
+    list.push([h.x, h.z])
+    self.route = {t: self.w.time, list: list}
+    return list
+  }
+  fn draw(c, gw, gh) {
+    let w = self.w
+    let h = w.hero
+    let k = Math.min(gw / 480, gh / 300)
+    let L = w.lang
+    if self.radar and not self.menu {
+      let r = 44 * k
+      let [x, y] = [0 - gw / 2 + r + 9 * k, gh / 2 - r - 9 * k]
+      c.save()
+      c.translate(x, y)
+      c.beginPath()
+      c.arc(0, 0, r, 0, Math.PI * 2)
+      c.fillStyle = "#2f7fc4"
+      c.fill()
+      c.save()
+      c.clip()
+      let s = r / 62
+      let turn = (h.ride != nil or self.riding ? h.face : h.dir) * D
+      c.rotate(0 - turn)
+      c.imageSmoothingEnabled = false
+      c.drawImage(self.picture_of_map(), (0 - self.half - h.x) * s, (0 - self.half - h.z) * s, self.half * 2 * s, self.half * 2 * s)
+      let way = self.find_way()
+      if way != nil {
+        c.beginPath()
+        for i, p in way { if i == 0 { c.moveTo((p[0] - h.x) * s, (p[1] - h.z) * s) } else { c.lineTo((p[0] - h.x) * s, (p[1] - h.z) * s) } }
+        c.strokeStyle = "#ffd23a"
+        c.lineWidth = 3.4 * k
+        c.lineJoin = "round"
+        c.stroke()
+      }
+      let dot = (px, pz, color, size) => {
+        var [a, b] = [(px - h.x) * s, (pz - h.z) * s]
+        let l = Math.hypot(a, b)
+        if l > r - 5 * k { a = a / l * (r - 5 * k); b = b / l * (r - 5 * k) }
+        c.beginPath()
+        c.arc(a, b, size * k, 0, Math.PI * 2)
+        c.fillStyle = color
+        c.fill()
+        c.lineWidth = 1 * k
+        c.strokeStyle = "#0b0e16"
+        c.stroke()
+      }
+      for q in self.stations { dot(q.x, q.z, "#ffffff", 2.4) }
+      dot(self.train.x, self.train.z, "#d8413a", 3)
+      if self.now == nil { for m in self.open_missions() { if m.x != nil and m.goals.length > 0 { dot(m.x, m.z, "#4ad6ff", 4) } } }
+      for q in self.robots { dot(q.x, q.z, "#ff5a4a", 3) }
+      for q in self.cars { if q.driver == "police" { dot(q.x, q.z, floor(w.time * 4) % 2 == 0 ? "#ff3a3a" : "#3a6bff", 3.4) } }
+      if self.gps != nil { dot(self.gps.x, self.gps.z, "#ffd23a", 4.6) }
+      c.restore()
+      c.beginPath()
+      c.moveTo(0, -6 * k)
+      c.lineTo(4.4 * k, 5 * k)
+      c.lineTo(0, 2.6 * k)
+      c.lineTo(-4.4 * k, 5 * k)
+      c.closePath()
+      c.fillStyle = "#ffffff"
+      c.strokeStyle = "#0b0e16"
+      c.lineWidth = 1.4 * k
+      c.stroke()
+      c.fill()
+      c.beginPath()
+      c.arc(0, 0, r, 0, Math.PI * 2)
+      c.lineWidth = 3 * k
+      c.strokeStyle = "#0b0e16c0"
+      c.stroke()
+      label(c, "N", Math.sin(0 - turn) * (r - 1), 0 - Math.cos(0 - turn) * (r - 1), 9 * k, "center")
+      c.restore()
+      let life = clamp(h.hp / h.max, 0, 1)
+      c.fillStyle = "#0b0e16a0"
+      c.fillRect(x - r, y + r + 2.5 * k, r * 2, 4.4 * k)
+      c.fillStyle = life > 0.35 ? "#3fd06a" : "#ff5a4a"
+      c.fillRect(x - r, y + r + 2.5 * k, r * 2 * life, 4.4 * k)
+    }
+    let right = gw / 2 - 10 * k
+    let side = right - 40 * k
+    let top = 0 - gh / 2
+    label(c, "$ {floor(self.money)}", side, top + 15 * k, 17 * k, "right", "#8df0a4")
+    let hh = floor(w.hour)
+    label(c, "{str(hh).padStart(2, "0")}:{str(floor((w.hour - hh) * 60)).padStart(2, "0")}", side, top + 32 * k, 10.5 * k, "right")
+    for i in 0..5 { if i < self.stars or self.stars > 0 { star(c, side - 6 * k - i * 15 * k, top + 48 * k, 6.6 * k, i < self.stars) } }
+    if self.now != nil {
+      let g = self.goal()
+      label(c, self.now.m.name, 0 - gw / 2 + 10 * k, top + 15 * k, 12.5 * k, "left", "#ffd23a")
+      label(c, g.text == "" ? self.now.m.about : g.text, 0 - gw / 2 + 10 * k, top + 31 * k, 10 * k, "left")
+      var more = ""
+      if g.kind == "robots" { more = "{Math.min(g.much, self.beaten - self.now.had)} / {g.much}" }
+      if g.kind == "race" { more = "{self.now.part} / {g.points.length}" }
+      if self.gps != nil { more = "{more}   {floor(Math.hypot(h.x - self.gps.x, h.z - self.gps.z))} m" }
+      label(c, more.trim(), 0 - gw / 2 + 10 * k, top + 45 * k, 10 * k, "left")
+      if self.now.left != nil { label(c, str(Math.ceil(self.now.left)), 0, top + 20 * k, 22 * k, "center", self.now.left < 10 ? "#ff7a6a" : "#ffffff") }
+    }
+    if w.time < (self.where_until ?? 0) and w.hud.said == nil { label(c, self.where, right, gh / 2 - 62 * k, 13 * k, "right") }
+    let help = self.riding ? (self.train.at != nil ? ["E: get off", "E: descer", "E: bajar"] : nil) : (self.near_train ? ["E: get on the train", "E: entrar no trem", "E: subir al tren"] : (self.near_car != nil ? ["E: get in", "E: entrar", "E: entrar"] : nil))
+    if help != nil and not self.menu { label(c, help[L], 0, gh * 0.33, 12.5 * k, "center") }
+  }
+  # ---------- to save ----------
+  fn save() = {money: self.money, done: [...self.done], at: [self.w.hero.x, self.w.hero.z], hour: self.w.hour, beaten: self.beaten, items: self.items}
+  fn load(d) {
+    if not is_map(d) { return false }
+    self.money = d.money ?? 0
+    self.done = new Set(d.done ?? [])
+    self.beaten = d.beaten ?? 0
+    self.items = {blaster: d.items?.blaster == true, vest: d.items?.vest ?? 0}
+    if is_list(d.at) and d.at.length == 2 { self.w.hero.go(d.at[0], Math.max(LEVEL, self.floor_at(d.at[0], d.at[1])) + 0.4, d.at[1]) }
+    self.w.hour = d.hour ?? 10
+    return true
+  }
+}
+pub let RAIL = 8.0 + 10.0
+let WATER = join([{k: "box", at: [0, -0.05, 0], size: [700, 0.1, 700], color: "#2f86c4", look: "water"}])
+let SHOT = join([{k: "ball", size: [1, 1, 1], color: "#8af4ff", look: "glow"}])
+let PILLAR = join([{k: "tube", size: [1, 1, 1], color: "#ffffff", tint: true, look: "glow"}])
+fn star(c, x, y, r, on) {
+  c.beginPath()
+  for i in 0..10 {
+    let q = i % 2 == 0 ? r : r * 0.45
+    let a = i / 10 * Math.PI * 2 - Math.PI / 2
+    if i == 0 { c.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q) } else { c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q) }
+  }
+  c.closePath()
+  c.lineWidth = r * 0.4
+  c.lineJoin = "round"
+  c.strokeStyle = "#0b0e16"
+  c.stroke()
+  c.fillStyle = on ? "#ffd23a" : "#5a6070"
+  c.fill()
+}

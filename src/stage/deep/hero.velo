@@ -1,0 +1,258 @@
+# The player of a 3D world: walks, jumps, swims, flies and drives.
+use "./figure" { Figure, look_for }
+let D = Math.PI / 180
+
+pub let RIDES = {
+  race_car: {top: 26, push: 15, turn: 105, grip: 5}, car: {top: 19, push: 10, turn: 92, grip: 6}, taxi: {top: 20, push: 10, turn: 92, grip: 6}, police_car: {top: 24, push: 14, turn: 98, grip: 6}, van: {top: 15, push: 7, turn: 74, grip: 7}, pickup: {top: 18, push: 10, turn: 82, grip: 6},
+  kart: {top: 19, push: 15, turn: 128, grip: 5}, moto: {top: 28, push: 17, turn: 112, grip: 6}, boat: {top: 17, push: 7, turn: 72, grip: 1.6, wet: true}, plane: {top: 24, push: 9, turn: 70, grip: 8, wings: true}, horse: {top: 11, push: 12, turn: 140, grip: 9, beast: true},
+}
+
+pub class Hero {
+  fn init(w) {
+    self.w = w
+    self.x = 0.0
+    self.y = 20.0
+    self.z = 0.0
+    self.was = [0.0, 20.0, 0.0]
+    self.vx = 0.0
+    self.vy = 0.0
+    self.vz = 0.0
+    self.wide = 0.6
+    self.h = 1.8
+    self.dir = 0.0          # 0 is north (-z), 90 is east (+x)
+    self.tilt = 0.0         # 90 looks up
+    self.face = 0.0         # where the figure looks, that can be another direction
+    self.ground = false
+    self.wet = false
+    self.burns = false
+    self.flying = false
+    self.jumped = false
+    self.speed = 5.0
+    self.force = 8.4
+    self.wings = false
+    self.steps = true
+    self.controls = true
+    self.weight = 24.0
+    self.hp = 20.0
+    self.max = 20.0
+    self.peak = 20.0
+    self.fell = 0.0
+    self.over = nil         # the thing under the feet
+    self.kick = [0.0, 0.0]
+    self.fig = Figure(look_for("person", nil))
+    self.ride = nil         # {kind, v, steer, fig, lean}
+    self.safe = 0.0
+    self.flash = 0.0
+    self.dead = false
+    self.asked = 0.0        # blocks that a script asked to walk
+    self.last_jump = -9.0
+    self.was_jump = false
+    self.bump = 0.0
+    self.moving = 0.0
+    self.size = 1.0
+    self.visible = true
+  }
+  fn go(x, y, z) {
+    self.x = x
+    self.y = y
+    self.z = z
+    self.was = [x, y, z]
+    self.vx = 0.0
+    self.vy = 0.0
+    self.vz = 0.0
+    self.peak = y
+    if self.ride != nil { self.ride.v = 0.0 }
+  }
+  fn shove(x, y, z) {
+    self.kick[0] += x
+    self.kick[1] += z
+    if y != 0 { self.vy = y; self.ground = false }
+  }
+  fn eye() = self.y + (self.ride != nil ? 1.25 : 1.62) * self.size
+  fn drive(kind, color = nil) {
+    if RIDES[kind] == nil {
+      if self.ride != nil { self.wide = 0.6; self.h = 1.8 }
+      self.ride = nil
+      self.fig.rest()
+      return nil
+    }
+    let look = look_for(kind, color)
+    self.ride = {kind: kind, v: 0.0, side: 0.0, steer: 0.0, fig: Figure(look), lean: {x: 0.0, z: 0.0}, rule: RIDES[kind], hit: 0.0}
+    self.wide = Math.min(1.5, look.w)
+    self.h = 1.5
+    self.fig.play("ride")
+    self.face = self.dir
+  }
+  fn hurt(n) {
+    if self.safe > 0 or self.dead or n <= 0 { return nil }
+    self.hp = Math.max(0, self.hp - n)
+    self.safe = 0.7
+    self.flash = 0.3
+    self.w.sound("hurt")
+    if self.hp <= 0 { self.die() }
+  }
+  fn die() {
+    if self.dead { return nil }
+    self.dead = true
+    self.w.after(1.1, () => {
+      # a script that waits for this decides what happens; without one, the player comes back
+      self.dead = false
+      if self.hp <= 0 {
+        self.hp = self.max
+        if not self.w.listens("zero") { self.go(self.w.begin[0], self.w.begin[1], self.w.begin[2]) }
+      }
+      self.fig.rest()
+    })
+    self.fig.play("fall")
+    self.w.tell("zero")
+  }
+  # ask: {x: to the side, z: to the front, jump, down, fast}
+  fn step(dt, ask) {
+    let w = self.w
+    self.was = [self.x, self.y, self.z]
+    self.safe = Math.max(0, self.safe - dt)
+    self.flash = Math.max(0, self.flash - dt)
+    let id = w.block_in(self.x, self.y + 0.5, self.z)
+    self.wet = id == 5 or id == 14 or self.y + 0.7 < w.sea_at(self.x, self.z)
+    self.burns = id == 14
+    if self.burns { self.hurt(4) }
+    if w.tiles.at(w.block_in(self.x, self.y - 0.1, self.z))?.hurts != nil or w.near_cactus(self) { self.hurt(1) }
+    if self.dead { ask = {x: 0, z: 0, jump: false, down: false, fast: false} }
+    if self.ride != nil { self.drive_step(dt, ask) } else { self.walk_step(dt, ask) }
+    # under the world
+    if self.y < -24 {
+      self.fell = self.peak - self.y
+      w.tell("fall")
+      if not w.listens("fall") {
+        self.go(w.begin[0], w.begin[1], w.begin[2])
+        if w.hud.life { self.hurt(4) }
+      } else if self.y < -60 { self.go(w.begin[0], w.begin[1], w.begin[2]) }
+    }
+    let far = Math.hypot(self.x - self.was[0], self.z - self.was[2])
+    self.moving = far / dt
+    self.fig.step(dt, {moved: far, speed: self.moving, air: not self.ground and not self.flying, wet: self.wet})
+  }
+  fn walk_step(dt, ask) {
+    let w = self.w
+    var fx = ask.x
+    var fz = ask.z
+    let l = Math.hypot(fx, fz)
+    if l > 1 { fx /= l; fz /= l }
+    if self.asked > 0 { fz = 1; fx = 0 }
+    let [ux, uz] = w.ways_of_keys()
+    let speed = self.speed * (self.wet and not self.flying ? 0.55 : 1) * (self.flying ? 1.9 : 1) * (ask.fast ? 1.5 : 1)
+    # to the front of the camera and to the right of it
+    let gx = (ux[0] * fx + uz[0] * fz) * speed
+    let gz = (ux[1] * fx + uz[1] * fz) * speed
+    let slip = self.ground and w.tiles.at(w.block_in(self.x, self.y - 0.1, self.z))?.slip == true
+    let k = Math.min(1, dt * (slip ? 1.4 : (self.ground or self.flying ? 14 : 5)))
+    self.vx += (gx - self.vx) * k
+    self.vz += (gz - self.vz) * k
+    self.kick[0] *= Math.exp(-5 * dt)
+    self.kick[1] *= Math.exp(-5 * dt)
+    if ask.jump and not self.was_jump and self.wings {
+      if w.time - self.last_jump < 0.3 { self.flying = not self.flying; self.vy = 0.0 }
+      self.last_jump = w.time
+    }
+    self.was_jump = ask.jump
+    if self.flying {
+      self.vy += (((ask.jump ? 1 : 0) - (ask.down ? 1 : 0)) * speed - self.vy) * Math.min(1, dt * 10)
+      if self.ground and ask.down { self.flying = false }
+    } else if self.wet {
+      self.vy += (0 - self.vy) * Math.min(1, dt * 3) - 5 * dt
+      if ask.jump { self.vy = Math.min(3.6, self.vy + 22 * dt) }
+      self.peak = self.y
+    } else {
+      if ask.jump and self.ground { self.jump() }
+      self.vy = Math.max(-46, self.vy - self.weight * dt)
+    }
+    let had = self.y
+    let grounded = self.ground
+    let carried = self.over
+    if carried != nil and self.ground { w.shift(self, carried.dx ?? 0, 0, carried.dz ?? 0, 0); if (carried.dy ?? 0) > 0 { self.y += carried.dy } }
+    let x0 = self.x
+    let z0 = self.z
+    w.shift(self, (self.vx + self.kick[0]) * dt, self.vy * dt, (self.vz + self.kick[1]) * dt, self.steps ? 1.02 : 0.56)
+    if self.asked > 0 {
+      let gone = Math.hypot(self.x - x0, self.z - z0)
+      self.asked = gone < 0.001 ? 0 : self.asked - gone
+    }
+    if self.y > self.peak or self.flying { self.peak = self.y }
+    if self.ground {
+      if not grounded {
+        self.fell = self.peak - self.y
+        if self.fell > 0.6 { w.sound("land") }
+        if self.fell > 3.4 {
+          w.tell("fall")
+          if w.hud.life { self.hurt(Math.ceil(self.fell - 3)) }
+        }
+      }
+      self.peak = self.y
+      self.jumped = false
+    }
+    # the figure looks where it goes, or where the camera looks
+    let m = Math.hypot(self.vx, self.vz)
+    if w.free_look() { if m > 0.4 { self.face = turn_to(self.face, Math.atan2(self.vx, 0 - self.vz) / D, dt * 14) } } else { self.face = turn_to(self.face, m > 0.4 and w.cam.mode == "third" and fz >= 0 ? Math.atan2(self.vx, 0 - self.vz) / D : self.dir, dt * 14) }
+  }
+  fn jump() {
+    if not (self.ground or self.wet or self.flying) { return nil }
+    self.vy = self.force
+    self.ground = false
+    self.jumped = true
+    self.w.sound("jump")
+  }
+  fn drive_step(dt, ask) {
+    let w = self.w
+    let r = self.ride
+    let q = r.rule
+    let floor_ = w.tiles.key(w.block_in(self.x, self.y - 0.2, self.z))
+    let on_road = q.wet == true or q.wings == true or ["asphalt", "sidewalk", "stone", "white", "red", "black", "yellow", "metal"].includes(floor_) or w.on_road(self.x, self.z)
+    let top = q.top * (on_road ? 1 : 0.62) * (q.wet == true and not self.wet ? 0.12 : 1) * self.speed / 5
+    let gas = ask.z
+    if gas > 0 { r.v += q.push * dt * (r.v < 0 ? 2.4 : 1) * Math.max(0, 1 - r.v / top) } else if gas < 0 { r.v -= q.push * dt * (r.v > 0 ? 2.2 : 0.8) * (r.v < 0 - top * 0.35 ? 0 : 1) }
+    r.v *= Math.exp(0 - dt * (gas == 0 ? 0.55 : 0.05) - (r.v > top ? dt * 1.6 : 0) - (ask.jump and q.wings != true ? dt * 2.2 : 0))
+    r.steer += (ask.x - r.steer) * Math.min(1, dt * 8)
+    let bite = clamp(Math.abs(r.v) / 6, 0, 1) * (r.v < 0 ? -1 : 1) * (1 - 0.35 * Math.abs(r.v) / q.top)
+    self.face += r.steer * q.turn * bite * dt
+    self.dir = self.face
+    r.fig.steer = r.steer * 0.5
+    let a = self.face * D
+    # wheels hold the car to its line; the hand brake lets it slide
+    let gx = Math.sin(a) * r.v
+    let gz = 0 - Math.cos(a) * r.v
+    let k = Math.min(1, dt * q.grip * (ask.jump and q.wings != true ? 0.35 : 1))
+    self.vx += (gx - self.vx) * k
+    self.vz += (gz - self.vz) * k
+    if q.wings == true {
+      let lift = Math.max(0, r.v - 9) / 10
+      self.vy += (((ask.jump ? 1 : 0) - (ask.down ? 1 : 0)) * 7 * Math.min(1, lift) - (lift < 0.2 ? 9 : 0.4) - self.vy) * Math.min(1, dt * 3)
+    } else if q.wet == true and self.wet { self.vy += (clamp((w.water_top(self.x, self.y, self.z) - 0.35 - self.y) * 5, -3, 3) - self.vy) * Math.min(1, dt * 7) } else { self.vy = Math.max(-46, self.vy - self.weight * dt) }
+    let v0 = Math.hypot(self.vx, self.vz)
+    self.bump = 0.0
+    w.shift(self, self.vx * dt, self.vy * dt, self.vz * dt, 1.02)
+    if self.bump > 0 {
+      let strong = self.bump / Math.max(dt, 1e-3)
+      r.v *= -0.28
+      self.vx *= -0.28
+      self.vz *= -0.28
+      if strong > 5 and w.time - r.hit > 0.8 {
+        r.hit = w.time
+        w.sound("crash")
+        w.shake(Math.min(9, strong / 3), 0.3)
+        w.tell("crash")
+        if w.hud.life and strong > 14 { self.hurt(Math.ceil((strong - 12) / 4)) }
+      }
+    }
+    # the car leans with the ground
+    let e = w.slope(self.x, self.y, self.z, self.face)
+    r.lean.x += (e - r.lean.x) * Math.min(1, dt * 9)
+    r.lean.z += (0 - r.steer * Math.abs(r.v) / q.top * (r.fig.look.bike ? 0.5 : 0.06) - r.lean.z) * Math.min(1, dt * 8)
+    let far = (self.x - self.was[0]) * Math.sin(a) - (self.z - self.was[2]) * Math.cos(a)
+    r.fig.step(dt, {moved: far, speed: Math.abs(r.v), air: false})
+    if self.ground { self.peak = self.y }
+  }
+}
+pub fn turn_to(a, b, k) {
+  let d = ((b - a) % 360 + 540) % 360 - 180
+  return a + d * Math.min(1, k)
+}

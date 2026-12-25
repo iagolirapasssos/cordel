@@ -1,0 +1,50 @@
+# Puts many boxes and shapes together in one drawing, fast.
+use "./draw" { Shape, LOOKS }
+use "./mat" { rgb }
+use "./lists" { Int8, Uint16, Uint32 }
+
+let FACES = [[[1, 0, 0], [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], 0.88], [[-1, 0, 0], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], 0.88], [[0, 1, 0], [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], 1.0], [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], 0.95], [[0, 0, -1], [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], 0.95]]
+pub class Mixer {
+  fn init() {
+    self.pos = []
+    self.nor = []
+    self.col = []
+    self.idx = []
+  }
+  # From one corner to the other. The bottom does not show, so it is not there
+  fn box(x0, y0, z0, x1, y1, z1, color, look = "plain") {
+    let c = rgb(color)
+    let l = LOOKS[look] ?? 0
+    let [w, h, d] = [x1 - x0, y1 - y0, z1 - z0]
+    for f in FACES {
+      let k = self.pos.length / 3
+      for p in f[1] {
+        self.pos.push(x0 + p[0] * w, y0 + p[1] * h, z0 + p[2] * d)
+        self.nor.push(f[0][0] * 127, f[0][1] * 127, f[0][2] * 127, 0)
+        self.col.push(floor(c[0] * f[2]), floor(c[1] * f[2]), floor(c[2] * f[2]), l)
+      }
+      self.idx.push(k, k + 1, k + 2, k, k + 2, k + 3)
+    }
+  }
+  # Another drawing, turned and moved.
+  fn add(s, x, y, z, dir = 0, size = 1.0) {
+    let a = 0 - dir * Math.PI / 180
+    let [c, n] = [Math.cos(a), Math.sin(a)]
+    let k = self.pos.length / 3
+    var i = 0
+    let p = s.pos
+    while i < p.length {
+      self.pos.push(x + (p[i] * c + p[i + 2] * n) * size, y + p[i + 1] * size, z + (p[i + 2] * c - p[i] * n) * size)
+      i += 3
+    }
+    i = 0
+    let q = s.nor
+    while i < q.length {
+      self.nor.push(round(q[i] * c + q[i + 2] * n), q[i + 1], round(q[i + 2] * c - q[i] * n), 0)
+      i += 4
+    }
+    for v in s.col { self.col.push(v) }
+    for v in s.idx { self.idx.push(v + k) }
+  }
+  fn shape() = self.idx.length == 0 ? nil : Shape(new Float32Array(self.pos), new Int8(self.nor), new Uint8Array(self.col), self.pos.length / 3 < 65536 ? new Uint16(self.idx) : new Uint32(self.idx))
+}
