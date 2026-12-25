@@ -94,5 +94,7 @@ fn cover(g) {
     let k = (a.size ?? 100) / 100
     for x in looks_of(a)[a.looks != nil ? min(1, a.looks.length - 1) : 0].shapes { shapes.push({...x, x: (a.x ?? 0) + (x.x ?? 0) * k, y: (x.y ?? 0) * k - (a.y ?? 0), sx: (x.sx ?? 1) * k, sy: (x.sy ?? 1) * k}) }
   }
+  # a tall stage shows the part where things happen
+  if g.peek != nil { for i, x in shapes { shapes[i] = {...x, y: (x.y ?? 0) + g.peek} } }
   return {art: {shapes: shapes}, fill: from.fill, size: g.size ?? [480, 360]}
 }

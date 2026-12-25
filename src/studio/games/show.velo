@@ -148,7 +148,7 @@ actor.on_copy(async fn(me) {
 })
 """},
     ]},
-  {id: "leap", music: "farm", size: [360, 640], title: ["Sky frog", "Sapo nas alturas", "Rana en las alturas"], about: ["Jump from branch to branch, higher and higher. Arrows, or your finger.", "Pule de galho em galho, cada vez mais alto. Setas, ou o dedo.", "Salta de rama en rama, cada vez más alto. Flechas, o el dedo."],
+  {id: "leap", music: "farm", peek: -170, size: [360, 640], title: ["Sky frog", "Sapo nas alturas", "Rana en las alturas"], about: ["Jump from branch to branch, higher and higher. Arrows, or your finger.", "Pule de galho em galho, cada vez mais alto. Setas, ou o dedo.", "Salta de rama en rama, cada vez más alto. Flechas, o el dedo."],
     ext: ["memory"], vars: {score: {look: "big"}, best: {}, jump: {show: false}, climb: {show: false}}, scenes: ["jungle"],
     actors: [
       {as: "wood", size: 70, visible: false, sounds: ["boing"], code: r"""
