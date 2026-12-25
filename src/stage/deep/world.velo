@@ -3,7 +3,7 @@ use "./land" { Land }
 use "./tiles" { RECIPES, make, mining, title_of }
 use "./draw" { Lens3 }
 use "./parts" { join }
-use "./mat" { trs, rgb }
+use "./mat" { trs, rgb, looks }
 use "./figure" { Figure, look_for, clip_id }
 use "./forms" { FORMS }
 use "./hero" { Hero, turn_to, RIDES }
@@ -594,7 +594,7 @@ pub class World {
   fn sight() {
     let c = self.eye_now
     if c == nil { return nil }
-    let d = self.dirs
+    let d = self.dirs ?? looks(c.x, c.y, c.z, c.tx, c.ty, c.tz)
     var mx = 0.0
     var my = 0.0
     if self.free_look() or not self.hero.controls {

@@ -42,7 +42,7 @@ let pretend = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-st
 let options = {headless: true, args: pretend}
 if env.has("CHROME") {
   options.executablePath = env.get("CHROME")
-  options.args = ["--no-sandbox", "--headless=shell", ...pretend]
+  options.args = ["--no-sandbox", "--headless=shell", "--use-gl=angle", "--use-angle=swiftshader", ...pretend]
 }
 let tool = playwright.chromium ?? playwright.default?.chromium
 if tool == nil {
@@ -400,6 +400,46 @@ check("an extension can be removed without breaking the program, and brought bac
     test.equal(await page.evaluate("[...studio.p.ext]"), [])
     await page.click(".sd-took button")
     test.equal([await types(), await page.evaluate("[...studio.p.ext]")], [before, ["pen"]])
+  })
+})
+check("3D: a world is changed in its room, a character becomes an actor, and both play on a tall stage", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    await page.evaluate("(() => \{ studio.p.ext = ['deep', 'folk', 'bot', 'town']; studio.p.size = [270, 480]; studio.changed(\{names: true\}) \})()")
+    await page.evaluate("studio.kit.groups.find(g => g.id == 'deep').buttons[0].run()")
+    await until(page, "window.room?.world?.() != null")
+    if not await page.evaluate("room.view.lens != null") {
+      print("  (no WebGL here: 3D not checked)")
+      return nil
+    }
+    # one block on the ground, one thing, and back
+    await until(page, "room.view.lens.dirs != null")
+    let line = "room.view.line((r => (\{clientX: r.left + r.width * 0.5, clientY: r.top + r.height * 0.62\}))(room.view.cv.getBoundingClientRect()))"
+    await page.evaluate("room.down({line}, \{buttons: 1\})")
+    test.ok(await page.evaluate("room.world().land.save_edits().length > 3"))
+    await page.evaluate("(room.choose('thing'), room.down({line}, \{buttons: 1\}))")
+    test.equal(await page.evaluate("room.def().things.length"), 1)
+    await page.click(".d3-win .d3-bar >> text=Done")
+    test.equal(await page.evaluate("[studio.scene().world.things.length, studio.scene().world.edits.length > 3]"), [1, true])
+    # a person made in the character room
+    await page.evaluate("studio.kit.groups.find(g => g.id == 'folk').buttons[0].run()")
+    await until(page, "window.room?.now?.()?.made != null")
+    await page.evaluate("[...document.querySelectorAll('.d3 .cd-btn')].find(b => b.textContent == 'New 3D actor').click()")
+    test.equal(await page.evaluate("[studio.p.models.length, studio.now().model == studio.p.models[0].id]"), [1, true])
+    # the robot and the city rooms open too
+    for k in ["bot", "town"] {
+      await page.evaluate("(window.room = null, studio.kit.groups.find(g => g.id == '{k}').buttons[0].run())")
+      await until(page, "window.room?.now?.() != null")
+      await page.keyboard.press("Escape")
+    }
+    await page.evaluate("studio.play()")
+    let game = page.frames().find(f => f.url().includes("player.html"))
+    await until(game, "window.stage?.game?.deep_?.beings?.length == 2")
+    test.equal(await game.evaluate("(g => [g.w, g.h, g.deep_.on, g.deep_.beings.some(b => b.a != null)])(stage.game)"), [270, 480, true, true])
+    # it is drawn: the picture has many colors
+    await until(game, "(() => \{ const c = document.querySelector('.st-deep'); if (!c) return false; stage.game.draw(); const o = document.createElement('canvas'); o.width = 40; o.height = 60; const g = o.getContext('2d'); g.drawImage(c, 0, 0, 40, 60); return new Set(new Uint32Array(g.getImageData(0, 0, 40, 60).data.buffer)).size > 60 \})()")
+    # and it is still there when the project is opened again
+    test.equal(await page.evaluate("(p => [p.scenes[0].world.things.length, p.models.length, p.cities.length])(JSON.parse(JSON.stringify(studio.p)))"), [1, 2, 1])
   })
 })
 check("the drawing comes closer, up to 1600%, and the space bar moves it", async () => {
