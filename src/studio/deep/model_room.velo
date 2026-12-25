@@ -1,0 +1,325 @@
+# The character room: make a person, choose a ready form or bring a model from a file, see it move,
+# and turn it into an actor of the 3D world or into costumes seen from 4 or 8 sides.
+use "../../cordel/view/el" { h, icon, icon_button }
+use "../../cordel/core/util" { uid, clone }
+use "../project" { blank_actor, unique }
+use "./view3" { View3 }
+use "./fields" { say3, number_field, range_field, text_field, color_field, choice_field, check_field, button, press, once_style }
+use "./bring3" { open_model, finish_model }
+use "../../stage/deep/forms" { FORMS, GROUPS }
+use "../../stage/deep/figure" { Figure, look_for, CLIPS, clip_id }
+use "../../stage/turns" { side_name }
+use "../../stage/deep/sky" { sky_at }
+
+let W = {
+  title: ["3D characters", "Personagens 3D", "Personajes 3D"], done: ["Done", "Pronto", "Listo"], make: ["Make a person", "Criar pessoa", "Crear persona"], ready: ["Ready form", "Forma pronta", "Forma lista"], bring: ["Bring a file", "Trazer arquivo", "Traer archivo"], mine: ["Mine", "Meus", "Míos"],
+  name: ["Name", "Nome", "Nombre"], remove: ["Delete", "Apagar", "Borrar"], copy: ["Duplicate", "Duplicar", "Duplicar"], surprise: ["Surprise", "Surpresa", "Sorpresa"], moves: ["Movements", "Movimentos", "Movimientos"], tall: ["Height in blocks", "Altura em blocos", "Altura en bloques"], wide: ["Width %", "Largura %", "Anchura %"],
+  body: ["Body", "Corpo", "Cuerpo"], clothes: ["Clothes", "Roupa", "Ropa"], skin: ["Skin", "Pele", "Piel"], hair: ["Hair", "Cabelo", "Pelo"], style: ["Cut", "Corte", "Corte"], eyes: ["Eyes", "Olhos", "Ojos"], shirt: ["Shirt", "Camisa", "Camisa"], sleeve: ["Long sleeves", "Manga comprida", "Manga larga"], pants: ["Pants", "Calça", "Pantalón"], shoes: ["Shoes", "Sapatos", "Zapatos"], hat: ["Hat", "Chapéu", "Sombrero"], hat_color: ["Color of the hat", "Cor do chapéu", "Color del sombrero"], glasses: ["Glasses", "Óculos", "Lentes"], beard: ["Beard", "Barba", "Barba"], extra: ["Also wears", "Também usa", "También usa"], extra_color: ["Color of it", "Cor disso", "Color de eso"], mark: ["Sign on the chest", "Símbolo no peito", "Símbolo en el pecho"], blocky: ["Square corners", "Cantos retos", "Esquinas rectas"], monster: ["Monster face", "Rosto de monstro", "Cara de monstruo"], color: ["Color", "Cor", "Color"],
+  use_: ["Use it in the game", "Usar no jogo", "Usarlo en el juego"], as_new: ["New 3D actor", "Novo ator 3D", "Nuevo actor 3D"], as_now: ["Give it to \"$x\"", "Pôr em \"$x\"", "Ponérselo a \"$x\""], hero_tip: ["For the player: block \"the player looks like\", in the 3D World drawer.", "Para o jogador: bloco \"o jogador tem a forma de\", na gaveta Mundo 3D.", "Para el jugador: bloque \"el jugador tiene la forma de\", en el cajón Mundo 3D."],
+  sides: ["Costumes seen from many sides", "Fantasias vistas de vários lados", "Disfraces vistos desde varios lados"], sides_about: ["Pictures of the character for games without 3D, named by movement, side and number, as \"walk-down-1\".", "Imagens do personagem para jogos sem 3D, com nome de movimento, lado e número, como \"andar-baixo-1\".", "Imágenes del personaje para juegos sin 3D, con nombre de movimiento, lado y número, como \"caminar-abajo-1\"."], how_many: ["Sides", "Lados", "Lados"], tilt: ["Seen from above", "Visto de cima", "Visto desde arriba"], frames: ["Pictures of each movement", "Imagens de cada movimento", "Imágenes de cada movimiento"], go: ["Make an actor with these costumes", "Criar ator com essas fantasias", "Crear actor con estos disfraces"], making: ["Making... $n", "Criando... $n", "Creando... $n"],
+  file_about: ["Files .glb, .gltf (with its .bin and pictures), .obj (with .mtl), .stl, .ply and .vox. The file stays on this device.", "Arquivos .glb, .gltf (com o .bin e as imagens), .obj (com o .mtl), .stl, .ply e .vox. O arquivo fica neste aparelho.", "Archivos .glb, .gltf (con su .bin y las imágenes), .obj (con el .mtl), .stl, .ply y .vox. El archivo queda en este dispositivo."], choose: ["Choose files...", "Escolher arquivos...", "Elegir archivos..."], spin: ["Turn to the other side", "Virar de lado", "Girar de lado"], lie: ["Stand up", "Pôr em pé", "Poner de pie"], cut: ["Move arms and legs by itself", "Mover braços e pernas sozinho", "Mover brazos y piernas solo"], cut_tip: ["For people and robots that stand, with no movements in the file.", "Para pessoas e robôs em pé, sem movimentos no arquivo.", "Para personas y robots de pie, sin movimientos en el archivo."], opening: ["Opening...", "Abrindo...", "Abriendo..."], less: ["It had too many corners: it was made simpler.", "Tinha pontos demais: ele foi simplificado.", "Tenía demasiados puntos: se simplificó."],
+  e_kind: ["This file is not a 3D model that the Studio opens.", "Este arquivo não é um modelo 3D que o Studio abre.", "Este archivo no es un modelo 3D que el Studio abre."], e_squeezed: ["This model is compressed (Draco or Meshopt). Export it again without compression.", "Este modelo está comprimido (Draco ou Meshopt). Exporte de novo sem compressão.", "Este modelo está comprimido (Draco o Meshopt). Expórtalo de nuevo sin compresión."], e_missing: ["A file is missing: choose the .gltf together with its .bin and pictures.", "Falta um arquivo: escolha o .gltf junto com o .bin e as imagens.", "Falta un archivo: elige el .gltf junto con su .bin y las imágenes."], e_big: ["This model is too big.", "Este modelo é grande demais.", "Este modelo es demasiado grande."], e_empty: ["There is nothing to see in this file.", "Não há nada para ver neste arquivo.", "No hay nada que ver en este archivo."],
+  none: ["Make the first one with the buttons above.", "Crie o primeiro com os botões acima.", "Crea el primero con los botones de arriba."], who: ["character", "personagem", "personaje"], used: ["Actors that wear it go back to their costumes.", "Os atores que usam este personagem voltam às fantasias.", "Los actores que lo usan vuelven a sus disfraces."],
+}
+let STYLES = [["short", ["short", "curto", "corto"]], ["long", ["long", "comprido", "largo"]], ["spiky", ["spiky", "espetado", "de punta"]], ["tail", ["ponytail", "rabo de cavalo", "cola de caballo"]], ["curly", ["curly", "cacheado", "rizado"]], ["buns", ["two buns", "dois coques", "dos moños"]], ["bald", ["none", "careca", "calvo"]]]
+let HATS = [["", ["none", "nenhum", "ninguno"]], ["cap", ["cap", "boné", "gorra"]], ["helmet", ["helmet", "capacete", "casco"]], ["wizard", ["wizard hat", "de mago", "de mago"]], ["crown", ["crown", "coroa", "corona"]], ["straw", ["straw hat", "de palha", "de paja"]], ["police", ["police", "de polícia", "de policía"]], ["hood", ["hood", "capuz", "capucha"]], ["ears", ["cat ears", "orelhas de gato", "orejas de gato"]], ["horns", ["horns", "chifres", "cuernos"]], ["glass", ["space helmet", "de astronauta", "de astronauta"]]]
+let EXTRAS = [["", ["nothing", "nada", "nada"]], ["cape", ["cape", "capa", "capa"]], ["tie", ["tie", "gravata", "corbata"]], ["vest", ["vest", "colete", "chaleco"]], ["pack", ["backpack", "mochila", "mochila"]], ["skirt", ["skirt", "saia", "falda"]], ["robe", ["robe", "túnica", "túnica"]], ["belt", ["belt", "cinto", "cinturón"]], ["gloves", ["gloves", "luvas", "guantes"]]]
+let SKINS = ["#f6d3b3", "#e8b48a", "#c98d5f", "#9a6239", "#6b4226", "#7ab86a", "#8fb7e8"]
+let MARKS = [["", ["none", "nenhum", "ninguno"]], ["star", ["star", "estrela", "estrella"]], ["heart", ["heart", "coração", "corazón"]]]
+
+pub fn model_room(app, start = nil) {
+  once_style()
+  let L = max(0, ["en", "pt", "es"].indexOf(app.lang))
+  let say = k => W[k][L]
+  if app.p.models == nil { app.p.models = [] }
+  let all = () => app.p.models.filter(m => m.robot == nil)
+  var now = all().find(m => m.id == start) ?? all().at(-1)
+  var figure = nil
+  var clip = "idle"
+  var dirty = false
+  let view_box = h("div", {class: "d3-view"})
+  let side = h("div", {class: "d3-side"})
+  let strip = h("div", {class: "d3-forms", role: "toolbar", "aria-label": say("moves")})
+  let ground = Figure(look_for({id: "ground-of-room", joints: [{name: "body", of: "", at: [0, -0.02, 0], parts: [{k: "tube", size: [2.6, 0.04, 2.6], color: "#aeb9cc"}]}]}))
+  let view = View3(view_box, {draw: (w, hh, dt) => {
+    let items = []
+    ground.show(items, 0, 0, 0, 0, 1, {}, nil)
+    if figure != nil {
+      let moving = clip == "walk" or clip == "run"
+      figure.step(dt, {moved: moving ? dt * (clip == "run" ? 7 : 3.4) : 0, speed: moving ? 3 : 0, air: false, wet: false, dt: dt})
+      if not figure.asked and not moving and clip != "idle" { figure.play(clip, true) }
+      figure.show(items, 0, 0, 0, 0, 1, {}, nil)
+    }
+    view.show(items, {shade: 4})
+  }})
+  view.near = 0.8
+  view.most = 24
+  let see_all = () => {
+    let t = figure?.look.h ?? 1.8
+    view.to = [0, t * 0.52, 0]
+    view.far = Math.max(2.2, t * 2.1)
+    view.dir = 205
+    view.tilt = 12
+  }
+  let wear = () => {
+    if now == nil { figure = nil; return nil }
+    now.rev = (now.rev ?? 0) + 1
+    let look = look_for(now)
+    if figure == nil { figure = Figure(look) } else { figure.wear(look) }
+    if clip == "walk" or clip == "run" { figure.auto = ["idle", clip] }
+  }
+  let touch = () => { dirty = true; wear() }
+  let set_clip = c => {
+    clip = c
+    figure?.stop?.()
+    if figure != nil {
+      figure.asked = false
+      figure.auto = c == "walk" or c == "run" ? [c, c] : ["idle", "walk"]
+      if c != "idle" and c != "walk" and c != "run" { figure.play(c, true) }
+    }
+    draw_strip()
+  }
+  let clips_of = () => {
+    let own = figure?.look.clips ?? []
+    if own.length > 0 { return own.map(c => [c.name, c.name]) }
+    if figure?.look.kind == "person" { return ["idle", "walk", "run", "jump", "attack", "wave", "dance", "cheer", "sit", "sleep", "fall", "swim", "push", "nod", "shake", "carry"].map(k => [k, CLIPS[k][0][L]]) }
+    return ["idle", "walk"].map(k => [k, CLIPS[k][0][L]])
+  }
+  let draw_strip = () => strip.replaceChildren(...(now == nil ? [] : clips_of().map(c => {
+    let b = h("button", {type: "button"}, c[1])
+    press(b, c[0] == clip)
+    b.addEventListener("click", () => set_clip(c[0]))
+    return b
+  })))
+  let pick_one = m => {
+    now = m
+    figure = nil
+    clip = "idle"
+    wear()
+    see_all()
+    draw_side()
+    draw_strip()
+  }
+  let put = m => {
+    dirty = true
+    m.id = uid("m")
+    m.rev = 1
+    m.name = unique(m.name, app.p.models.map(q => q.name))
+    app.p.models.push(m)
+    pick_one(m)
+  }
+  let any = l => l[floor(Math.random() * l.length)]
+  let paint = () => "#" + Array.from({length: 3}, () => floor(60 + Math.random() * 180).toString(16).padStart(2, "0")).join("")
+  let random_o = () => {
+    let o = {skin: any(SKINS.slice(0, 5)), hair: any(["#2b1a10", "#4a2f1c", "#8a5a2b", "#d9a441", "#b04a1c", "#7a3fa0", "#2a6fbf"]), style: any(STYLES)[0], shirt: paint(), pants: paint(), shoes: any(["#2b2b34", "#7a4e2a", "#ffffff", "#c8322b"])}
+    if Math.random() < 0.45 { o.hat = any(HATS)[0]; o.hat_color = paint() }
+    if o.hat == "" { o.hat = nil }
+    if Math.random() < 0.5 { let e = any(EXTRAS)[0]; if e != "" { o[e] = paint() } }
+    if Math.random() < 0.2 { o.glasses = true }
+    if Math.random() < 0.3 { o.mark = any(["star", "heart"]); o.mark_color = paint() }
+    return o
+  }
+  let raw = new Map()       # models just opened, to finish again with other choices
+  let hint = h("p", {class: "d3-note", role: "status"})
+  let bring = files => {
+    if files.length == 0 { return nil }
+    hint.textContent = say("opening")
+    let go = async () => {
+      try {
+        let m = await open_model(files)
+        let o = {tall: 1.8, spin: 0, lie: false, cut: m.clips.length == 0 and m.up == "y" and false}
+        let mesh = finish_model(m, o)
+        let made = {name: m.name, mesh: mesh, how: o}
+        hint.textContent = mesh.less ? say("less") : ""
+        put(made)
+        raw.set(made.id, m)
+        draw_side()
+      } catch e {
+        let k = str(e.message ?? e)
+        if not k.startsWith("model:") { console.warn("cordel: model", e) }
+        hint.textContent = say("e_" + (k.startsWith("model:") ? k.slice(6) : "kind"))
+      }
+    }
+    go()
+  }
+  let input = h("input", {type: "file", multiple: "", accept: ".glb,.gltf,.bin,.obj,.mtl,.stl,.ply,.vox,image/*", hidden: ""})
+  input.addEventListener("change", () => { bring([...input.files]); input.value = "" })
+  view_box.addEventListener("dragover", e => e.preventDefault())
+  view_box.addEventListener("drop", e => { e.preventDefault(); bring([...e.dataTransfer.files]) })
+
+  # ---------- the side ----------
+  let person_side = o => {
+    let go = (k, v) => { if v == nil or v == "" { Reflect.deleteProperty(o, k) } else { o[k] = v }; touch() }
+    let extra = EXTRAS.find(e => e[0] != "" and o[e[0]] != nil)?.at(0) ?? ""
+    let skins = h("div", {class: "d3-forms"}, ...SKINS.map(c => {
+      let b = h("button", {type: "button", style: "background:{c};width:32px;height:30px;padding:0", "aria-label": "{say("skin")} {c}"})
+      press(b, o.skin == c)
+      b.addEventListener("click", () => { go("skin", c); draw_side() })
+      return b
+    }))
+    let pick = (list, k, more = nil) => choice_field(say(k), o[k] ?? "", list.map(x => [x[0], x[1][L]]), v => { go(k, v); if more != nil { more() } })
+    return [
+      h("h3", {}, say("body")), skins, color_field(say("skin"), o.skin ?? "#e8b48a", v => go("skin", v)), color_field(say("eyes"), o.eyes ?? "#22222c", v => go("eyes", v)), pick(STYLES, "style"), color_field(say("hair"), o.hair ?? "#4a2f1c", v => go("hair", v)),
+      check_field(say("beard"), o.beard, v => go("beard", v ? true : nil)), check_field(say("glasses"), o.glasses, v => go("glasses", v ? true : nil)), check_field(say("monster"), o.face == "monster", v => go("face", v ? "monster" : nil)), check_field(say("blocky"), o.blocky, v => go("blocky", v ? true : nil)),
+      range_field(say("tall"), round((o.scale ?? 1) * 1.8, 1), 0.6, 5, v => { o.scale = v / 1.8; touch() }, {step: 0.1}),
+      h("h3", {}, say("clothes")), color_field(say("shirt"), o.shirt ?? "#2fa0c8", v => { if o.sleeve != nil { o.sleeve = v }; go("shirt", v) }), check_field(say("sleeve"), o.sleeve != nil, v => go("sleeve", v ? o.shirt ?? "#2fa0c8" : nil)), color_field(say("pants"), o.pants ?? "#3a4a86", v => go("pants", v)), color_field(say("shoes"), o.shoes ?? "#2b2b34", v => go("shoes", v)),
+      pick(HATS, "hat"), color_field(say("hat_color"), o.hat_color ?? "#c8322b", v => go("hat_color", v)),
+      choice_field(say("extra"), extra, EXTRAS.map(x => [x[0], x[1][L]]), v => { for e in EXTRAS { if e[0] != "" { Reflect.deleteProperty(o, e[0]) } }; go(v == "" ? "none" : v, v == "" ? nil : "#c8322b"); draw_side() }),
+      ...(extra == "" ? [] : [color_field(say("extra_color"), o[extra], v => go(extra, v))]), pick(MARKS, "mark"),
+    ]
+  }
+  var many = 8
+  var tilt = 24
+  var shots = 4
+  let use_side = () => {
+    let who = app.now()
+    let give = a => {
+      a.model = now.id
+      a.model_name = now.name
+      if not app.p.ext.includes("folk") { app.p.ext.push("folk") }
+      dirty = true
+    }
+    let out = [h("h3", {}, say("use_")), h("div", {class: "d3-bar"}, button(say("as_new"), "person_add", () => {
+      keep()
+      box.close()
+      let a = blank_actor(now.name, {shapes: [picture(now, 150, 14, 160)]})
+      give(a)
+      app.add_actor(a)
+    }, "main"), ...(who.id != "stage" ? [button(say("as_now").replace("$x", who.name), "accessibility_new", () => { give(who); app.changed({names: true}); draw_side() }, who.model == now.id ? "main" : "")] : [])), h("p", {}, say("hero_tip"))]
+    let bar = button(say("go"), "photo_library", () => {
+      let b = bar.querySelector("span")
+      bar.disabled = true
+      costumes(now, many, tilt, shots, clip == "idle" ? ["idle", "walk"] : [...set(["idle", "walk", clip])], n => { b.textContent = say("making").replace("$n", n) }).then(list => {
+        keep()
+        box.close()
+        let a = blank_actor(now.name)
+        a.costumes = list
+        a.size = 100
+        if not app.p.ext.includes("folk") { app.p.ext.push("folk") }
+        app.add_actor(a)
+      })
+    })
+    out.push(h("h3", {}, say("sides")), h("p", {}, say("sides_about")), choice_field(say("how_many"), many, [[1, "1"], [4, "4"], [8, "8"]], v => { many = Number(v) }), range_field(say("tilt"), tilt, 0, 80, v => { tilt = v }), range_field(say("frames"), shots, 2, 10, v => { shots = v }), bar)
+    return out
+  }
+  # ---------- pictures ----------
+  # The graphics card has no transparent background: the same picture over black and over white tells what is clear.
+  let shoot = (fig, size, dir, up, cam_far, mid) => {
+    let was = [view.cv.width, view.cv.height]
+    view.cv.width = size
+    view.cv.height = size
+    let D = Math.PI / 180
+    let e = [0 - Math.sin(dir * D) * Math.cos(up * D) * cam_far, mid + Math.sin(up * D) * cam_far, Math.cos(dir * D) * Math.cos(up * D) * cam_far]
+    let items = []
+    fig.show(items, 0, 0, 0, 0, 1, {}, nil)
+    let sky = {...sky_for_pictures}
+    let grab = v => {
+      view.lens.draw({cam: {x: e[0], y: e[1], z: e[2], tx: 0, ty: mid, tz: 0, fov: 24, near: 0.1}, sky: sky, far: 400, time: 0, fixed: [], items: items, pics: [], lights: [], shadows: false, focus: [0, 0, 0], shade_size: 4, bare: [v, v, v, 1]})
+      let c = document.createElement("canvas")
+      c.width = size
+      c.height = size
+      let g = c.getContext("2d", {willReadFrequently: true})
+      g.drawImage(view.cv, 0, 0)
+      return [c, g, g.getImageData(0, 0, size, size)]
+    }
+    let [c, g, a] = grab(0)
+    let b = grab(1)[2]
+    for i in range(0, a.data.length, 4) {
+      let clear = Math.max(b.data[i] - a.data[i], b.data[i + 1] - a.data[i + 1], b.data[i + 2] - a.data[i + 2])
+      let op = 255 - clear
+      a.data[i + 3] = op
+      if op > 0 { for k in 0..3 { a.data[i + k] = Math.min(255, a.data[i + k] * 255 / op) } }
+    }
+    g.putImageData(a, 0, 0)
+    view.cv.width = was[0]
+    view.cv.height = was[1]
+    return c
+  }
+  let picture = (m, dir, up, size) => {
+    let f = Figure(look_for(m))
+    let t = f.look.h
+    let c = shoot(f, size * 2, dir, up, Math.max(t, f.look.w * 1.2) * 2.9, t * 0.5)
+    return {k: "image", x: 0, y: 0, w: size, h: size, src: c.toDataURL("image/png")}
+  }
+  let costumes = async (m, n, up, frames, clips, tell) => {
+    let out = []
+    let f = Figure(look_for(m))
+    let t = f.look.h
+    let wide = f.look.w
+    let own = f.look.clips.length > 0
+    let ways = n == 1 ? [nil] : (n == 4 ? [0, 2, 4, 6] : [0, 1, 2, 3, 4, 5, 6, 7])
+    for c in clips {
+      let real = own ? (f.look.clips.find(q => q.name.toLowerCase() == c) ?? f.look.clips.find(q => q.name.toLowerCase().includes(c)) ?? f.look.clips[0]).name : c
+      let secs = own ? f.look.clips.find(q => q.name == real).secs : CLIPS[c]?.at(1) ?? 1
+      let k = c == "idle" ? 1 : frames
+      let word = CLIPS[c] == nil ? c : ({idle: ["idle", "parado", "quieto"]}[c] ?? CLIPS[c][0])[L]
+      for w in ways { for i in 0..k {
+        f.asked = true
+        f.clip = real
+        f.t = (i + 0.0) / k * secs
+        f.phase = (i + 0.0) / k * Math.PI * 2
+        f.fast = c == "run" ? 8 : 3
+        let pic = shoot(f, 240, w == nil ? 150 : 180 - w * 45, up, Math.max(t * 1.12, wide * 1.6) * 2.75, t * 0.5)
+        out.push({id: uid("c"), rev: 0, name: "{word}{w == nil ? "" : "-" + side_name(w, app.lang)}-{i + 1}", art: {shapes: [{k: "image", x: 0, y: 0, w: 120, h: 120, src: pic.toDataURL("image/webp", 0.9)}]}})
+        if out.length % 6 == 0 { tell(out.length); await new Promise(done => setTimeout(() => done(nil), 0)) }
+      } }
+    }
+    return out
+  }
+  let file_side = m => {
+    let r = raw.get(m.id)
+    let again = () => {
+      if r != nil { m.mesh = finish_model(r, m.how) } else {
+        m.mesh.tall = m.how.tall
+      }
+      touch()
+      draw_strip()
+    }
+    let o = m.how
+    let out = []
+    if r != nil {
+      out.push(range_field(say("tall"), o.tall, 0.2, 12, v => { o.tall = v; again(); see_all() }, {step: 0.1}), h("div", {class: "d3-bar"}, button(say("spin"), "rotate_right", () => { o.spin = (o.spin + 1) % 4; again() }), button(say("lie"), "accessibility_new", () => { o.lie = o.lie != true; again() })))
+      if r.clips.length == 0 { out.push(check_field(say("cut"), o.cut, v => { o.cut = v; again(); set_clip(v ? "walk" : "idle") }), h("p", {}, say("cut_tip"))) }
+    }
+    return out
+  }
+  let draw_side = () => {
+    let out = [h("div", {class: "d3-bar"}, button(say("make"), "person_add", () => put({name: say("who"), made: {o: random_o()}}), "main"), button(say("bring"), "upload_file", () => input.click())),
+      choice_field(say("ready"), "", [["", ""], ...GROUPS.slice(0, 5).map(g => ({label: g[1][L], list: keys(FORMS).filter(f => FORMS[f][1] == g[0]).map(f => [f, FORMS[f][0][L]])}))], v => { if v != "" { put({name: FORMS[v][0][L], made: {base: v}}) } }), h("p", {}, say("file_about")), hint, input]
+    let list = all()
+    out.push(h("h3", {}, say("mine")))
+    if list.length == 0 { out.push(h("p", {}, say("none"))) }
+    out.push(h("div", {class: "d3-forms"}, ...list.map(m => {
+      let b = h("button", {type: "button"}, m.name)
+      press(b, m.id == now?.id)
+      b.addEventListener("click", () => pick_one(m))
+      return b
+    })))
+    if now != nil {
+      out.push(text_field(say("name"), now.name, v => { if v.trim() != "" and not app.p.models.some(q => q.id != now.id and q.name == v.trim()) { now.name = v.trim(); dirty = true } }))
+      out.push(h("div", {class: "d3-bar"}, ...(now.made?.o != nil ? [button(say("surprise"), "casino", () => { now.made.o = random_o(); touch(); draw_side() })] : []), button(say("copy"), "content_copy", () => { let c = clone(now); let r = raw.get(now.id); put(c); if r != nil { raw.set(c.id, r) } }), button(say("remove"), "delete", () => app.ed.ask_yes(say("used"), say("remove"), () => {
+        dirty = true
+        for a in app.p.actors { if a.model == now.id { a.model = nil } }
+        app.p.models = app.p.models.filter(q => q.id != now.id)
+        now = nil
+        pick_one(all().at(-1))
+      }))))
+      if now.made?.o != nil { out.push(...person_side(now.made.o)) }
+      if now.made?.base != nil { out.push(color_field(say("color"), now.made.color ?? "#d8413a", v => { now.made.color = v; touch() })) }
+      if now.mesh != nil { out.push(...file_side(now)) }
+      out.push(...use_side())
+    }
+    let at = side.scrollTop
+    side.replaceChildren(...out)
+    side.scrollTop = at
+  }
+  let keep = () => { if dirty { dirty = false; app.changed({names: true}) } }
+  let el = h("div", {class: "d3 d3-two"}, strip, view_box, side)
+  strip.classList.add("d3-bar")
+  var box = nil
+  box = app.ed.dialog(say("title"), el, [], {class: "sd-max d3-win", closed: () => { keep(); view.end() }})
+  if now == nil { put({name: say("who"), made: {o: {skin: "#e8b48a", hair: "#4a2f1c", style: "short", shirt: "#2fa0c8", pants: "#3a4a86"}}}) } else { pick_one(now) }
+  window.room = {view: view, bring: bring, now: () => now, costumes: costumes, picture: picture, put: put}
+  return box
+}
+let sky_for_pictures = sky_at(10.5, false, "normal")

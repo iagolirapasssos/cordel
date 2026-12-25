@@ -74,5 +74,29 @@ pub fn open_mesh(m) {
     }
     return made.get(key)
   }
+  # a still body: its triangles go to the head, arms and legs by where they are, so it walks like the ready ones
+  if m.cut == true and clips.length == 0 { return {w: clamp(m.wide ?? 0.7, 0.3, 1.2), h: m.tall, kind: "person", pic: pic, joints: cut_up(base, m.tall, m.wide ?? 0.7)} }
   return {w: clamp(m.wide ?? 0.7, 0.3, 3), h: m.tall, kind: "mesh", pic: pic, clips: clips.map(c => ({name: c.name, secs: c.secs})), joints: [{name: "body", of: "", at: [0, 0, 0], shape: base, frames: frames}]}
+}
+
+fn cut_up(s, tall, wide) {
+  let [hip, neck, side] = [tall * 0.46, tall * 0.8, wide * 0.27]
+  let at = {body: [0, hip, 0], head: [0, neck, 0], arm_l: [0 - side, tall * 0.74, 0], arm_r: [side, tall * 0.74, 0], leg_l: [0 - wide * 0.12, hip, 0], leg_r: [wide * 0.12, hip, 0]}
+  let own = {body: [], head: [], arm_l: [], arm_r: [], leg_l: [], leg_r: []}
+  for j in range(0, s.idx.length, 3) {
+    let l = [s.idx[j], s.idx[j + 1], s.idx[j + 2]]
+    let x = l.reduce((a, v) => a + s.pos[v * 3], 0.0) / 3
+    let y = l.reduce((a, v) => a + s.pos[v * 3 + 1], 0.0) / 3
+    let name = y > neck ? "head" : (Math.abs(x) > side and y > tall * 0.3 ? (x < 0 ? "arm_l" : "arm_r") : (y < hip ? (x < 0 ? "leg_l" : "leg_r") : "body"))
+    own[name].push(...l)
+  }
+  return keys(own).filter(n => n == "body" or own[n].length > 0).map(n => {
+    let p = at[n]
+    let pos = new Float32Array(s.pos.length)
+    for i in 0..pos.length { pos[i] = s.pos[i] - p[i % 3] }
+    let k = Shape(pos, s.nor, s.col, s.pos.length / 3 < 65536 ? new Uint16(own[n]) : new Uint32(own[n]))
+    k.uv = s.uv
+    let low = n.startsWith("leg") or n == "body"
+    return {name: n, of: low ? "" : "body", at: low ? p : p.map((v, i) => v - at.body[i]), shape: own[n].length == 0 ? nil : k}
+  })
 }

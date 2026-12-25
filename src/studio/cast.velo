@@ -1,6 +1,8 @@
 # The panel at the side: the stage, who is on it, and the scenes.
 use "../cordel/view/el" { h, icon, icon_button }
 use "./looks" { thumb }
+use "./words" { word }
+use "./deep/rooms" { open_room }
 use "./dialogs" as dialogs
 use "../site/common" { remember, recall }
 use "./wardrobe" { new_looks }
@@ -71,6 +73,12 @@ fn drops(app, box, make, fill) {
       if art == nil { app.ed.toast(app.say("bad_file"), "bad") } else { make(art, tidy_name(f.name.replace(RegExp("\\.[a-zA-Z0-9]+$"), ""), "1")) }
     }
   })
+}
+
+fn world_button(app) {
+  let b = h("button", {type: "button", class: "cd-btn small" + (app.scene().world != nil ? " cd--on" : "")}, icon("view_in_ar", 16), h("span", {}, word("world", app.lang)))
+  b.addEventListener("click", () => open_room(app, "deep"))
+  return b
 }
 
 pub fn stage_panel(app, el) {
@@ -202,7 +210,7 @@ pub fn stage_panel(app, el) {
         s.moves = moves.value
         app.changed()
       })
-      props.replaceChildren(h("label", {class: "sd-wname"}, say("scene"), name), ...(app.p.ext.includes("camera") ? [moves] : []))
+      props.replaceChildren(h("label", {class: "sd-wname"}, say("scene"), name), ...(app.p.ext.includes("camera") ? [moves] : []), world_button(app))
       return nil
     }
     let name = h("input", {class: "sd-name", type: "text", value: a.name, maxlength: "40", "aria-label": say("name")})
@@ -322,6 +330,7 @@ pub fn stage_panel(app, el) {
     if app.p.actors.length == 0 { cast.replaceChildren(h("p", {class: "cd-none"}, say("no_actor"))) }
     scenes.replaceChildren(...app.p.scenes.map((s, i) => card(thumb(s, {scene: true, size: app.p.size}), s.name, app.at == "stage" and app.p.scene == i, () => app.show_scene(i), () => [
       {title: s.name}, {label: say("copy_scene"), icon: "content_copy", run: () => app.add_scene(dialogs.copy_scene(s))},
+      {label: say("world"), icon: "view_in_ar", run: () => { app.show_scene(i); open_room(app, "deep") }},
       {line: true},
       {label: say("drop_scene"), icon: "delete", danger: true, off: app.p.scenes.length < 2, run: () => app.drop_scene(s)},
     ], true, {i: i, list: "scene", copy: () => app.add_scene(dialogs.copy_scene(s)), drop: app.p.scenes.length < 2 ? nil : () => app.drop_scene(s), move: (from, to) => {

@@ -1,0 +1,231 @@
+# The robot room: parts with names, where each one is held, how it turns, which are wheels and which are sensors.
+use "../../cordel/view/el" { h, icon, icon_button }
+use "../../cordel/core/util" { uid, clone }
+use "../project" { blank_actor, unique }
+use "./view3" { View3 }
+use "./fields" { number_field, range_field, text_field, color_field, choice_field, check_field, button, press, once_style }
+use "../../stage/deep/robots" { ROBOTS, SENSORS, PART_KINDS, robot_form }
+use "../../stage/deep/figure" { Figure, look_for }
+use "../../stage/deep/parts" { join }
+use "../../stage/deep/mat" { trs }
+
+let W = {
+  title: ["3D robots", "Robôs 3D", "Robots 3D"], new_: ["New from...", "Novo a partir de...", "Nuevo a partir de..."], mine: ["Mine", "Meus", "Míos"], none: ["Start with a ready robot and change its parts.", "Comece com um robô pronto e mude as peças.", "Empieza con un robot listo y cambia sus piezas."], name: ["Name", "Nome", "Nombre"], copy: ["Duplicate", "Duplicar", "Duplicar"], remove: ["Delete", "Apagar", "Borrar"], used: ["Delete this robot?", "Apagar este robô?", "¿Borrar este robot?"],
+  parts: ["Parts", "Peças", "Piezas"], add: ["Add a part", "Pôr uma peça", "Agregar una pieza"], kind: ["Form", "Forma", "Forma"], of: ["Held by", "Presa em", "Sujeta a"], nothing: ["nothing: it is the body", "nada: é o corpo", "nada: es el cuerpo"], place: ["Where (from the part that holds it)", "Onde (a partir da peça que segura)", "Dónde (desde la pieza que la sujeta)"], size: ["Size", "Tamanho", "Tamaño"], pivot: ["Turns around (-0.5 to 0.5)", "Gira em torno de (-0,5 a 0,5)", "Gira alrededor de (-0,5 a 0,5)"], turn: ["Turned at the start", "Giro no início", "Giro al inicio"], color: ["Color", "Cor", "Color"],
+  wheel: ["Wheel with a motor", "Roda com motor", "Rueda con motor"], no: ["no", "não", "no"], left: ["left", "esquerda", "izquierda"], right: ["right", "direita", "derecha"], sensor: ["Sensor", "Sensor", "Sensor"], range: ["Feels up to (blocks)", "Alcance (blocos)", "Alcance (bloques)"], part: ["part", "peça", "pieza"], tip: ["Click a part to choose it and drag to move it. The names of the parts appear in the blocks.", "Clique em uma peça para escolher e arraste para mover. Os nomes das peças aparecem nos blocos.", "Haz clic en una pieza para elegirla y arrastra para moverla. Los nombres de las piezas aparecen en los bloques."],
+  as_new: ["New robot actor", "Novo ator robô", "Nuevo actor robot"], as_now: ["Give it to \"$x\"", "Pôr em \"$x\"", "Ponérselo a \"$x\""], robot: ["robot", "robô", "robot"], try_: ["Move the joints", "Mexer as juntas", "Mover las juntas"], round: ["To a grid of 0.05", "Grade de 0,05", "Cuadrícula de 0,05"],
+}
+let FULL = join([{k: "box", size: [1, 1, 1], color: "#ffffff", tint: true}])
+
+pub fn robot_room(app, start = nil) {
+  once_style()
+  let L = max(0, ["en", "pt", "es"].indexOf(app.lang))
+  let say = k => W[k][L]
+  if app.p.models == nil { app.p.models = [] }
+  let all = () => app.p.models.filter(m => m.robot != nil)
+  var now = all().find(m => m.id == start) ?? all().at(-1)
+  var part = nil
+  var figure = nil
+  var dirty = false
+  var alive = false
+  var t = 0.0
+  let view_box = h("div", {class: "d3-view"})
+  let side = h("div", {class: "d3-side"})
+  let ground = Figure(look_for({id: "ground-of-robots", joints: [{name: "body", of: "", at: [0, -0.02, 0], parts: [{k: "box", size: [6, 0.04, 6], color: "#b9c4d6", look: "check"}]}]}))
+  var held = nil
+  let place_of = q => {
+    let up = now.robot.parts.find(x => x.id == q.of)
+    let a = up == nil ? [0, 0, 0] : place_of(up)
+    return q.at.map((v, i) => v + a[i])
+  }
+  # the part that is under the finger: a ball around each one is enough
+  let under = l => {
+    if figure == nil or l == nil { return nil }
+    var best = nil
+    for q in now.robot.parts {
+      let i = figure.look.joints.findIndex(j => j.name == q.id)
+      let m = figure.mats[i]
+      let v = q.pivot ?? [0, 0, 0]
+      let o = [0, 1, 2].map(k => 0 - v[k] * q.size[k])
+      let c = [0, 1, 2].map(k => m[k] * o[0] + m[4 + k] * o[1] + m[8 + k] * o[2] + m[12 + k])
+      let w = c.map((x, k) => x - l.o[k])
+      let far = w[0] * l.d[0] + w[1] * l.d[1] + w[2] * l.d[2]
+      let off = Math.hypot(...w.map((x, k) => x - l.d[k] * far))
+      # inside the box of the part, seen from the line
+      let r = Math.max(0.09, Math.hypot(...q.size) * 0.36)
+      if off < r and far > 0 { let score = off / r + far * 0.12; if best == nil or score < best.score { best = {score: score, q: q, far: far} } }
+    }
+    return best
+  }
+  let view = View3(view_box, {
+    down: (l, e) => {
+      let hit = under(l)
+      if hit == nil { return false }
+      part = hit.q
+      held = {far: hit.far, at: part.at.slice(), from: l.o.map((v, i) => v + l.d[i] * hit.far)}
+      draw_side()
+      return true
+    },
+    move: (l, e) => {
+      if held == nil or l == nil { return nil }
+      let to = l.o.map((v, i) => v + l.d[i] * held.far)
+      # parts move over the wall that the camera sees best
+      let a = ((view.dir % 180) + 180) % 180
+      let front = a < 45 or a > 135
+      let top = Math.abs(view.tilt) > 60
+      let go = [front or top, not top, not front or top]
+      part.at = held.at.map((v, i) => go[i] ? round((v + to[i] - held.from[i]) * 20) / 20 : v)
+      touch()
+    },
+    up: () => { if held != nil { held = nil; draw_side() } },
+    key: k => { if k == "delete" { drop_part() } },
+    draw: (w, hh, dt) => {
+      let items = []
+      ground.show(items, 0, 0, 0, 0, 1, {}, nil)
+      if figure != nil {
+        t += dt
+        figure.by_hand = new Map()
+        if alive { for i, q in now.robot.parts { if q.of != "" {
+          let s = Math.sin(t * 1.6 + i) * 24
+          figure.by_hand.set(q.id, q.wheel != nil ? {rx: 0 - t * 220, ry: 0, rz: 0} : (q.kind == "ring" or q.id.startsWith("prop") ? {rx: 0, ry: t * 900, rz: 0} : (q.pivot != nil ? {rx: s, ry: 0, rz: 0} : {rx: 0, ry: 0, rz: 0})))
+        } } }
+        figure.show(items, 0, 0, 0, 0, 1, {}, nil)
+        if part != nil {
+          let i = figure.look.joints.findIndex(j => j.name == part.id)
+          if i >= 0 {
+            let v = part.pivot ?? [0, 0, 0]
+            let m = figure.mats[i]
+            let o = new Float32Array(m)
+            let s = part.size.map(x => x + 0.05)
+            let c = [0, 1, 2].map(k => 0 - v[k] * part.size[k])
+            for k in 0..3 {
+              o[12 + k] = m[12 + k] + m[k] * c[0] + m[4 + k] * c[1] + m[8 + k] * c[2]
+              o[k] = m[k] * s[0]
+              o[4 + k] = m[4 + k] * s[1]
+              o[8 + k] = m[8 + k] * s[2]
+            }
+            items.push({s: FULL, m: o, tint: [0.45, 0.35, 0.9], glow: 1, op: 0.32, shade: false})
+          }
+        }
+      }
+      view.show(items, {shade: 4})
+    },
+  })
+  view.near = 0.8
+  view.most = 24
+  let wear = () => {
+    if now == nil { figure = nil; return nil }
+    now.rev = (now.rev ?? 0) + 1
+    figure = Figure(look_for(now))
+  }
+  let touch = () => { dirty = true; wear() }
+  let see_all = () => {
+    let f = figure?.look
+    view.to = [0, (f?.h ?? 1) * 0.5, 0]
+    view.far = Math.max(2.4, (f?.h ?? 1) * 2.4)
+    view.dir = 215
+    view.tilt = 18
+  }
+  let pick_one = m => { now = m; part = nil; wear(); see_all(); draw_side() }
+  let put = m => {
+    dirty = true
+    m.id = uid("m")
+    m.rev = 1
+    m.name = unique(m.name, app.p.models.map(q => q.name))
+    app.p.models.push(m)
+    pick_one(m)
+  }
+  # a ready robot with the names in the language of the project
+  let from_ready = r => {
+    let c = clone({parts: r.parts, flies: r.flies, still: r.still})
+    for q in c.parts { if is_list(q.name) { q.name = q.name[L] } }
+    return {name: r.names[L], robot: c}
+  }
+  let below = id => [id, ...now.robot.parts.filter(q => q.of == id).flatMap(q => below(q.id))]
+  let drop_part = () => {
+    if part == nil or now.robot.parts.length < 2 or part.of == "" { return nil }
+    let gone = below(part.id)
+    now.robot.parts = now.robot.parts.filter(q => not gone.includes(q.id))
+    part = nil
+    touch()
+    draw_side()
+  }
+  let three = (title, k, usual, o = {}) => [h("h3", {}, title), h("div", {class: "d3-three"}, ...["x", "y", "z"].map((a, i) => number_field(a, (part[k] ?? usual)[i], v => { if part[k] == nil { part[k] = usual.slice() }; part[k][i] = v; touch() }, {step: 0.05, ...o})))]
+  let part_side = () => {
+    let q = part
+    let gone = below(q.id)
+    let out = [text_field(say("name"), q.name, v => { if v.trim() != "" { q.name = v.trim(); dirty = true } }), choice_field(say("kind"), q.kind, PART_KINDS.map(k => [k[0], k[1][L]]), v => { q.kind = v; touch() })]
+    if q.of != "" { out.push(choice_field(say("of"), q.of, now.robot.parts.filter(x => not gone.includes(x.id)).map(x => [x.id, x.name]), v => {
+      # it stays where it was, held by another one
+      let was = place_of(q)
+      q.of = v
+      let up = place_of(now.robot.parts.find(x => x.id == v))
+      q.at = was.map((n, i) => round(n - up[i], 3))
+      touch()
+      draw_side()
+    })) }
+    out.push(color_field(say("color"), q.color, v => { q.color = v; touch() }), ...three(say("place"), "at", [0, 0, 0]), ...three(say("size"), "size", [0.3, 0.3, 0.3], {min: 0.02, max: 8}), ...three(say("turn"), "turn", [0, 0, 0], {step: 5}), ...three(say("pivot"), "pivot", [0, 0, 0], {min: -0.5, max: 0.5, step: 0.1}))
+    out.push(choice_field(say("wheel"), q.wheel ?? "", [["", say("no")], ["l", say("left")], ["r", say("right")]], v => { q.wheel = v == "" ? nil : v; touch() }))
+    out.push(choice_field(say("sensor"), q.sensor ?? "", [["", say("no")], ...SENSORS.map(s => [s[0], s[1][L]])], v => { q.sensor = v == "" ? nil : v; if ["distance", "laser"].includes(v) { q.range = q.range ?? 10 }; touch(); draw_side() }))
+    if ["distance", "laser"].includes(q.sensor ?? "") { out.push(number_field(say("range"), q.range ?? 10, v => { q.range = v; dirty = true }, {min: 1, max: 60})) }
+    if q.of != "" { out.push(button(say("remove"), "delete", drop_part)) }
+    return out
+  }
+  let draw_side = () => {
+    let out = [choice_field(say("new_"), "", [["", ""], ...ROBOTS.map(r => [r.id, r.names[L]])], v => { if v != "" { put(from_ready(ROBOTS.find(r => r.id == v))) } })]
+    let list = all()
+    if list.length == 0 { out.push(h("p", {}, say("none"))) } else {
+      out.push(h("h3", {}, say("mine")), h("div", {class: "d3-forms"}, ...list.map(m => {
+        let b = h("button", {type: "button"}, m.name)
+        press(b, m.id == now?.id)
+        b.addEventListener("click", () => pick_one(m))
+        return b
+      })))
+    }
+    if now != nil {
+      let who = app.now()
+      let give = a => {
+        a.model = now.id
+        a.model_name = now.name
+        dirty = true
+        if not app.p.ext.includes("bot") { app.p.ext.push("bot") }
+      }
+      out.push(text_field(say("name"), now.name, v => { if v.trim() != "" and not app.p.models.some(q => q.id != now.id and q.name == v.trim()) { now.name = v.trim(); dirty = true } }),
+        h("div", {class: "d3-bar"}, button(say("as_new"), "smart_toy", () => { keep(); box.close(); let a = blank_actor(now.name); a.visible = true; give(a); app.add_actor(a) }, "main"), ...(who.id != "stage" ? [button(say("as_now").replace("$x", who.name), "accessibility_new", () => { give(who); app.changed({names: true}); draw_side() })] : []), button(say("copy"), "content_copy", () => put(clone(now))), button(say("remove"), "delete", () => app.ed.ask_yes(say("used"), say("remove"), () => {
+          dirty = true
+          for a in app.p.actors { if a.model == now.id { a.model = nil } }
+          app.p.models = app.p.models.filter(q => q.id != now.id)
+          now = nil
+          pick_one(all().at(-1))
+        }))), check_field(say("try_"), alive, v => { alive = v }), h("p", {}, say("tip")), h("h3", {}, say("parts")))
+      let rows = []
+      let dig = (of, deep) => { for q in now.robot.parts.filter(x => x.of == of) {
+        let b = h("button", {type: "button", style: "padding-inline-start:{8 + deep * 13}px"}, h("span", {}, q.name), h("small", {}, q.wheel != nil ? say(q.wheel == "l" ? "left" : "right") : SENSORS.find(s => s[0] == q.sensor)?.at(1).at(L) ?? ""))
+        press(b, Object.is(q, part))
+        b.addEventListener("click", () => { part = q; draw_side() })
+        rows.push(b)
+        dig(q.id, deep + 1)
+      } }
+      dig("", 0)
+      out.push(h("div", {class: "d3-list"}, ...rows), button(say("add"), "add", () => {
+        let up = part ?? now.robot.parts.find(q => q.of == "")
+        let q = {id: uid("q"), name: "{say("part")} {now.robot.parts.length + 1}", kind: "box", of: up.id, at: [0, round(up.size[1] / 2 + 0.15, 2), 0], size: [0.3, 0.3, 0.3], color: "#f59e0b"}
+        now.robot.parts.push(q)
+        part = q
+        touch()
+        draw_side()
+      }))
+      if part != nil { out.push(...part_side()) }
+    }
+    let at = side.scrollTop
+    side.replaceChildren(...out)
+    side.scrollTop = at
+  }
+  let keep = () => { if dirty { dirty = false; app.changed({names: true}) } }
+  let el = h("div", {class: "d3 d3-two"}, view_box, side)
+  var box = nil
+  box = app.ed.dialog(say("title"), el, [], {class: "sd-max d3-win", closed: () => { keep(); view.end() }})
+  if now == nil { put(from_ready(ROBOTS[0])) } else { pick_one(now) }
+  window.room = {view: view, now: () => now, put: put, part: () => part}
+  return box
+}

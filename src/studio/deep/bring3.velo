@@ -1,0 +1,507 @@
+# Opens 3D models from files: .glb, .gltf, .obj, .stl, .ply and .vox. Everything is read here, in Velo, and nothing leaves the browser.
+# A model comes out as {parts: [{pos, nor, uv, col, idx, tex}], clips: [{name, secs, frames: [[pos of each part]]}], pics: [Image], up: "y" | "z"}
+use "../../stage/deep/lists" { Int8, Uint16, Uint32 }
+use "../../stage/deep/model" { to_text, pack_places }
+
+let MOST = 45000          # corners that a model can have
+let bad = why => Error("model:" + why)
+let DV = b => Reflect.construct(globalThis.DataView, b)
+fn mat_mul(a: any, b: any) {
+  let o = new Float64Array(16)
+  for c in 0..4 { for r in 0..4 { o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3] } }
+  return o
+}
+# move, turn (as four numbers) and size
+fn mat_of(t: any, q: any, s: any) {
+  let [x, y, z, w] = [q[0], q[1], q[2], q[3]]
+  return new Float64Array([(1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0, 2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0, 2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0, t[0], t[1], t[2], 1])
+}
+let KINDS = {"5120": [1, "getInt8", 127], "5121": [1, "getUint8", 255], "5122": [2, "getInt16", 32767], "5123": [2, "getUint16", 65535], "5125": [4, "getUint32", 1], "5126": [4, "getFloat32", 1]}
+let WIDE = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16}
+
+fn load_pic(src) = new Promise((done, fail) => {
+  let i = new window.Image()
+  i.onload = () => done(i)
+  i.onerror = () => done(nil)
+  i.src = src
+})
+# files: other files that came together (.bin and pictures of a .gltf): {name: bytes}
+async fn read_gltf(j, bin, files) {
+  if (j.extensionsRequired ?? []).some(e => ["KHR_draco_mesh_compression", "EXT_meshopt_compression"].includes(e)) { throw bad("squeezed") }
+  let near = u => {
+    let n = window.decodeURIComponent(str(u)).split("/").at(-1).toLowerCase()
+    let k = keys(files ?? {}).find(f => f.toLowerCase() == n)
+    return k == nil ? nil : files[k]
+  }
+  let raw = u => {
+    if str(u).startsWith("data:") {
+      let s = window.atob(u.slice(u.indexOf(",") + 1))
+      let b = new Uint8Array(s.length)
+      for i in 0..s.length { b[i] = s.charCodeAt(i) }
+      return b
+    }
+    return near(u)
+  }
+  let buffers = (j.buffers ?? []).map((b, i) => b.uri == nil ? bin : raw(b.uri))
+  if buffers.some(b => b == nil) { throw bad("missing") }
+  let view = i => {
+    let v = j.bufferViews[i]
+    let b = buffers[v.buffer]
+    return {b: b, at: b.byteOffset + (v.byteOffset ?? 0), len: v.byteLength, step: v.byteStride}
+  }
+  # numbers of an accessor as decimals
+  let read = i => {
+    let a = j.accessors[i]
+    let n = WIDE[a.type]
+    let [size, how, top] = KINDS[str(a.componentType)]
+    let out = new Float64Array(a.count * n)
+    let fill = (acc, count, put) => {
+      let v = view(acc.bufferView)
+      let d = DV([v.b.buffer])
+      let step = v.step ?? size * n
+      let from = v.at + (acc.byteOffset ?? 0)
+      for k in 0..count { put(k, c => Reflect.get(d, how).call(d, from + k * step + c * size, true) / (a.normalized == true ? top : 1)) }
+    }
+    if a.bufferView != nil { fill(a, a.count, (k, g) => { for c in 0..n { out[k * n + c] = g(c) } }) }
+    if a.sparse != nil {
+      let q = a.sparse
+      let [s2, h2] = KINDS[str(q.indices.componentType)]
+      let v = view(q.indices.bufferView)
+      let d = DV([v.b.buffer])
+      fill(q.values, q.count, (k, g) => { let w = Reflect.get(d, h2).call(d, v.at + (q.indices.byteOffset ?? 0) + k * s2, true); for c in 0..n { out[w * n + c] = g(c) } })
+    }
+    return out
+  }
+  let nodes = j.nodes ?? []
+  let up = nodes.map(x => -1)
+  nodes.forEach((x, i) => { for c in x.children ?? [] { up[c] = i } })
+  let rest = nodes.map(x => ({t: x.translation ?? [0, 0, 0], q: x.rotation ?? [0, 0, 0, 1], s: x.scale ?? [1, 1, 1], m: x.matrix}))
+  let places = now => {
+    let out = nodes.map(x => nil)
+    let get = i => {
+      if out[i] == nil {
+        let r = now[i]
+        let own = r.m != nil ? new Float64Array(r.m) : mat_of(r.t, r.q, r.s)
+        out[i] = up[i] < 0 ? own : mat_mul(get(up[i]), own)
+      }
+      return out[i]
+    }
+    for i in 0..nodes.length { get(i) }
+    return out
+  }
+  # ---------- pictures ----------
+  let pics = []
+  for m in j.images ?? [] {
+    var b = nil
+    var kind = m.mimeType ?? "image/png"
+    if m.bufferView != nil { let v = view(m.bufferView); b = v.b.slice(v.at - v.b.byteOffset, v.at - v.b.byteOffset + v.len) } else if m.uri != nil { b = raw(m.uri); if RegExp("\\.jpe?g", "i").test(str(m.uri).slice(0, 60)) or str(m.uri).startsWith("data:image/jpeg") { kind = "image/jpeg" } }
+    if b == nil { pics.push(nil); continue }
+    let url = window.URL.createObjectURL(new Blob([b], {type: kind}))
+    pics.push(await load_pic(url))
+    window.URL.revokeObjectURL(url)
+  }
+  # ---------- drawings ----------
+  let parts = []
+  let live = set()
+  let dig = i => { live.add(i); for c in nodes[i].children ?? [] { dig(c) } }
+  for i in (j.scenes?.at(j.scene ?? 0)?.nodes ?? nodes.map((x, i) => i).filter(i => up[i] < 0)) { dig(i) }
+  let base = places(rest)
+  nodes.forEach((x, i) => {
+    if x.mesh == nil or not live.has(i) { return nil }
+    for p in j.meshes[x.mesh].primitives {
+      if (p.mode ?? 4) != 4 or p.attributes.POSITION == nil { continue }
+      let pos = read(p.attributes.POSITION)
+      let n = pos.length / 3
+      let mat = j.materials?.at(p.material ?? -1) ?? {}
+      let pbr = p.material == nil ? {} : mat.pbrMetallicRoughness ?? mat.extensions?.KHR_materials_pbrSpecularGlossiness ?? {}
+      let f = pbr.baseColorFactor ?? pbr.diffuseFactor ?? [1, 1, 1, 1]
+      let tex = pbr.baseColorTexture ?? pbr.diffuseTexture
+      let col = new Float32Array(n * 3)
+      let own = p.attributes.COLOR_0 == nil ? nil : read(p.attributes.COLOR_0)
+      let wide = own == nil ? 3 : own.length / n
+      for k in 0..n { for c in 0..3 { col[k * 3 + c] = f[c] * (own == nil ? 1 : own[k * wide + c]) } }
+      let where = p.attributes["TEXCOORD_{tex?.texCoord ?? 0}"]
+      parts.push({node: i, skin: x.skin, pos: pos, uv: where == nil ? nil : read(where), col: col, line: true, tex: tex == nil or where == nil ? nil : j.textures[tex.index].source ?? j.textures[tex.index].extensions?.EXT_texture_webp?.source,
+        idx: p.indices == nil ? Array.from({length: n}, (u, k) => k) : Array.from(read(p.indices)), joints: p.attributes.JOINTS_0 == nil ? nil : read(p.attributes.JOINTS_0), weights: p.attributes.WEIGHTS_0 == nil ? nil : read(p.attributes.WEIGHTS_0)})
+    }
+  })
+  if parts.length == 0 { throw bad("empty") }
+  let skins = (j.skins ?? []).map(s => ({joints: s.joints, back: s.inverseBindMatrices == nil ? nil : read(s.inverseBindMatrices)}))
+  let put = (part, at) => {
+    let n = part.pos.length
+    let out = new Float32Array(n)
+    let skin = part.skin == nil or part.joints == nil ? nil : skins[part.skin]
+    let go = (m: any, i, k) => {
+      let [x, y, z] = [part.pos[i], part.pos[i + 1], part.pos[i + 2]]
+      out[i] += (m[0] * x + m[4] * y + m[8] * z + m[12]) * k
+      out[i + 1] += (m[1] * x + m[5] * y + m[9] * z + m[13]) * k
+      out[i + 2] += (m[2] * x + m[6] * y + m[10] * z + m[14]) * k
+    }
+    if skin == nil { for i in range(0, n, 3) { go(at[part.node], i, 1) } } else {
+      let ms = skin.joints.map((q, k) => skin.back == nil ? at[q] : mat_mul(at[q], skin.back.subarray(k * 16, k * 16 + 16)))
+      for v in 0..n / 3 {
+        let w = part.weights
+        let all = w[v * 4] + w[v * 4 + 1] + w[v * 4 + 2] + w[v * 4 + 3]
+        for c in 0..4 { let k = w[v * 4 + c]; if k > 0 { go(ms[part.joints[v * 4 + c]], v * 3, k / all) } }
+      }
+    }
+    return out
+  }
+  # ---------- movements ----------
+  let clips = []
+  let corners = parts.reduce((a, p) => a + p.pos.length / 3, 0)
+  let many_clips = corners > 20000 ? 3 : 10
+  for a in (j.animations ?? []).slice(0, many_clips) {
+    let runs = a.channels.filter(c => c.target.node != nil and ["translation", "rotation", "scale"].includes(c.target.path)).map(c => {
+      let s = a.samplers[c.sampler]
+      return {node: c.target.node, path: c.target.path, times: read(s.input), vals: read(s.output), how: s.interpolation ?? "LINEAR"}
+    })
+    if runs.length == 0 { continue }
+    let secs = Math.max(0.1, ...runs.map(r => r.times.at(-1)))
+    let many = clamp(Math.ceil(Math.min(secs, 4) * 12), 2, corners > 8000 ? 16 : 30)
+    let frames = []
+    for f in 0..many {
+      let t = (f + 0.0) / many * secs
+      let now = rest.map(r => ({...r}))
+      for r in runs {
+        let ts = r.times
+        var i = 0
+        while i < ts.length - 2 and ts[i + 1] <= t { i += 1 }
+        let e = Math.min(i + 1, ts.length - 1)
+        let k = ts[e] == ts[i] or r.how == "STEP" ? 0 : clamp((t - ts[i]) / (ts[e] - ts[i]), 0, 1)
+        let n = r.path == "rotation" ? 4 : 3
+        # curves keep three values for each time: the one in the middle is the place
+        let [step, more] = r.how == "CUBICSPLINE" ? [n * 3, n] : [n, 0]
+        let A = Array.from(r.vals.subarray(i * step + more, i * step + more + n))
+        let B = Array.from(r.vals.subarray(e * step + more, e * step + more + n))
+        var v = A.map((x, c) => x + (B[c] - x) * k)
+        if n == 4 {
+          let same = A.reduce((s, x, c) => s + x * B[c], 0) < 0 ? -1 : 1
+          v = A.map((x, c) => x * (1 - k) + B[c] * same * k)
+          let l = Math.hypot(...v)
+          v = v.map(x => x / (l == 0 ? 1 : l))
+        }
+        let q = now[r.node]
+        q.m = nil
+        if r.path == "translation" { q.t = v } else if n == 4 { q.q = v } else { q.s = v }
+      }
+      let at = places(now)
+      frames.push(parts.map(p => put(p, at)))
+    }
+    clips.push({name: str(a.name ?? "clip {clips.length + 1}").split("|").at(-1).slice(0, 40), secs: secs, frames: frames})
+  }
+  for p in parts { p.pos = put(p, base) }
+  return {parts: parts, clips: clips, pics: pics, up: "y", front: 1}
+}
+
+fn read_obj(text, files) {
+  let V = []
+  let T = []
+  let mats = {}
+  # the colors of the .mtl file that came together
+  for n in keys(files ?? {}) { if n.toLowerCase().endsWith(".mtl") {
+    var m = nil
+    for l in Reflect.construct(window.TextDecoder, []).decode(files[n]).split("\n") {
+      let w = l.trim().split(RegExp("\\s+"))
+      if w[0] == "newmtl" { m = {}; mats[w.slice(1).join(" ")] = m }
+      if m != nil and w[0] == "Kd" { m.color = w.slice(1, 4).map(Number) }
+      if m != nil and w[0] == "map_Kd" { m.pic = w.slice(1).join(" ").split(RegExp("[/\\\\]")).at(-1) }
+    }
+  } }
+  let groups = {}
+  var g = nil
+  let open_ = name => { if groups[name] == nil { groups[name] = {pos: [], uv: [], col: [], idx: [], mat: mats[name]} }; g = groups[name] }
+  open_("")
+  for line in text.split("\n") {
+    let w = line.trim().split(RegExp("\\s+"))
+    let k = w[0]
+    if k == "v" { V.push(w.slice(1).map(Number)) }
+    else if k == "vt" { T.push([Number(w[1]), 1 - Number(w.at(2) ?? 0)]) }
+    else if k == "usemtl" { open_(w.slice(1).join(" ")) }
+    else if k == "f" {
+      let c = w.slice(1).map(q => { let l = q.split("/").map(Number); return [l[0] < 0 ? V.length + l[0] : l[0] - 1, l.at(1) == nil or l[1] == 0 or Number.isNaN(l[1]) ? -1 : (l[1] < 0 ? T.length + l[1] : l[1] - 1)] }).filter(q => V.at(q[0]) != nil)
+      for i in 1..c.length - 1 { for q in [c[0], c[i], c[i + 1]] {
+        let v = V[q[0]]
+        g.idx.push(g.pos.length / 3)
+        g.pos.push(v[0], v[1], v[2])
+        g.uv.push(...(q[1] < 0 ? [0, 0] : T.at(q[1]) ?? [0, 0]))
+        g.col.push(...(v.length >= 6 ? v.slice(3, 6) : g.mat?.color ?? [0.8, 0.8, 0.82]))
+      } }
+      if g.idx.length > 900000 { throw bad("big") }
+    }
+  }
+  let list = values(groups).filter(q => q.idx.length > 0)
+  if list.length == 0 { throw bad("empty") }
+  return {parts: list.map(q => ({pos: new Float32Array(q.pos), uv: new Float32Array(q.uv), col: new Float32Array(q.mat?.pic != nil ? q.col.map(v => 1) : q.col), idx: q.idx, want: q.mat?.pic})), clips: [], pics: [], up: "y", front: 1}
+}
+fn plain_mesh(pos, col, up) = {parts: [{pos: new Float32Array(pos), uv: nil, col: new Float32Array(col), idx: Array.from({length: pos.length / 3}, (u, i) => i)}], clips: [], pics: [], up: up, front: 1}
+fn read_stl(b) {
+  let d = DV([b.buffer, b.byteOffset, b.byteLength])
+  let n = b.length > 84 ? d.getUint32(80, true) : 0
+  let pos = []
+  if b.length == 84 + n * 50 {
+    if n > 300000 { throw bad("big") }
+    for i in 0..n { for c in 0..9 { pos.push(d.getFloat32(84 + i * 50 + 12 + c * 4, true)) } }
+  } else {
+    for m in Reflect.construct(window.TextDecoder, []).decode(b).matchAll(RegExp("vertex\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)", "g")) { pos.push(Number(m[1]), Number(m[2]), Number(m[3])) }
+  }
+  if pos.length < 9 { throw bad("empty") }
+  return plain_mesh(pos, pos.map((v, i) => [0.62, 0.68, 0.76][i % 3]), "z")
+}
+fn read_ply(b) {
+  let start = Reflect.construct(window.TextDecoder, []).decode(b.subarray(0, 6000))
+  let stop = start.indexOf("end_header")
+  if stop < 0 { throw bad("kind") }
+  let from = start.indexOf("\n", stop) + 1
+  let head = start.slice(0, stop).split("\n").map(l => l.trim().split(RegExp("\\s+")))
+  let how = head.find(l => l[0] == "format")?.at(1) ?? "ascii"
+  let els = []
+  for l in head {
+    if l[0] == "element" { els.push({name: l[1], n: Number(l[2]), props: []}) }
+    if l[0] == "property" and els.length > 0 { els.at(-1).props.push(l[1] == "list" ? {list: [l[2], l[3]], name: l[4]} : {kind: l[1], name: l[2]}) }
+  }
+  let R = {char: [1, "getInt8"], int8: [1, "getInt8"], uchar: [1, "getUint8"], uint8: [1, "getUint8"], short: [2, "getInt16"], int16: [2, "getInt16"], ushort: [2, "getUint16"], uint16: [2, "getUint16"], int: [4, "getInt32"], int32: [4, "getInt32"], uint: [4, "getUint32"], uint32: [4, "getUint32"], float: [4, "getFloat32"], float32: [4, "getFloat32"], double: [8, "getFloat64"], float64: [8, "getFloat64"]}
+  let d = DV([b.buffer, b.byteOffset, b.byteLength])
+  var at = from
+  let words = how == "ascii" ? Reflect.construct(window.TextDecoder, []).decode(b.subarray(from)).trim().split(RegExp("\\s+")) : nil
+  var wi = 0
+  let next = kind => {
+    if words != nil { wi += 1; return Number(words[wi - 1]) }
+    let [s, f] = R[kind]
+    let v = Reflect.get(d, f).call(d, at, how == "binary_little_endian")
+    at += s
+    return v
+  }
+  let V = []
+  let pos = []
+  let col = []
+  for e in els { for i in 0..e.n {
+    let o = {}
+    for p in e.props { if p.list != nil { let n = next(p.list[0]); o[p.name] = Array.from({length: n}, () => next(p.list[1])) } else { o[p.name] = next(p.kind) } }
+    if e.name == "vertex" { V.push(o) }
+    if e.name == "face" {
+      let f = o.vertex_indices ?? o.vertex_index ?? []
+      for k in 1..f.length - 1 { for q in [f[0], f[k], f[k + 1]] {
+        let v = V[q]
+        pos.push(v.x, v.y, v.z)
+        col.push(...(v.red == nil ? [0.7, 0.72, 0.78] : [v.red / 255, v.green / 255, v.blue / 255]))
+      } }
+    }
+  } }
+  if pos.length < 9 { throw bad("empty") }
+  return plain_mesh(pos, col, "z")
+}
+# Blocks painted in MagicaVoxel: only the faces that somebody can see.
+fn read_vox(b) {
+  let d = DV([b.buffer, b.byteOffset, b.byteLength])
+  if String.fromCharCode(...b.subarray(0, 4)) != "VOX " { throw bad("kind") }
+  var at = 8
+  let boxes = []
+  var pal = nil
+  var size = [1, 1, 1]
+  while at < b.length - 11 {
+    let id = String.fromCharCode(...b.subarray(at, at + 4))
+    let len = d.getUint32(at + 4, true)
+    let c = at + 12
+    if id == "MAIN" { at = c; continue }
+    if id == "SIZE" { size = [0, 4, 8].map(k => d.getUint32(c + k, true)) }
+    if id == "XYZI" { boxes.push({size: size, list: b.subarray(c + 4, c + 4 + d.getUint32(c, true) * 4)}) }
+    if id == "RGBA" { pal = b.subarray(c, c + 1024) }
+    at = c + len
+  }
+  if boxes.length == 0 { throw bad("empty") }
+  let m = boxes[0]
+  let full = new Map()
+  let key = (x, y, z) => x + y * 256 + z * 65536
+  for i in range(0, m.list.length, 4) { full.set(key(m.list[i], m.list[i + 1], m.list[i + 2]), m.list[i + 3]) }
+  let pos = []
+  let col = []
+  let F = [[[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]], [[-1, 0, 0], [[0, 1, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1]]], [[0, 1, 0], [[1, 1, 0], [0, 1, 0], [0, 1, 1], [1, 1, 1]]], [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]], [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]], [[0, 0, -1], [[0, 1, 0], [1, 1, 0], [1, 0, 0], [0, 0, 0]]]]
+  for i in range(0, m.list.length, 4) {
+    let [x, y, z, c] = Array.from(m.list.subarray(i, i + 4))
+    let rgb = pal == nil ? [((c * 47) % 255) / 255, ((c * 91) % 255) / 255, ((c * 13) % 255) / 255] : [0, 1, 2].map(k => pal[(c - 1) * 4 + k] / 255)
+    for f in F {
+      if full.has(key(x + f[0][0], y + f[0][1], z + f[0][2])) { continue }
+      for q in [0, 1, 2, 0, 2, 3] { let v = f[1][q]; pos.push(x + v[0], y + v[1], z + v[2]); col.push(...rgb) }
+    }
+    if pos.length > 900000 { throw bad("big") }
+  }
+  return plain_mesh(pos, col, "z")
+}
+
+# files: [File]. Gives the model as it was in the file.
+pub async fn open_model(files) {
+  let all = {}
+  for f in files { all[f.name] = new Uint8Array(await f.arrayBuffer()) }
+  let names = keys(all)
+  let main = [".glb", ".gltf", ".obj", ".stl", ".ply", ".vox"].map(e => names.find(n => n.toLowerCase().endsWith(e))).find(n => n != nil)
+  if main == nil { throw bad("kind") }
+  let b = all[main]
+  let end = main.toLowerCase().split(".").at(-1)
+  var out = nil
+  if end == "glb" {
+    let d = DV([b.buffer, b.byteOffset, b.byteLength])
+    if d.getUint32(0, true) != 0x46546C67 { throw bad("kind") }
+    var at = 12
+    var j = nil
+    var bin = nil
+    while at + 8 <= b.length {
+      let len = d.getUint32(at, true)
+      let kind = d.getUint32(at + 4, true)
+      let data = b.slice(at + 8, at + 8 + len)
+      if kind == 0x4E4F534A { j = JSON.parse(Reflect.construct(window.TextDecoder, []).decode(data)) } else if kind == 0x004E4942 { bin = data }
+      at += 8 + len
+    }
+    out = await read_gltf(j, bin, all)
+  } else if end == "gltf" { out = await read_gltf(JSON.parse(Reflect.construct(window.TextDecoder, []).decode(b)), nil, all) }
+  else if end == "obj" { out = read_obj(Reflect.construct(window.TextDecoder, []).decode(b), all) }
+  else if end == "stl" { out = read_stl(b) }
+  else if end == "ply" { out = read_ply(b) }
+  else { out = read_vox(b) }
+  # pictures that came with an .obj
+  for p in out.parts { if p.want != nil {
+    let k = names.find(n => n.toLowerCase() == p.want.toLowerCase())
+    if k != nil {
+      let url = window.URL.createObjectURL(new Blob([all[k]]))
+      out.pics.push(await load_pic(url))
+      p.tex = out.pics.length - 1
+      window.URL.revokeObjectURL(url)
+    }
+  } }
+  out.name = main.replace(RegExp("\\.[^.]+$"), "").replaceAll("_", " ").slice(0, 40)
+  return out
+}
+
+# Joins the parts, makes them stand on the ground, look to the front, and keeps them small.
+# o: {tall, spin: 0..3, lie: turn it up, cut: move arms and legs}
+pub fn finish_model(m, o = {}) {
+  let tall = o.tall ?? 1.8
+  let spin = ((o.spin ?? 0) % 4) * Math.PI / 2 + Math.PI
+  let [cs, sn] = [round(Math.cos(spin)), round(Math.sin(spin))]
+  let up_z = (m.up == "z") != (o.lie == true)
+  let turn_ = (a: any) => {
+    let out = new Float32Array(a.length)
+    for i in range(0, a.length, 3) {
+      let [x, y, z] = up_z ? [a[i], a[i + 2], 0 - a[i + 1]] : [a[i], a[i + 1], a[i + 2]]
+      out[i] = x * cs + z * sn
+      out[i + 1] = y
+      out[i + 2] = z * cs - x * sn
+    }
+    return out
+  }
+  # every corner once: the ones on the same place with the same color become one
+  let ps = m.parts.map(p => turn_(p.pos))
+  let [lo, hi] = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]]
+  for p in ps { for i in 0..p.length { let c = i % 3; if p[i] < lo[c] { lo[c] = p[i] }; if p[i] > hi[c] { hi[c] = p[i] } } }
+  let k = tall / Math.max(1e-6, hi[1] - lo[1])
+  let mid = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]
+  let all = ps.reduce((a, p) => a + p.length / 3, 0)
+  let used = m.pics.length == 0 ? [] : [...set(m.parts.filter(p => p.tex != nil and m.pics.at(p.tex) != nil).map(p => p.tex))]
+  let one = used.length == 1 and m.parts.every(p => p.tex == used[0])
+  let cells = one or used.length == 0 ? 1 : Math.ceil(Math.sqrt(used.length + 1))
+  var grid = 0            # when there are too many corners, near ones become one
+  var res = nil
+  for try_ in 0..7 {
+    res = weave(m, ps, {used: used, one: one, cells: cells, grid: grid, wide: Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), lo: lo})
+    if res.many <= MOST { break }
+    grid = grid == 0 ? 140 : grid * 0.72
+  }
+  let n = res.many
+  let pos = new Float32Array(n * 3)
+  let place = (list, out) => {
+    for v in 0..n { let [p, i] = [res.part[v], res.from[v] * 3]; let a = list[p]; for c in 0..3 { out[v * 3 + c] = (a[i + c] - mid[c]) * k } }
+    return out
+  }
+  place(ps, pos)
+  var reach = 0.01
+  for v in pos { if Math.abs(v) > reach { reach = Math.abs(v) } }
+  let clips = m.clips.map(c => ({name: c.name, secs: round(c.secs, 3), raw: c.frames.map(f => place(f.map(turn_), new Float32Array(n * 3)))}))
+  for c in clips { for f in c.raw { for v in f { if Math.abs(v) > reach { reach = Math.abs(v) } } } }
+  # the way that each corner looks: corners on the same place go together when they look almost to the same side
+  let N = new Float32Array(n * 3)
+  let I = res.idx
+  for j in range(0, I.length, 3) {
+    let [a, b, c] = [I[j] * 3, I[j + 1] * 3, I[j + 2] * 3]
+    let [ux, uy, uz] = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]]
+    let [vx, vy, vz] = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]]
+    let w = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
+    for q in [a, b, c] { for e in 0..3 { N[q + e] += w[e] } }
+  }
+  let groups = new Map()
+  for v in 0..n {
+    let q = "{round(pos[v * 3] / reach * 5000)},{round(pos[v * 3 + 1] / reach * 5000)},{round(pos[v * 3 + 2] / reach * 5000)}"
+    if groups.has(q) { groups.get(q).push(v) } else { groups.set(q, [v]) }
+  }
+  let nor = new Int8(n * 4)
+  let size_of = v => Math.max(1e-12, Math.hypot(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]))
+  for g in groups.values() { for v in g {
+    var [x, y, z] = [0.0, 0.0, 0.0]
+    let l = size_of(v)
+    for w in g {
+      let near = (N[v * 3] * N[w * 3] + N[v * 3 + 1] * N[w * 3 + 1] + N[v * 3 + 2] * N[w * 3 + 2]) / (l * size_of(w))
+      if near > 0.55 or w == v { x += N[w * 3]; y += N[w * 3 + 1]; z += N[w * 3 + 2] }
+    }
+    let k = Math.max(1e-12, Math.hypot(x, y, z))
+    nor[v * 4] = round(x / k * 127)
+    nor[v * 4 + 1] = round(y / k * 127)
+    nor[v * 4 + 2] = round(z / k * 127)
+  } }
+  var pic = nil
+  if used.length > 0 {
+    let cv = document.createElement("canvas")
+    let side = one ? 512 : 1024
+    cv.width = side
+    cv.height = side
+    let c = cv.getContext("2d")
+    c.fillStyle = "#ffffff"
+    c.fillRect(0, 0, side, side)
+    used.forEach((t, i) => { let s = side / cells; c.drawImage(m.pics[t], i % cells * s, floor(i / cells) * s, s, s) })
+    let clear = c.getImageData(0, 0, side, side).data
+    var holes = false
+    for i in range(3, clear.length, 401 * 4) { if clear[i] < 250 { holes = true } }
+    pic = cv.toDataURL(holes ? "image/png" : "image/jpeg", 0.86)
+  }
+  return {n: n, reach: round(reach, 4), tall: tall, wide: round((hi[0] - lo[0]) * k, 2), pos: pack_places(pos, reach), nor: to_text(nor), col: to_text(res.col), uv: used.length > 0 ? to_text(res.uv) : nil, idx: to_text(n < 65536 ? new Uint16(I) : new Uint32(I)), pic: pic, cut: o.cut == true and clips.length == 0 ? true : nil, clips: clips.map(c => ({name: c.name, secs: c.secs, many: c.raw.length, pos: c.raw.map(f => pack_places(f, reach))})), less: all > n * 1.05 and grid > 0}
+}
+fn weave(m, ps, o) {
+  let part = []
+  let from = []
+  let C = []
+  let U = []
+  let I = []
+  let seen = new Map()
+  m.parts.forEach((p, i) => {
+    let a = ps[i]
+    let cell = o.used.indexOf(p.tex)
+    let map = new Uint32(a.length / 3)
+    for v in 0..a.length / 3 {
+      let c = [0, 1, 2].map(e => {
+        let x = clamp(p.col[v * 3 + e], 0, 1)
+        # colors of .glb files are kept in another scale
+        return round((p.line == true ? (x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055) : x) * 255)
+      })
+      var u = [0.0, 0.0]
+      if o.used.length > 0 {
+        if cell >= 0 { u = [p.uv[v * 2], p.uv[v * 2 + 1]] }
+        if not o.one {
+          let q = cell >= 0 ? cell : o.used.length
+          let wrap = x => x >= 0 and x <= 1 ? x : x - Math.floor(x)
+          u = cell >= 0 ? [(q % o.cells + 0.004 + wrap(u[0]) * 0.992) / o.cells, (floor(q / o.cells) + 0.004 + wrap(u[1]) * 0.992) / o.cells] : [(q % o.cells + 0.5) / o.cells, (floor(q / o.cells) + 0.5) / o.cells]
+        }
+      }
+      let s = o.grid > 0 ? o.grid / o.wide : 4000 / o.wide
+      let key = "{round((a[v * 3] - o.lo[0]) * s)},{round((a[v * 3 + 1] - o.lo[1]) * s)},{round((a[v * 3 + 2] - o.lo[2]) * s)},{o.grid > 0 ? c.map(x => x >> 5).join() : c.join()},{o.grid > 0 ? cell : u.map(x => round(x * 2048)).join()},{m.clips.length > 0 and o.grid == 0 ? "{i}:{v}" : ""}"
+      if not seen.has(key) {
+        seen.set(key, part.length)
+        part.push(i)
+        from.push(v)
+        C.push(c[0], c[1], c[2], 0)
+        U.push(u[0], u[1])
+      }
+      map[v] = seen.get(key)
+    }
+    let q = p.idx
+    for j in range(0, q.length - 2, 3) { let [x, y, z] = [map[q[j]], map[q[j + 1]], map[q[j + 2]]]; if x != y and y != z and x != z { I.push(x, y, z) } }
+  })
+  return {many: part.length, part: part, from: from, col: new Uint8Array(C), uv: new Float32Array(U), idx: I}
+}

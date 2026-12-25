@@ -1,0 +1,182 @@
+# The city room: paint the plan of an open city, choose how it looks and see it from above.
+use "../../cordel/view/el" { h, icon, icon_button }
+use "../../cordel/core/util" { uid, clone }
+use "../project" { unique }
+use "./view3" { View3, Quiet }
+use "./fields" { number_field, range_field, text_field, color_field, choice_field, check_field, button, press, once_style }
+use "../../stage/deep/city" { SQUARES, PLAN, PLACES, CELL, LEVEL }
+use "../../stage/deep/world" { World }
+
+let W = {
+  title: ["3D cities", "Cidades 3D", "Ciudades 3D"], mine: ["Mine", "Minhas", "Mías"], new_: ["New city", "Nova cidade", "Nueva ciudad"], surprise: ["Surprise", "Surpresa", "Sorpresa"], name: ["Name", "Nome", "Nombre"], remove: ["Delete", "Apagar", "Borrar"], sure: ["Delete this city?", "Apagar esta cidade?", "¿Borrar esta ciudad?"], plan: ["Plan: choose and paint", "Planta: escolha e pinte", "Plano: elige y pinta"], size: ["Squares on each side", "Quadras de cada lado", "Cuadras por lado"], tall: ["Height of the buildings %", "Altura dos prédios %", "Altura de los edificios %"], traffic: ["Cars in the streets", "Carros nas ruas", "Autos en las calles"], people: ["People in the streets", "Pessoas nas ruas", "Personas en las calles"], road: ["Color of the streets", "Cor das ruas", "Color de las calles"], walls: ["Color of the buildings", "Cor dos prédios", "Color de los edificios"], begin: ["The player starts at", "O jogador começa em", "El jugador empieza en"], seed: ["Seed", "Semente", "Semilla"], hour: ["See at the hour", "Ver na hora", "Ver a la hora"],
+  scene: ["This scene is this city", "Esta cena é esta cidade", "Esta escena es esta ciudad"], tip: ["Or use the block \"open the city\", in the 3D Open City drawer.", "Ou use o bloco \"abrir a cidade\", na gaveta Cidade Aberta 3D.", "O usa el bloque \"abrir la ciudad\", en el cajón Ciudad Abierta 3D."], city: ["My city", "Minha cidade", "Mi ciudad"],
+}
+let WALLS = ["#c9b79c", "#b0563f", "#8fa0b5", "#d8d3c8", "#7d8a99"]
+# A coast with houses around, shops inside and downtown in the middle.
+pub fn grow(n, any = Math.random) {
+  let mid = (n - 1) / 2
+  let out = []
+  for z in 0..n {
+    var row = ""
+    for x in 0..n {
+      let d = Math.hypot(x - mid, z - mid * 0.85) / n
+      row += z >= n - 1 ? "W" : (z == n - 2 ? (x == n - 1 ? "M" : "B") : (x == n - 1 ? (z % 3 == 1 ? "I" : "W") : (d < 0.17 ? "C" : (d < 0.32 ? (any() < 0.12 ? "P" : (any() < 0.45 ? "C" : "S")) : (any() < 0.13 ? "P" : (any() < 0.16 ? "S" : (any() < 0.05 ? "E" : "H")))))))
+    }
+    out.push(row)
+  }
+  # one of each important place, where houses were
+  for k in ["h", "p", "s", "T"] {
+    let z = floor(any() * Math.max(1, n - 3))
+    let x = floor(any() * Math.max(1, n - 2))
+    out[z] = out[z].slice(0, x) + k + out[z].slice(x + 1)
+  }
+  out[n - 1] = "W".repeat(floor(n / 2)) + "L" + "W".repeat(n - floor(n / 2) - 1)
+  return out
+}
+
+pub fn city_room(app, start = nil) {
+  once_style()
+  let L = max(0, ["en", "pt", "es"].indexOf(app.lang))
+  let say = k => W[k][L]
+  if app.p.cities == nil { app.p.cities = [] }
+  var now = app.p.cities.find(c => c.id == start) ?? app.p.cities.at(-1)
+  var brush = "H"
+  var dirty = false
+  var hour = 11
+  var world = nil
+  let view_box = h("div", {class: "d3-view"})
+  let side = h("div", {class: "d3-side"})
+  let view = View3(view_box, {draw: (w, hh, dt) => {
+    if world == nil { return nil }
+    let c = world.cam
+    c.mode = "fixed"
+    c.at = view.eye()
+    c.to = view.to
+    c.fov = view.fov
+    world.time += dt
+    world.hero.x = view.to[0]
+    world.hero.z = view.to[2]
+    world.draw(w, hh, 1)
+  }})
+  view.near = 8
+  view.most = 420
+  let see_all = () => {
+    let n = now?.plan.length ?? 9
+    view.to = [0, LEVEL, 0]
+    view.far = n * CELL * 0.72
+    view.dir = 20
+    view.tilt = 42
+  }
+  let build = () => {
+    if world != nil { world.end() }
+    world = nil
+    if now == nil { return nil }
+    let g = Quiet(app.p, view)
+    let def = {kind: "empty", seed: 1, camera: "third", city: {...now, traffic: 0, people: 0}}
+    g.scenes = [{world: def}]
+    world = World(g)
+    world.on = true
+    world.hero.controls = false
+    world.hero.visible = false
+    world.quality = "high"
+    world.good = 2
+    world.far = 600.0
+    world.hour = hour
+  }
+  var timer = nil
+  let soon = () => {
+    dirty = true
+    if timer != nil { clearTimeout(timer) }
+    timer = setTimeout(build, 300)
+  }
+  let pick_one = c => { now = c; build(); see_all(); draw_side() }
+  let put = c => {
+    dirty = true
+    c.id = uid("t")
+    c.name = unique(c.name, app.p.cities.map(q => q.name))
+    app.p.cities.push(c)
+    pick_one(c)
+  }
+  let fresh = () => ({name: say("city"), seed: 1 + floor(Math.random() * 900), plan: grow(9), tall: 100, traffic: 14, people: 16, road: "#4a4d56", begin: "center"})
+  let plan_box = () => {
+    let cv = h("canvas", {class: "d3-plan", width: "270", height: "270"})
+    let paint = () => {
+      let c = cv.getContext("2d")
+      let n = now.plan.length
+      let s = 270 / n
+      now.plan.forEach((row, z) => { for x in 0..n {
+        c.fillStyle = (SQUARES.find(q => q[0] == row.at(x)) ?? SQUARES[7])[2]
+        c.fillRect(x * s, z * s, s - 1, s - 1)
+      } })
+    }
+    let dot = e => {
+      let r = cv.getBoundingClientRect()
+      let n = now.plan.length
+      let [x, z] = [floor((e.clientX - r.left) / r.width * n), floor((e.clientY - r.top) / r.height * n)]
+      if x < 0 or z < 0 or x >= n or z >= n or now.plan[z].at(x) == brush { return nil }
+      now.plan[z] = now.plan[z].slice(0, x) + brush + now.plan[z].slice(x + 1)
+      paint()
+      soon()
+    }
+    cv.addEventListener("pointerdown", e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId) } catch x { x }; dot(e) })
+    cv.addEventListener("pointermove", e => { if e.buttons > 0 { dot(e) } })
+    paint()
+    return cv
+  }
+  let draw_side = () => {
+    let out = [h("div", {class: "d3-bar"}, button(say("new_"), "add", () => put(fresh()), "main"), ...(now != nil ? [button(say("surprise"), "casino", () => { now.plan = grow(now.plan.length); now.seed = 1 + floor(Math.random() * 900); soon(); draw_side() })] : []))]
+    out.push(h("h3", {}, say("mine")), h("div", {class: "d3-forms"}, ...app.p.cities.map(c => {
+      let b = h("button", {type: "button"}, c.name)
+      press(b, c.id == now?.id)
+      b.addEventListener("click", () => pick_one(c))
+      return b
+    })))
+    if now != nil {
+      let set_ = (k, v) => { now[k] = v; soon() }
+      out.push(text_field(say("name"), now.name, v => { if v.trim() != "" and not app.p.cities.some(q => q.id != now.id and q.name == v.trim()) { now.name = v.trim(); dirty = true } }))
+      out.push(h("h3", {}, say("plan")), h("div", {class: "d3-forms"}, ...SQUARES.map(q => {
+        let b = h("button", {type: "button"}, h("i", {style: "display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:5px;background:{q[2]}"}), q[1][L])
+        press(b, q[0] == brush)
+        b.addEventListener("click", () => { brush = q[0]; for x in b.parentElement.children { press(x, false) }; press(b, true) })
+        return b
+      })), plan_box())
+      out.push(range_field(say("size"), now.plan.length, 5, 14, v => {
+        # what was painted stays; the new squares are sea
+        now.plan = Array.from({length: v}, (u, z) => (now.plan.at(z) ?? "").slice(0, v).padEnd(v, "W"))
+        soon()
+        window.setTimeout(draw_side, 0)
+      }), range_field(say("tall"), now.tall ?? 100, 30, 300, v => set_("tall", v), {step: 10}), range_field(say("traffic"), now.traffic ?? 14, 0, 40, v => { now.traffic = v; dirty = true }), range_field(say("people"), now.people ?? 16, 0, 50, v => { now.people = v; dirty = true }),
+        choice_field(say("begin"), now.begin ?? "center", PLACES.map(q => [q[0], q[1][L]]), v => { now.begin = v; dirty = true }), color_field(say("road"), now.road ?? "#4a4d56", v => set_("road", v)), number_field(say("seed"), now.seed ?? 5, v => set_("seed", round(v)), {min: 0}))
+      out.push(h("h3", {}, say("walls")), h("div", {class: "d3-bar"}, ...(now.walls ?? WALLS).map((c, i) => {
+        let x = h("input", {type: "color", value: c, "aria-label": "{say("walls")} {i + 1}"})
+        x.addEventListener("input", () => { now.walls = (now.walls ?? WALLS).slice(); now.walls[i] = x.value; soon() })
+        return x
+      })), range_field(say("hour"), hour, 0, 24, v => { hour = v; if world != nil { world.hour = v } }))
+      let s = app.scene()
+      out.push(check_field(say("scene"), s.world?.city?.id == now.id, v => {
+        s.world = v ? {kind: "empty", seed: 1, camera: "third", city: clone(now)} : nil
+        dirty = true
+        if not app.p.ext.includes("town") { app.p.ext.push("town") }
+      }), h("p", {}, say("tip")), button(say("remove"), "delete", () => app.ed.ask_yes(say("sure"), say("remove"), () => {
+        dirty = true
+        app.p.cities = app.p.cities.filter(q => q.id != now.id)
+        now = nil
+        pick_one(app.p.cities.at(-1))
+      })))
+    }
+    let at = side.scrollTop
+    side.replaceChildren(...out)
+    side.scrollTop = at
+  }
+  let keep = () => {
+    if not dirty { return nil }
+    dirty = false
+    # scenes that show this city get the new plan
+    for s in app.p.scenes { let c = app.p.cities.find(q => q.id == s.world?.city?.id); if c != nil { s.world.city = clone(c) } }
+    app.changed({names: true})
+  }
+  let el = h("div", {class: "d3 d3-two"}, view_box, side)
+  app.ed.dialog(say("title"), el, [], {class: "sd-max d3-win", closed: () => { keep(); view.end() }})
+  if now == nil { put(fresh()) } else { pick_one(now) }
+  window.room = {view: view, now: () => now, world: () => world}
+}

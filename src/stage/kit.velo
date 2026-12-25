@@ -14,6 +14,11 @@ use "./kit_ai" { AI_EXTENSIONS, ai_blocks }
 use "./kit_deep" { DEEP_EXTENSIONS, deep_blocks }
 
 # The extra drawers that people turn on when they need them.
+# the drawers that have an editor of their own
+let ROOMS = {
+  deep: [t("Make the world", "Editar o mundo", "Editar el mundo"), "landscape"], folk: [t("Make characters", "Criar personagens", "Crear personajes"), "person_add"],
+  town: [t("Make a city", "Criar cidade", "Crear ciudad"), "location_city"], bot: [t("Make a robot", "Montar robô", "Armar robot"), "smart_toy"],
+}
 pub let EXTENSIONS = [
   {id: "pen", icon: "ink_pen", color: "#0f8f6f", label: t("Pen", "Caneta", "Lápiz"), about: t("Actors leave a line where they go, and stamp copies of themselves.", "Os atores deixam um traço por onde passam e carimbam cópias de si.", "Los actores dejan un trazo por donde pasan y estampan copias de sí mismos.")},
   {id: "music", icon: "piano", color: "#b0307c", label: t("Music", "Música", "Música"), about: t("16 instruments, 13 drums and whole tunes, always on the beat.", "16 instrumentos, 13 percussões e melodias inteiras, sempre no ritmo.", "16 instrumentos, 13 percusiones y melodías enteras, siempre a ritmo.")},
@@ -126,7 +131,7 @@ pub fn stage_kit(ctx) {
     buttons: [{label: t("New variable", "Nova variável", "Nueva variable"), icon: "add", run: ed => ctx.make("value", nil)}, {label: t("Organize", "Organizar", "Organizar"), icon: "tune", run: ed => ctx.manage?.()}],
     dynamic: (doc, k) => [...seen_vars("value").map(v => ({type: "var.get", vals: {v: v.id}})), ...doc.vars.map(v => ({type: "data.get", vals: {name: v.id}}))]})
   kit.group("list", {buttons: [{label: t("New list", "Nova lista", "Nueva lista"), icon: "add", run: ed => ctx.make("list", nil)}], dynamic: (doc, k) => seen_vars("list").map(v => ({type: "var.list", vals: {v: v.id}}))})
-  for x in EXTENSIONS { kit.group(x.id, {label: x.label, icon: x.icon, color: x.color, ext: true, hidden: true, ...(x.id == "brain" ? {buttons: [{label: t("Training room", "Sala de treino", "Sala de entrenamiento"), icon: "model_training", run: ed => ctx.brains?.()}]} : {})}) }
+  for x in EXTENSIONS { kit.group(x.id, {label: x.label, icon: x.icon, color: x.color, ext: true, hidden: true, ...(ROOMS[x.id] != nil ? {buttons: [{label: ROOMS[x.id][0], icon: ROOMS[x.id][1], run: ed => ctx.deep?.(x.id)}]} : {}), ...(x.id == "brain" ? {buttons: [{label: t("Training room", "Sala de treino", "Sala de entrenamiento"), icon: "model_training", run: ed => ctx.brains?.()}]} : {})}) }
 
   let step = (id, say, parts, code, more = nil) => kit.define(id, {group: id.split(".")[0], say: say, parts: parts, code: code, waits: is_str(code) and code.startsWith("await"), ...(more ?? {})})
   let value = (id, gives, say, parts, code, more = nil) => kit.define(id, {group: id.split(".")[0], gives: gives, say: say, parts: parts, code: is_str(code) ? [code, POST] : code, ...(more ?? {})})

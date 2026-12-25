@@ -1,0 +1,537 @@
+# The editor of 3D worlds: blocks, things that act by themselves, texts, sky, cameras and blocks of your own.
+use "../../cordel/view/el" { h, icon, icon_button }
+use "../../cordel/core/util" { uid, clone }
+use "./view3" { View3, still_world }
+use "./fields" { say3, number_field, range_field, text_field, color_field, choice_field, check_field, button, tool, press, once_style }
+use "../../stage/deep/lands" { LANDS }
+use "../../stage/deep/smooth" { SMOOTHS }
+use "../../stage/deep/tiles" { BLOCKS, title_of }
+use "../../stage/deep/forms" { FORMS, GROUPS }
+use "../../stage/deep/ways" { WAYS, WAY_GROUPS, way_of }
+use "../../stage/deep/sky" { SKY_LOOKS }
+use "../../stage/deep/bag" { icon_of }
+use "../../stage/deep/figure" { Figure, look_for }
+use "../../stage/deep/parts" { join }
+use "../../stage/deep/mat" { trs }
+
+let W = {
+  title: ["World of the scene \"$x\"", "Mundo da cena \"$x\"", "Mundo de la escena \"$x\""], done: ["Done", "Pronto", "Listo"], drop: ["This scene without a 3D world", "Esta cena sem mundo 3D", "Esta escena sin mundo 3D"], undo: ["Undo", "Desfazer", "Deshacer"], redo: ["Redo", "Refazer", "Rehacer"],
+  put: ["Put a block", "Pôr bloco", "Poner bloque"], erase: ["Erase", "Apagar", "Borrar"], paint: ["Replace", "Trocar", "Cambiar"], fill: ["Fill a box", "Preencher", "Llenar"], pick: ["Copy a block", "Copiar bloco", "Copiar bloque"], thing: ["Put a thing", "Pôr objeto", "Poner cosa"], select: ["Move things", "Mover objetos", "Mover cosas"], start: ["Start here", "Início aqui", "Inicio aquí"], text: ["Put a text", "Pôr texto", "Poner texto"],
+  land: ["Land", "Terreno", "Terreno"], blocks: ["Blocks", "Blocos", "Bloques"], things: ["Things", "Objetos", "Cosas"], sky: ["Sky and camera", "Céu e câmera", "Cielo y cámara"], mine: ["My blocks", "Meus blocos", "Mis bloques"],
+  help: ["Right button or two fingers turn the world, the wheel comes closer, W A S D walk, Q and E go down and up.", "O botão direito ou dois dedos giram o mundo, a roda aproxima, W A S D andam, Q e E descem e sobem.", "El botón derecho o dos dedos giran el mundo, la rueda acerca, W A S D caminan, Q y E bajan y suben."],
+  kind: ["Kind", "Tipo", "Tipo"], of_blocks: ["Blocks", "De blocos", "De bloques"], of_soft: ["Soft", "Suaves", "Suaves"], seed: ["Seed", "Semente", "Semilla"], size: ["Size", "Tamanho", "Tamaño"], endless: ["Without end", "Sem fim", "Sin fin"], round: ["Soft corners", "Cantos arredondados", "Esquinas suaves"], new_: ["Make this land", "Criar este terreno", "Crear este terreno"], lose: ["The blocks that you changed will be lost.", "Os blocos que você mudou serão perdidos.", "Los bloques que cambiaste se perderán."], dice: ["Another one", "Sortear outro", "Sortear otro"],
+  name: ["Name", "Nome", "Nombre"], color: ["Color", "Cor", "Color"], dir: ["Direction", "Direção", "Dirección"], size_p: ["Size %", "Tamanho %", "Tamaño %"], solid: ["Blocks the way", "Não deixa passar", "No deja pasar"], ways: ["What it does by itself", "O que faz sozinho", "Lo que hace solo"], add_way: ["Add a behavior...", "Pôr um comportamento...", "Agregar un comportamiento..."], copy: ["Duplicate", "Duplicar", "Duplicar"], remove: ["Delete", "Apagar", "Borrar"], none: ["Choose a form and click in the world.", "Escolha uma forma e clique no mundo.", "Elige una forma y haz clic en el mundo."], all: ["In this world", "Neste mundo", "En este mundo"],
+  hour: ["Hour", "Hora", "Hora"], day: ["Seconds of a day (0 = still)", "Segundos de um dia (0 = parado)", "Segundos de un día (0 = quieto)"], clouds: ["Clouds", "Nuvens", "Nubes"], look: ["Look", "Aparência", "Aspecto"], camera: ["Camera of the game", "Câmera do jogo", "Cámara del juego"], save_cam: ["Keep this view as a camera", "Guardar esta vista como câmera", "Guardar esta vista como cámara"], cams: ["Cameras kept", "Câmeras guardadas", "Cámaras guardadas"], texts: ["Texts", "Textos", "Textos"], words: ["Words", "Palavras", "Palabras"],
+  far: ["See up to", "Enxergar até", "Ver hasta"], new_block: ["New block", "Bloco novo", "Bloque nuevo"], hard: ["Seconds to break", "Segundos para quebrar", "Segundos para romper"], glow: ["Gives light", "Dá luz", "Da luz"], side: ["Color of the sides", "Cor dos lados", "Color de los lados"], draw: ["Draw the dots", "Desenhar os pontos", "Dibujar los puntos"], face_top: ["Top", "Em cima", "Arriba"], face_side: ["Sides", "Lados", "Lados"], clear: ["Without a drawing", "Sem desenho", "Sin dibujo"], own_about: ["Blocks that you draw work like the others: in the world, in the bag and in blocks of code.", "Os blocos que você desenha funcionam como os outros: no mundo, na mochila e nos blocos de programação.", "Los bloques que dibujas funcionan como los demás: en el mundo, en la mochila y en los bloques de código."],
+  first: ["from the eyes", "nos olhos", "en los ojos"], third: ["behind the player", "atrás do jogador", "detrás del jugador"], chase: ["that chases", "que persegue", "que persigue"], top: ["from above", "de cima", "desde arriba"], side_c: ["from the side", "de lado", "de lado"], iso: ["diagonal", "na diagonal", "en diagonal"],
+}
+let SKY = {normal: ["day", "dia", "día"], space: ["space", "espaço", "espacio"], storm: ["storm", "tempestade", "tormenta"], candy: ["candy", "algodão-doce", "algodón de azúcar"], lava: ["lava", "lava", "lava"]}
+let TOOLS = [["put", "add_box"], ["erase", "ink_eraser"], ["paint", "format_paint"], ["fill", "select_all"], ["pick", "colorize"], ["thing", "category"], ["select", "open_with"], ["text", "title"], ["start", "flag"]]
+let BOX = join([{k: "box", size: [1, 1, 1], color: "#ffffff", tint: true}])
+
+pub fn world_room(app, scene) {
+  once_style()
+  let lang = app.lang
+  let L = max(0, ["en", "pt", "es"].indexOf(lang))
+  let say = k => W[k][L]
+  let first = {kind: "hills", seed: 1 + floor(Math.random() * 900), size: 64, things: [], texts: [], cams: [], tiles: [], camera: "first", sky: {hour: 11, clouds: true, look: "normal", day: 0}}
+  var def = clone(scene.world ?? first)
+  for k in ["things", "texts", "cams", "tiles"] { if not is_list(def[k]) { def[k] = [] } }
+  def.sky = {hour: 11, clouds: true, look: "normal", day: 0, ...(def.sky ?? {})}
+  var how = "put"
+  var tab = "land"
+  var block = "grass"
+  var form = "tree"
+  var at = nil            # the thing or text that is chosen
+  var from = nil          # the first corner of a box
+  var hover = nil
+  var dirty = scene.world == nil
+  var world = nil
+
+  let view_box = h("div", {class: "d3-view"})
+  let where = h("div", {class: "d3-where"})
+  let help = h("div", {class: "d3-help"}, say("help"))
+  view_box.append(where, help)
+  window.setTimeout(() => { help.hidden = true }, 14000)
+  let side = h("div", {class: "d3-side"})
+
+  # ---------- going back ----------
+  let past = []
+  let ahead = []
+  let now = () => {
+    def.edits = world.land.save_edits()
+    return JSON.stringify(def)
+  }
+  let mark = () => {
+    past.push(now())
+    if past.length > 60 { past.shift() }
+    ahead.length = 0
+    dirty = true
+    fresh_bar()
+  }
+  let jump = (a, b) => {
+    if a.length == 0 { return nil }
+    b.push(now())
+    def = JSON.parse(a.pop())
+    at = nil
+    open_()
+    draw_side()
+    fresh_bar()
+  }
+
+  # ---------- the world ----------
+  let view = View3(view_box, {
+    down: (l, e) => down(l, e), move: (l, e) => { hover = aim(l); if how == "select" { drag(l, e) } else if ["put", "erase", "paint"].includes(how) and e.buttons == 1 { stroke(l) } },
+    up: (l, e) => up(l, e), hover: (l, e) => { hover = l == nil ? nil : aim(l) },
+    key: (k, e) => {
+      if k == "delete" or k == "backspace" { remove_() }
+      if k == "escape" { from = nil; at = nil; draw_side() }
+    },
+    draw: (w, hh, dt) => {
+      if world == nil { return nil }
+      let c = world.cam
+      c.mode = "fixed"
+      c.at = view.eye()
+      c.to = view.to
+      c.fov = view.fov
+      world.time += dt
+      world.hero.x = view.to[0]
+      world.hero.y = view.to[1]
+      world.hero.z = view.to[2]
+      # behaviors move a little, so people see what they chose
+      for b in world.beings { world.step_being(b, dt) }
+      world.draw(w, hh, 1)
+      let t = hover
+      where.textContent = t == nil ? "" : "x {t.x}  y {t.y}  z {t.z}"
+    },
+  })
+  let marks = world_ => {
+    # what the tools show over the world
+    world_.marks = items => {
+      let box = (x0, y0, z0, x1, y1, z1, c, op) => items.push({s: BOX, m: trs((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0, 0, 0, x1 - x0 + 0.02, y1 - y0 + 0.02, z1 - z0 + 0.02, new Float32Array(16)), tint: c, glow: 1, op: op, shade: false})
+      let s = def.start ?? [...world_.begin, 0]
+      hero.show(items, s[0], s[1], s[2], s[3] ?? 0, 1, {op: 0.85}, nil)
+      let t = hover
+      if t != nil and ["put", "erase", "paint", "fill", "pick"].includes(how) and not t.hill {
+        let on = how == "put" or (how == "fill" and block != "air") ? [t.x + t.nx, t.y + t.ny, t.z + t.nz] : [t.x, t.y, t.z]
+        if how == "fill" and from != nil {
+          let [a, b] = [from.map((v, i) => Math.min(v, on[i])), from.map((v, i) => Math.max(v, on[i]) + 1)]
+          box(...a, ...b, [0.4, 0.7, 1], 0.4)
+        } else { box(on[0], on[1], on[2], on[0] + 1, on[1] + 1, on[2] + 1, how == "erase" ? [1, 0.35, 0.3] : [1, 1, 1], 0.35) }
+      }
+      if at?.kind == "thing" {
+        let b = world_.beings.find(q => Object.is(q.def, at.it))
+        if b != nil { let [w, l] = b.wide(); box(b.x - w / 2, b.y, b.z - l / 2, b.x + w / 2, b.y + b.tall(), b.z + l / 2, [0.43, 0.34, 0.85], 0.3) }
+      }
+      if at?.kind == "text" { box(at.it.x - 0.4, at.it.y - 0.4, at.it.z - 0.4, at.it.x + 0.4, at.it.y + 0.4, at.it.z + 0.4, [0.43, 0.34, 0.85], 0.4) }
+    }
+  }
+  let hero = Figure(look_for("person", nil))
+  let fresh_things = () => {
+    world.beings = []
+    for t in def.things { let b = world.thing({...t, ways: (t.ways ?? []).filter(q => (way_of(q.id ?? q)?.group ?? "") == "move" or ["glow", "sway", "pulse"].includes(q.id ?? q))}); b.def = t }
+    world.texts.clear()
+    for t in def.texts { world.write(t.id, t.text, t.x, t.y, t.z, t) }
+  }
+  let open_ = () => {
+    if world != nil { world.end() }
+    world = still_world(app.p, view, def)
+    # nothing to step on: the first block goes on a floor that cannot be seen
+    marks(world)
+    fresh_things()
+    set_sky()
+  }
+  let set_sky = () => {
+    world.hour = def.sky.hour
+    world.clouds = def.sky.clouds
+    world.sky_look = def.sky.look
+  }
+  let aim = l => {
+    if l == nil or world == nil { return nil }
+    let r = world.land.ray(...l.o, ...l.d, 260)
+    if r != nil { return r }
+    # an empty world has a floor at the height 16
+    let t = (16 - l.o[1]) / l.d[1]
+    if t < 0 or t > 260 { return nil }
+    let [x, z] = [Math.floor(l.o[0] + l.d[0] * t), Math.floor(l.o[2] + l.d[2] * t)]
+    return world.land.inside(x, z) ? {x: x, y: 15, z: z, nx: 0, ny: 1, nz: 0, t: t, b: 0, floor: true} : nil
+  }
+  let aim_thing = l => {
+    var best = nil
+    for b in world.beings {
+      let [w, d] = b.wide()
+      let t = world.box(l.o, l.d, [b.x - w / 2, b.y, b.z - d / 2], [b.x + w / 2, b.y + b.tall(), b.z + d / 2])
+      if t != nil and (best == nil or t < best.t) { best = {t: t, kind: "thing", it: b.def} }
+    }
+    for q in def.texts {
+      let t = world.box(l.o, l.d, [q.x - 1.4, q.y - 0.6, q.z - 1.4], [q.x + 1.4, q.y + 0.6, q.z + 1.4])
+      if t != nil and (best == nil or t < best.t) { best = {t: t, kind: "text", it: q} }
+    }
+    return best
+  }
+  # where something stands: over the block, or on the soft ground
+  let spot = l => {
+    let r = aim(l)
+    if r == nil { return nil }
+    if r.hill == true { let p = [0, 1, 2].map(i => l.o[i] + l.d[i] * r.t); return [round(p[0], 1), round(world.land.top(p[0], p[2]), 2), round(p[2], 1)] }
+    return [r.x + r.nx + 0.5, r.y + r.ny + (r.ny > 0 or r.nx != 0 or r.nz != 0 ? 0 : 0), r.z + r.nz + 0.5]
+  }
+  let set_ = (x, y, z, b) => { world.land.set(x, y, z, b) }
+  var last = ""
+  let stroke = l => {
+    let r = aim(l)
+    if r == nil or r.hill == true and how != "put" { return nil }
+    let on = how == "put" ? (r.hill == true ? [r.x, r.y + 1, r.z] : [r.x + r.nx, r.y + r.ny, r.z + r.nz]) : [r.x, r.y, r.z]
+    # a line of blocks stays on the same height, and does not grow to the camera
+    if how == "put" and level != nil and on[1] != level { return nil }
+    if how == "erase" and level != nil and on[1] != level { return nil }
+    let key = on.join(",")
+    if key == last { return nil }
+    last = key
+    level = level ?? on[1]
+    if how == "erase" { if not r.floor { set_(on[0], on[1], on[2], 0) } } else if not (how == "paint" and r.floor == true) { set_(on[0], on[1], on[2], world.tiles.id(block)) }
+  }
+  var level = nil
+  let down = (l, e) => {
+    if l == nil { return false }
+    let r = aim(l)
+    if how == "select" {
+      let hit = aim_thing(l)
+      at = hit
+      if hit != nil { mark(); grabbed = {t: hit.t} } else { draw_side(); return false }
+      show_tab(hit.kind == "text" ? "sky" : "things")
+      return true
+    }
+    if r == nil { return false }
+    if how == "pick" {
+      if r.hill != true and r.floor != true { block = world.tiles.key(r.b); choose("put"); show_tab("blocks") }
+      return true
+    }
+    if how == "fill" {
+      let on = r.hill == true ? [r.x, r.y + 1, r.z] : (block == "air" ? [r.x, r.y, r.z] : [r.x + r.nx, r.y + r.ny, r.z + r.nz])
+      if from == nil { from = on } else {
+        mark()
+        if Math.abs(on[0] - from[0]) * Math.abs(on[1] - from[1]) * Math.abs(on[2] - from[2]) < 300000 { world.land.box(...from, ...on, world.tiles.id(block)) }
+        from = nil
+      }
+      return true
+    }
+    if ["thing", "text", "start"].includes(how) {
+      let p = spot(l)
+      if p == nil { return false }
+      mark()
+      if how == "start" { def.start = [...p, round(view.dir) % 360]; return true }
+      if how == "text" {
+        let t = {id: "text{def.texts.length + 1}", text: ["Hello!", "Olá!", "¡Hola!"][L], x: p[0], y: p[1] + 2.2, z: p[2], color: "#ffffff", size: 100}
+        def.texts.push(t)
+        at = {kind: "text", it: t}
+        show_tab("sky")
+      } else {
+        let f = FORMS[form]
+        let t = {form: form, name: f == nil ? form : f[0][L], x: p[0], y: p[1], z: p[2], dir: 0, size: 100, color: nil, solid: ["nature", "things", "build"].includes(f?.at(1)) and form != "coin", ways: form == "coin" ? [{id: "spin"}, {id: "collect"}] : []}
+        def.things.push(t)
+        at = {kind: "thing", it: t}
+        show_tab("things")
+      }
+      fresh_things()
+      return true
+    }
+    mark()
+    last = ""
+    level = nil
+    stroke(l)
+    return true
+  }
+  var grabbed = nil
+  let drag = (l, e) => {
+    if at == nil or grabbed == nil or l == nil { return nil }
+    let it = at.it
+    if e.shiftKey {
+      # up and down
+      let k = [0, 1, 2].map(i => l.o[i] + l.d[i] * grabbed.t)
+      it.y = round(k[1], 1)
+    } else {
+      let b = at.kind == "thing" ? world.beings : []
+      let r = world.land.ray(...l.o, ...l.d, 260) ?? aim(l)
+      if r == nil { return nil }
+      let p = spot(l)
+      if p == nil { return nil }
+      let up = at.kind == "text" ? 2.2 : 0
+      it.x = p[0]
+      it.y = p[1] + up
+      it.z = p[2]
+    }
+    fresh_things()
+  }
+  let up = (l, e) => {
+    if grabbed != nil { grabbed = nil; draw_side() }
+    level = nil
+  }
+  let remove_ = () => {
+    if at == nil { return nil }
+    mark()
+    if at.kind == "thing" { def.things = def.things.filter(q => not Object.is(q, at.it)) } else { def.texts = def.texts.filter(q => not Object.is(q, at.it)) }
+    at = nil
+    fresh_things()
+    draw_side()
+  }
+
+  # ---------- the side ----------
+  let tabs = h("div", {class: "d3-tabs", role: "tablist"})
+  let tab_buttons = {}
+  for k in ["land", "blocks", "things", "sky", "mine"] {
+    let b = h("button", {type: "button", role: "tab"}, say(k))
+    b.addEventListener("click", () => show_tab(k))
+    tab_buttons[k] = b
+    tabs.append(b)
+  }
+  let show_tab = k => { tab = k; draw_side() }
+  let change = (f, again = true) => { mark(); f(); if again { fresh_things() } }
+  let land_side = () => {
+    let soft = def.smooth != nil
+    let kinds = [{label: say("of_blocks"), list: LANDS.map(x => ["b:" + x.id, x.names[L]])}, {label: say("of_soft"), list: SMOOTHS.map(x => ["s:" + x.id, x.names[L]])}]
+    let want = {kind: soft ? "s:" + def.smooth : "b:" + def.kind, seed: def.seed, size: def.size}
+    let seed = number_field(say("seed"), want.seed, v => { want.seed = round(v) }, {min: 0})
+    let go = () => {
+      let make = () => {
+        mark()
+        def.smooth = want.kind.startsWith("s:") ? want.kind.slice(2) : nil
+        def.kind = def.smooth != nil ? "empty" : want.kind.slice(2)
+        def.seed = want.seed
+        def.size = want.size
+        def.edits = ""
+        def.start = nil
+        open_()
+        # things stay on the ground of the new land
+        for t in def.things { t.y = round(world.land.top(t.x, t.z), 2) }
+        fresh_things()
+        past.at(-1)
+        draw_side()
+        see_all()
+      }
+      if world.land.save_edits() != "" { app.ed.ask_yes(say("lose"), say("new_"), make) } else { make() }
+    }
+    return [
+      choice_field(say("kind"), want.kind, kinds, v => { want.kind = v; if v.startsWith("s:") and want.size < 96 { want.size = 128 } }), seed,
+      number_field(say("size"), want.size, v => { want.size = clamp(round(v / 16) * 16, 16, 256) }, {min: 16, max: 256, step: 16}),
+      h("div", {class: "d3-bar"}, button(say("new_"), "landscape", go, "main"), button(say("dice"), "casino", () => { want.seed = 1 + floor(Math.random() * 9999); seed.querySelector("input").value = str(want.seed); go() })),
+      check_field(say("endless"), def.endless, v => change(() => { def.endless = v; world.land.endless = v; for p in world.land.pieces.values() { p.stale = true } }, false)),
+      check_field(say("round"), def.round, v => change(() => { def.round = v; world.land.round = v; for p in world.land.pieces.values() { p.stale = true } }, false)),
+    ]
+  }
+  let palette = done => {
+    let el = h("div", {class: "d3-pal"})
+    let all = [...values(BLOCKS).filter(b => b.key != "bedrock"), ...values(world.tiles.own)]
+    for b in all {
+      let x = h("button", {type: "button", title: title_of(b, L), "aria-label": title_of(b, L)})
+      let c = h("canvas", {width: "48", height: "48"})
+      c.getContext("2d").drawImage(icon_of({key: b.key + (b.own == true ? "/own" + b.color : ""), color: b.color, block: b}), 0, 0)
+      x.append(c)
+      press(x, b.key == block)
+      x.addEventListener("click", () => { done(b.key); for y in el.children { press(y, false) }; press(x, true) })
+      el.append(x)
+    }
+    return el
+  }
+  let form_list = done => {
+    let out = []
+    let own = (app.p.models ?? []).filter(m => m.robot == nil)
+    let groups = [...(own.length > 0 ? [["own", ["Mine", "Meus", "Míos"]]] : []), ...GROUPS]
+    for g in groups {
+      let el = h("div", {class: "d3-forms"})
+      let list = g[0] == "own" ? own.map(m => [m.name, m.name]) : keys(FORMS).filter(f => FORMS[f][1] == g[0]).map(f => [f, FORMS[f][0][L]])
+      for f in list {
+        let b = h("button", {type: "button"}, f[1])
+        press(b, f[0] == form)
+        b.addEventListener("click", () => done(f[0]))
+        el.append(b)
+      }
+      out.push(h("h3", {}, g[1][L]), el)
+    }
+    return out
+  }
+  let list_of = (items, name, kind) => h("div", {class: "d3-list"}, ...items.map(it => {
+    let b = h("button", {type: "button"}, h("span", {}, name(it)), h("small", {}, "{round(it.x)}, {round(it.y)}, {round(it.z)}"))
+    press(b, Object.is(at?.it, it))
+    b.addEventListener("click", () => { at = {kind: kind, it: it}; view.to = [it.x, it.y + 1, it.z]; choose("select"); draw_side() })
+    return b
+  }))
+  let three = (it, go) => h("div", {class: "d3-three"}, ...["x", "y", "z"].map(a => number_field(a, it[a], v => { it[a] = v; go() }, {step: 0.5})))
+  let thing_side = () => {
+    let out = []
+    if at?.kind == "thing" {
+      let t = at.it
+      let go = () => { dirty = true; fresh_things() }
+      out.push(text_field(say("name"), t.name, v => { t.name = v; go() }), three(t, go), number_field(say("dir"), t.dir ?? 0, v => { t.dir = v; go() }, {step: 15}), range_field(say("size_p"), t.size ?? 100, 10, 600, v => { t.size = v; go() }, {step: 5}), color_field(say("color"), t.color ?? "#d8413a", v => { t.color = v; go() }), check_field(say("solid"), t.solid, v => { t.solid = v; go() }))
+      out.push(h("h3", {}, say("ways")))
+      t.ways = (t.ways ?? []).map(q => is_str(q) ? {id: q} : q)
+      for q in t.ways {
+        let d = way_of(q.id)
+        if d == nil { continue }
+        let box = h("div", {class: "d3-way"}, h("header", {}, icon(d.icon, 18), d.names[L], icon_button("close", say("remove"), () => { t.ways = t.ways.filter(z => not Object.is(z, q)); go(); draw_side() }, "tiny")))
+        for a in d.ask { box.append(number_field(a[1][L], q[a[0]] ?? a[2], v => { q[a[0]] = v; go() }, {step: 0.5})) }
+        out.push(box)
+      }
+      out.push(choice_field(say("add_way"), "", [["", ""], ...WAY_GROUPS.map(g => ({label: g[1][L], list: WAYS.filter(w => w.group == g[0] and not t.ways.some(q => q.id == w.id)).map(w => [w.id, w.names[L]])}))], v => { if v != "" { t.ways.push({id: v}); go(); draw_side() } }))
+      out.push(h("div", {class: "d3-bar"}, button(say("copy"), "content_copy", () => { mark(); let c = clone(t); c.x += 1; def.things.push(c); at = {kind: "thing", it: c}; fresh_things(); draw_side() }), button(say("remove"), "delete", remove_)))
+    } else { out.push(h("p", {}, say("none"))) }
+    if def.things.length > 0 { out.push(h("h3", {}, "{say("all")}: {def.things.length}"), list_of(def.things, t => t.name, "thing")) }
+    out.push(...form_list(f => {
+      form = f
+      choose("thing")
+      draw_side()
+    }))
+    return out
+  }
+  let sky_side = () => {
+    let go = () => { dirty = true; set_sky() }
+    let out = [
+      range_field(say("hour"), def.sky.hour, 0, 24, v => { def.sky.hour = v; go() }, {step: 0.5}), number_field(say("day"), def.sky.day, v => { def.sky.day = v; go() }, {min: 0}), check_field(say("clouds"), def.sky.clouds, v => { def.sky.clouds = v; go() }),
+      choice_field(say("look"), def.sky.look, SKY_LOOKS.map(k => [k, SKY[k]?.at(L) ?? k]), v => { def.sky.look = v; go() }), number_field(say("far"), def.sky.far ?? 80, v => { def.sky.far = v; dirty = true }, {min: 16, max: 200, step: 8}),
+      choice_field(say("camera"), def.camera ?? "first", [["first", say("first")], ["third", say("third")], ["chase", say("chase")], ["top", say("top")], ["side", say("side_c")], ["iso", say("iso")]], v => { def.camera = v; dirty = true }),
+      button(say("save_cam"), "videocam", () => { mark(); def.cams.push({name: str(def.cams.length + 1), at: view.eye().map(v => round(v, 1)), to: view.to.map(v => round(v, 1))}); draw_side() }),
+    ]
+    if def.cams.length > 0 {
+      out.push(h("h3", {}, say("cams")))
+      for c in def.cams { out.push(h("div", {class: "d3-way"}, h("header", {}, icon("videocam", 18), icon_button("visibility", c.name, () => { look_from(c) }, "tiny"), icon_button("close", say("remove"), () => { mark(); def.cams = def.cams.filter(q => not Object.is(q, c)); draw_side() }, "tiny")), text_field(say("name"), c.name, v => { c.name = v; dirty = true }))) }
+    }
+    out.push(h("h3", {}, say("texts")))
+    if at?.kind == "text" {
+      let t = at.it
+      let go2 = () => { dirty = true; fresh_things() }
+      out.push(text_field(say("name"), t.id, v => { t.id = v; go2() }), text_field(say("words"), t.text, v => { t.text = v; go2() }), three(t, go2), color_field(say("color"), t.color, v => { t.color = v; go2() }), number_field(say("size_p"), t.size ?? 100, v => { t.size = v; go2() }, {min: 5, max: 2000, step: 10}), button(say("remove"), "delete", remove_))
+    }
+    out.push(list_of(def.texts, t => t.text, "text"), button(say("text"), "title", () => choose("text")))
+    return out
+  }
+  let look_from = c => {
+    let d = [0, 1, 2].map(i => c.to[i] - c.at[i])
+    view.to = c.to.slice()
+    view.far = Math.max(1, Math.hypot(...d))
+    view.dir = Math.atan2(d[0], 0 - d[2]) * 180 / Math.PI
+    view.tilt = Math.asin(clamp(0 - d[1] / view.far, -1, 1)) * 180 / Math.PI
+  }
+  var mine_at = 0
+  var face = "top"
+  var dot_color = "#7a4e2a"
+  let mine_side = () => {
+    let out = [h("p", {}, say("own_about")), button(say("new_block"), "add", () => {
+      mark()
+      def.tiles.push({key: nil, name: "{["block", "bloco", "bloque"][L]} {def.tiles.length + 1}", color: "#d9622b", side: "#b04a1c", look: "speck", hard: 1})
+      mine_at = def.tiles.length - 1
+      again()
+    }, "main")]
+    if def.tiles.length > 0 {
+      out.push(h("div", {class: "d3-forms"}, ...def.tiles.map((t, i) => {
+        let b = h("button", {type: "button"}, t.name)
+        press(b, i == mine_at)
+        b.addEventListener("click", () => { mine_at = i; block = t.name; draw_side() })
+        return b
+      })))
+    }
+    let t = def.tiles.at(mine_at)
+    if t == nil { return out }
+    out.push(text_field(say("name"), t.name, v => { if v.trim() != "" and not def.tiles.some(q => not Object.is(q, t) and q.name == v) { t.name = v; soon() } }), color_field(say("color"), t.color, v => { t.color = v; soon() }), color_field(say("side"), t.side ?? t.color, v => { t.side = v; soon() }), number_field(say("hard"), t.hard ?? 1, v => { t.hard = v; soon() }, {min: 0, max: 60, step: 0.5}), check_field(say("glow"), t.glow, v => { t.glow = v; soon() }))
+    out.push(h("h3", {}, say("draw")))
+    let faces = h("div", {class: "d3-tabs"}, ...["top", "side"].map(f => {
+      let b = h("button", {type: "button"}, say("face_" + f))
+      press(b, face == f)
+      b.addEventListener("click", () => { face = f; draw_side() })
+      return b
+    }))
+    let cv = h("canvas", {class: "d3-dots", width: "16", height: "16", style: "image-rendering:pixelated"})
+    let paint = () => {
+      let c = cv.getContext("2d")
+      c.clearRect(0, 0, 16, 16)
+      for n, q in t.pics?.[face] ?? [] { if q != nil and q != "" { c.fillStyle = q; c.fillRect(n % 16, floor(n / 16), 1, 1) } }
+    }
+    let dot = e => {
+      let r = cv.getBoundingClientRect()
+      let [x, y] = [floor((e.clientX - r.left) / r.width * 16), floor((e.clientY - r.top) / r.height * 16)]
+      if x < 0 or y < 0 or x > 15 or y > 15 { return nil }
+      if t.pics == nil { t.pics = {top: Array.from({length: 256}, () => t.color), side: Array.from({length: 256}, () => t.side ?? t.color)} }
+      t.pics[face][y * 16 + x] = e.buttons == 2 ? (face == "top" ? t.color : t.side ?? t.color) : dot_color
+      paint()
+      soon()
+    }
+    cv.addEventListener("pointerdown", e => { e.preventDefault(); cv.setPointerCapture?.(e.pointerId); dot(e) })
+    cv.addEventListener("pointermove", e => { if e.buttons > 0 { dot(e) } })
+    cv.addEventListener("contextmenu", e => e.preventDefault())
+    paint()
+    out.push(faces, color_field(say("color"), dot_color, v => { dot_color = v }), cv, h("div", {class: "d3-bar"}, button(say("clear"), "ink_eraser", () => { t.pics = nil; again() }), button(say("remove"), "delete", () => { mark(); def.tiles.splice(mine_at, 1); mine_at = 0; again() })))
+    return out
+  }
+  var timer = nil
+  # the pieces of the world are drawn again with the new look
+  let soon = () => {
+    dirty = true
+    if timer != nil { clearTimeout(timer) }
+    timer = setTimeout(() => { def.edits = world.land.save_edits(); open_() }, 350)
+  }
+  let again = () => { dirty = true; def.edits = world.land.save_edits(); open_(); draw_side() }
+  let draw_side = () => {
+    for k, b in tab_buttons { press(b, k == tab); b.setAttribute("aria-selected", k == tab ? "true" : "false") }
+    let keep = side.scrollTop
+    let list = match tab {
+      "land" => land_side()
+      "blocks" => [palette(k => { block = k; if not ["put", "paint", "fill"].includes(how) { choose("put") } })]
+      "things" => thing_side()
+      "sky" => sky_side()
+      _ => mine_side()
+    }
+    side.replaceChildren(tabs, ...list)
+    side.scrollTop = keep
+  }
+
+  # ---------- tools and the bar ----------
+  let tools = h("div", {class: "d3-tools", role: "toolbar"})
+  let tool_buttons = {}
+  let choose = k => {
+    how = k
+    from = nil
+    for n, b in tool_buttons { press(b, n == k) }
+  }
+  for q in TOOLS {
+    let b = tool(say(q[0]), q[1], () => {
+      choose(q[0])
+      show_tab({put: "blocks", paint: "blocks", fill: "blocks", thing: "things", select: "things", text: "sky"}[q[0]] ?? tab)
+    })
+    tool_buttons[q[0]] = b
+    tools.append(b)
+  }
+  let undo = icon_button("undo", say("undo"), () => jump(past, ahead))
+  let redo = icon_button("redo", say("redo"), () => jump(ahead, past))
+  let fresh_bar = () => { undo.disabled = past.length == 0; redo.disabled = ahead.length == 0 }
+  let see_all = () => {
+    let y = world.begin[1]
+    view.to = [world.begin[0], y, world.begin[2]]
+    view.far = 34
+    view.tilt = 38
+  }
+  let win = nil
+  let keep = () => {
+    if not dirty { return nil }
+    def.edits = world.land.save_edits()
+    def.things = def.things.map(t => ({...t}))
+    scene.world = def
+    if not app.p.ext.includes("deep") { app.p.ext.push("deep") }
+    app.changed({names: true})
+  }
+  let bar = h("div", {class: "d3-bar"}, undo, redo, h("span", {class: "d3-grow"}), ...(scene.world != nil ? [button(say("drop"), "delete", () => {
+    dirty = false
+    scene.world = nil
+    app.changed({names: true})
+    box_.close()
+  })] : []), button(say("done"), "check", () => box_.close(), "main"))
+  let el = h("div", {class: "d3"}, bar, tools, view_box, side)
+  var box_ = nil
+  box_ = app.ed.dialog(say("title").replace("$x", scene.name), el, [], {class: "sd-max d3-win", closed: () => { keep(); view.end() }})
+  open_()
+  see_all()
+  choose("put")
+  draw_side()
+  fresh_bar()
+  # for the tests
+  window.room = {view: view, world: () => world, def: () => def, choose: choose, down: down, tab: show_tab, at: () => at}
+  return box_
+}

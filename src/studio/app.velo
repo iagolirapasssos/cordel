@@ -22,6 +22,7 @@ use "./paint" { Paint }
 use "./sounds" { SoundRoom }
 use "./menus" { MenuRoom }
 use "./train" { TrainRoom }
+use "./deep/rooms" { open_room }
 use "../stage/senses" { Senses }
 use "../stage/menus" { item_name }
 
@@ -37,7 +38,7 @@ pub class Studio {
     self.running = false
     self.view = recall("stage.view") ?? "big"
     self.memory = {}          # undo steps and view of each actor
-    self.kit = stage_kit({project: () => self.p, actor: () => self.now(), make: (kind, done) => dialogs.make(self, kind, done), manage: () => dialogs.manage(self), menus: () => self.open_tab("menus"), brains: () => self.open_tab("brains"), message: name => self.new_message(name).id, variable: (key, of, kind) => self.new_var(key, of)})
+    self.kit = stage_kit({project: () => self.p, actor: () => self.now(), make: (kind, done) => dialogs.make(self, kind, done), manage: () => dialogs.manage(self), menus: () => self.open_tab("menus"), brains: () => self.open_tab("brains"), deep: kind => open_room(self, kind), message: name => self.new_message(name).id, variable: (key, of, kind) => self.new_var(key, of)})
     tunes.install(self.kit)
     self.kit.show_for(false, [])
     self.top = h("div", {class: "sd-top"})

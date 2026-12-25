@@ -122,6 +122,7 @@ pub class World {
     self.quake = nil
     self.pics = new Map()
     self.city = nil
+    self.marks = nil        # what an editor shows over the world
     self.robots = new Map()
     self.open(game.scenes.at(game.scene)?.world)
   }
@@ -502,6 +503,15 @@ pub class World {
     if own?.robot != nil { self.robots.set(actor, Robot(self, b, own.robot.parts, own.robot, look_for)) }
     b.size = clamp(size / 100, 0.05, 30)
     return b
+  }
+  # 24 dots of the stage are one block; the start of the player is the middle
+  fn arrive(actor) {
+    let b = self.become(actor, "model", nil, actor.role.def.size ?? 100)
+    let [x, z] = [self.begin[0] + actor.x / 24, self.begin[2] - 3 - actor.y / 24]
+    b.go(x, self.top(x, z), z)
+    b.dir = 180.0
+    b.was_dir = 180.0
+    b.home = [b.x, b.y, b.z]
   }
   fn leave(actor) {
     let b = self.by_actor.get(actor)
@@ -971,6 +981,7 @@ pub class World {
     }
     for r in self.robots.values() { r.show(items) }
     self.city?.show(items, fixed, lamps, cam, part)
+    self.marks?.(items)
     for t in self.texts.values() {
       let k = t.size / 100 * 0.011
       let m = trs(t.x, t.y, t.z, 0, t.dir != nil ? 0 - t.dir * D : Math.atan2(cam.x - t.x, cam.z - t.z), 0, t.pic.cv.width * k, t.pic.cv.height * k, 1, new Float32Array(16))

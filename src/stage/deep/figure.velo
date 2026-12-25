@@ -23,7 +23,7 @@ pub fn look_for(what, color = nil) {
     f = row[2](color)
   }
   let names = f.joints.map(x => x.name)
-  let out = {w: f.w, h: f.h * (f.scale ?? 1), long: f.long ?? f.w, kind: f.kind, scale: f.scale ?? 1, seat: f.seat, open: f.open == true, bike: f.bike == true, light: f.light, rolls: f.rolls == true, slope: f.slope == true, flies: f.flies == true, pic: f.pic, clips: f.clips ?? [], joints: f.joints.map(x => ({name: x.name, up: x.of == "" ? -1 : names.indexOf(x.of), at: x.at, turn: x.turn ?? [0, 0, 0], shape: x.shape ?? join(x.parts), frames: x.frames, own: x}))}
+  let out = {w: f.w, h: f.h * (f.scale ?? 1), long: f.long ?? f.w, kind: f.kind, scale: f.scale ?? 1, seat: f.seat, open: f.open == true, bike: f.bike == true, light: f.light, rolls: f.rolls == true, slope: f.slope == true, flies: f.flies == true, pic: f.pic, clips: f.clips ?? [], joints: f.joints.map(x => ({name: x.name, up: x.of == "" ? -1 : names.indexOf(x.of), at: x.at, turn: x.turn ?? [0, 0, 0], shape: x.shape ?? (x.parts == nil ? nil : join(x.parts)), frames: x.frames, own: x}))}
   if ready.size > 400 { ready.clear() }
   ready.set(key, out)
   return out

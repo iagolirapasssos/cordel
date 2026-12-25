@@ -228,7 +228,11 @@ pub class Game {
       if self.deep_ == nil { self.deep() } else if not Object.is(self.deep_.def, def) { self.deep_.open(def) }
       self.deep_.on = self.deep_.hidden != true
     } else if self.deep_ != nil and self.deep_.scene_made == true { self.deep_.on = false }
-    if def != nil { self.deep_.scene_made = true }
+    if def != nil {
+      self.deep_.scene_made = true
+      # actors with a 3D character come into the world by themselves, where they are on the stage
+      for a in self.actors { if a.role.def.model != nil and self.deep_.being_of(a) == nil and self.deep_.model(a.role.def.model) != nil { self.deep_.arrive(a) } }
+    }
     if self.deep_ != nil { self.deep_shown() }
   }
   fn deep_sound(name) { if NOISES[name] != nil { self.audio.play(self.audio.keep("deep/" + name, () => self.audio.from_points(make_sound(NOISES[name]))), {volume: 50}) } }

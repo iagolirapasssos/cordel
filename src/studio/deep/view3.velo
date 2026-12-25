@@ -1,0 +1,193 @@
+# A window to a 3D world for the editors: turn around, come closer and point at things.
+use "../../stage/deep/draw" { Lens3 }
+use "../../stage/deep/world" { World }
+use "../../stage/deep/sky" { sky_at }
+
+let D = Math.PI / 180
+# What a World asks of a game, when there is no game.
+pub class Quiet {
+  fn init(project, view) {
+    self.project = project
+    self.view = view
+    self.scenes = []
+    self.scene = 0
+    self.actors = []
+    self.keys = set()
+    self.mouse = {x: 0, y: 0}
+    self.w = 640
+    self.h = 400
+    self.host = {lens: () => view.lens, layer: x => nil, over: x => nil, plain: view.lens?.soft == true}
+    self.dirty = false
+  }
+  fn fire(kind, fits, again) = []
+  fn launch(a, s, again) = nil
+  fn everyone() = []
+  fn playing() = true
+  fn deep_sound(n) = nil
+  fn deep_note(n, b) = nil
+}
+
+pub class View3 {
+  # box: the element that holds the picture. on: {down, move, up, hover, draw}. They get {o, d}: a line to the world
+  fn init(box, on = {}) {
+    self.box = box
+    self.on = on
+    self.cv = document.createElement("canvas")
+    self.cv.tabIndex = 0
+    box.append(self.cv)
+    self.lens = nil
+    try { self.lens = Lens3(self.cv) } catch e { self.lens = nil }
+    self.to = [0.0, 18.0, 0.0]
+    self.dir = 35.0
+    self.tilt = 38.0
+    self.far = 34.0
+    self.fov = 50.0
+    self.keys = set()
+    self.drag = nil
+    self.fingers = new Map()
+    self.time = 0.0
+    self.last = performance.now()
+    self.dead = false
+    self.good = 1.0
+    self.listen()
+    window.requestAnimationFrame(() => self.loop_())
+  }
+  fn eye() {
+    let [a, b] = [self.dir * D, self.tilt * D]
+    return [self.to[0] - Math.sin(a) * Math.cos(b) * self.far, self.to[1] + Math.sin(b) * self.far, self.to[2] + Math.cos(a) * Math.cos(b) * self.far]
+  }
+  fn cam() { let e = self.eye(); return {x: e[0], y: e[1], z: e[2], tx: self.to[0], ty: self.to[1], tz: self.to[2], fov: self.fov, near: Math.max(0.05, self.far * 0.02)} }
+  fn line(e) {
+    let r = self.cv.getBoundingClientRect()
+    let mx = (e.clientX - r.left) / r.width * 2 - 1
+    let my = 1 - (e.clientY - r.top) / r.height * 2
+    let d = self.lens?.dirs
+    if d == nil { return nil }
+    let t = Math.tan(self.fov * Math.PI / 360)
+    let k = [0, 1, 2].map(i => d.r[i] * mx * t * r.width / r.height + d.u[i] * my * t - d.b[i])
+    let l = Math.hypot(...k)
+    return {o: self.eye(), d: k.map(v => v / l), mx: mx, my: my}
+  }
+  fn listen() {
+    let c = self.cv
+    let press = e => {
+      c.focus({preventScroll: true})
+      try { c.setPointerCapture(e.pointerId) } catch x { x }
+      self.fingers.set(e.pointerId, [e.clientX, e.clientY])
+      if self.fingers.size == 2 {
+        self.on.up?.(nil, e)
+        self.drag = {how: "two", ...self.spread()}
+        return nil
+      }
+      let turn = e.button == 2 or e.altKey or self.on.down == nil
+      let pan = e.button == 1 or e.shiftKey and turn
+      if pan { self.drag = {how: "pan", x: e.clientX, y: e.clientY} } else if turn { self.drag = {how: "turn", x: e.clientX, y: e.clientY} } else {
+        # nothing under the tool: the finger turns the world
+        let used = self.on.down(self.line(e), e)
+        self.drag = used == false ? {how: "turn", x: e.clientX, y: e.clientY} : {how: "tool"}
+      }
+    }
+    c.addEventListener("pointerdown", e => { e.preventDefault(); press(e) })
+    c.addEventListener("pointermove", e => {
+      if self.fingers.has(e.pointerId) { self.fingers.set(e.pointerId, [e.clientX, e.clientY]) }
+      let g = self.drag
+      if g == nil { self.on.hover?.(self.line(e), e); return nil }
+      if g.how == "tool" { self.on.move?.(self.line(e), e); return nil }
+      if g.how == "two" {
+        let s = self.spread()
+        if s != nil {
+          self.zoom(g.far / Math.max(10, s.far))
+          self.turn(s.x - g.x, s.y - g.y)
+          self.drag = {how: "two", ...s}
+        }
+        return nil
+      }
+      let [dx, dy] = [e.clientX - g.x, e.clientY - g.y]
+      g.x = e.clientX
+      g.y = e.clientY
+      if g.how == "turn" { self.turn(dx, dy) } else { self.pan(dx, dy) }
+    })
+    for n in ["pointerup", "pointercancel"] { c.addEventListener(n, e => {
+      self.fingers.delete(e.pointerId)
+      if self.drag?.how == "tool" { self.on.up?.(self.line(e), e) }
+      self.drag = nil
+    }) }
+    c.addEventListener("contextmenu", e => e.preventDefault())
+    c.addEventListener("wheel", e => { e.preventDefault(); self.zoom(Math.exp(clamp(e.deltaY, -120, 120) * 0.0016)) }, {passive: false})
+    c.addEventListener("keydown", e => {
+      if e.ctrlKey or e.metaKey { return nil }
+      let k = e.key.toLowerCase()
+      if ["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k) { self.keys.add(k); e.preventDefault() }
+      if k == "+" or k == "=" { self.zoom(0.85) }
+      if k == "-" { self.zoom(1.18) }
+      self.on.key?.(k, e)
+    })
+    c.addEventListener("keyup", e => self.keys.delete(e.key.toLowerCase()))
+    c.addEventListener("blur", () => self.keys.clear())
+  }
+  fn spread() {
+    let l = [...self.fingers.values()]
+    if l.length < 2 { return nil }
+    return {far: Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]), x: (l[0][0] + l[1][0]) / 2, y: (l[0][1] + l[1][1]) / 2}
+  }
+  fn turn(dx, dy) { self.dir += dx * 0.35; self.tilt = clamp(self.tilt + dy * 0.3, -60, 89) }
+  fn pan(dx, dy) {
+    let k = self.far * 0.0016
+    let a = self.dir * D
+    self.to[0] -= Math.cos(a) * dx * k
+    self.to[2] -= Math.sin(a) * dx * k
+    self.to[1] += dy * k
+  }
+  fn zoom(k) { self.far = clamp(self.far * k, self.near ?? 1.2, self.most ?? 260) }
+  fn move_by_keys(dt) {
+    if self.keys.size == 0 { return nil }
+    let on = (...l) => l.some(k => self.keys.has(k))
+    let a = self.dir * D
+    let v = Math.max(4, self.far * 0.8) * dt
+    let f = (on("w", "arrowup") ? 1 : 0) - (on("s", "arrowdown") ? 1 : 0)
+    let r = (on("d", "arrowright") ? 1 : 0) - (on("a", "arrowleft") ? 1 : 0)
+    self.to[0] += (Math.sin(a) * f + Math.cos(a) * r) * v
+    self.to[2] += (0 - Math.cos(a) * f + Math.sin(a) * r) * v
+    self.to[1] += ((on("e") ? 1 : 0) - (on("q") ? 1 : 0)) * v
+  }
+  fn loop_() {
+    # the window closed: give the graphics card back
+    if self.dead or not self.cv.isConnected { return self.end() }
+    let now = performance.now()
+    let dt = Math.min(0.1, (now - self.last) / 1000)
+    self.last = now
+    self.time += dt
+    self.move_by_keys(dt)
+    let r = self.box.getBoundingClientRect()
+    let k = Math.min(1.6, window.devicePixelRatio ?? 1) * (self.lens?.soft == true ? 0.55 : 1)
+    let [w, hh] = [Math.max(2, Math.round(r.width * k)), Math.max(2, Math.round(r.height * k))]
+    if self.cv.width != w or self.cv.height != hh { self.cv.width = w; self.cv.height = hh }
+    if self.lens != nil and r.width > 4 { self.on.draw?.(w, hh, dt) }
+    let gap = self.lens?.soft == true ? 90 : 0
+    if gap > 0 { window.setTimeout(() => window.requestAnimationFrame(() => self.loop_()), gap) } else { window.requestAnimationFrame(() => self.loop_()) }
+  }
+  fn end() {
+    if self.dead { return nil }
+    self.dead = true
+    self.lens?.gl.getExtension("WEBGL_lose_context")?.loseContext()
+  }
+  # A place to show one thing: soft light and no sky.
+  fn show(items, o = {}) {
+    let sky = sky_at(o.hour ?? 10.5, false, "normal")
+    self.lens.draw({cam: self.cam(), sky: sky, far: 400, time: self.time, fixed: [], items: items, pics: [], lights: [], shadows: self.lens.soft != true, focus: [0, 0, 0], shade_size: o.shade ?? 5, bare: o.bare ?? [0.81, 0.85, 0.91, 1]})
+  }
+}
+# A world that only shows itself.
+pub fn still_world(project, view, def) {
+  let g = Quiet(project, view)
+  g.scenes = [{world: def}]
+  let w = World(g)
+  w.on = true
+  w.hero.controls = false
+  w.hero.visible = false
+  w.hud.aim = false
+  w.quality = "high"
+  w.good = 2
+  w.far = 150.0
+  return w
+}
