@@ -29,6 +29,7 @@ pub class Studio {
     self.at = self.p.actors[0].id
     self.tab = "blocks"
     self.running = false
+    self.view = recall("stage.view") ?? "big"
     self.memory = {}          # undo steps and view of each actor
     self.kit = stage_kit({project: () => self.p, actor: () => self.now(), make: (kind, done) => dialogs.make(self, kind, done), manage: () => dialogs.manage(self), message: name => self.new_message(name).id, variable: (key, of, kind) => self.new_var(key, of)})
     tunes.install(self.kit)
@@ -69,6 +70,7 @@ pub class Studio {
       }
     })
     if not ed.root.classList.contains("cd--narrow") { ed.open_side("stage") }
+    self.fresh_view?.()
   }
   fn old_widths() {
     try { return JSON.parse(recall("stage.widths") ?? "\{\}") } catch e { return {} }
@@ -200,6 +202,34 @@ pub class Studio {
       self.kept = true
     } catch e { self.kept = false }
     self.fresh_bar()
+  }
+
+  # Another shape of stage. The scenes keep covering it and everybody stays in the same part of it.
+  fn set_size(size) {
+    let was = self.p.size
+    if was[0] == size[0] and was[1] == size[1] { return nil }
+    self.stop()
+    for s in self.p.scenes {
+      if s.base == nil { s.base = {size: was, k: 1} }
+      let k = max(size[0] / s.base.size[0], size[1] / s.base.size[1])
+      let f = k / s.base.k
+      s.base.k = k
+      s.art = {...s.art, shapes: s.art.shapes.map(x => ({...x, x: (x.x ?? 0) * f, y: (x.y ?? 0) * f, sx: (x.sx ?? 1) * f, sy: (x.sy ?? 1) * f}))}
+      s.rev = (s.rev ?? 0) + 1
+    }
+    for a in self.p.actors {
+      a.x = round(a.x * size[0] / was[0], 1)
+      a.y = round(a.y * size[1] / was[1], 1)
+    }
+    self.p.size = size
+    self.fresh_room()
+    self.changed()
+  }
+  # How much room the stage takes: "big", "small" or "none"
+  fn set_view(v) {
+    self.view = v
+    remember("stage.view", v)
+    self.fresh_view?.()
   }
 
   # ---------- actors ----------
@@ -421,6 +451,7 @@ pub class Studio {
     self.show_error(nil)
     let codes = self.compile_all()
     if codes == nil { return nil }
+    if self.view == "none" { self.set_view("big") }
     if self.ed.root.classList.contains("cd--narrow") or not self.ed.side.classList.contains("cd--open") { self.ed.open_side("stage") }
     self.set_running(true)
     self.send({kind: "load", project: for_player(self.p), codes: codes, kept: self.saved_values()})

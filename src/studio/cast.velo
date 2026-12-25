@@ -4,6 +4,13 @@ use "./looks" { thumb }
 use "./dialogs" as dialogs
 use "./project" { blank_actor, unique, tidy_name }
 
+# Shows, with a soft edge, that a list goes on above or below.
+fn edges(box) {
+  let more = box.scrollHeight - box.clientHeight
+  box.style.setProperty("--up", box.scrollTop > 3 ? "16px" : "0px")
+  box.style.setProperty("--down", more - box.scrollTop > 3 ? "16px" : "0px")
+}
+
 pub fn stage_panel(app, el) {
   el.classList.add("sd-stage")
   let ed = app.ed ?? app
@@ -11,6 +18,24 @@ pub fn stage_panel(app, el) {
   let play = h("button", {type: "button", class: "cd-btn main sd-play"})
   play.addEventListener("click", () => app.toggle())
   let xy = h("span", {class: "sd-xy"})
+  let shape = h("button", {type: "button", class: "cd-btn small sd-shape", title: say("stage_size")})
+  shape.addEventListener("click", () => app.ed.menu(shape, dialogs.stage_shapes(app)))
+  # big, small (more room for the blocks) or none (only the buttons and the cast)
+  let sizes = h("div", {class: "sd-sizes", role: "group", "aria-label": say("stage")})
+  let size_buttons = {}
+  for v in [["big", "crop_5_4"], ["small", "picture_in_picture_small"], ["none", "minimize"]] {
+    let b = icon_button(v[1], say("view_" + v[0]), () => app.set_view(v[0]))
+    size_buttons[v[0]] = b
+    sizes.append(b)
+  }
+  app.fresh_view = () => {
+    let r = app.ed.root ?? app.ed.el
+    for v, b in size_buttons {
+      b.classList.toggle("cd--on", app.view == v)
+      b.setAttribute("aria-pressed", app.view == v ? "true" : "false")
+      r.classList.toggle("sd-view-" + v, app.view == v)
+    }
+  }
   var loud = true
   let mute = icon_button("volume_up", say("mute"), () => {
     loud = not loud
@@ -23,9 +48,14 @@ pub fn stage_panel(app, el) {
   let err = h("div", {class: "sd-err", role: "alert"})
   err.hidden = true
   let props = h("div", {class: "sd-props"})
-  let cast = h("div", {class: "sd-cards"})
-  let scenes = h("div", {class: "sd-cards"})
-  let add_actor = h("button", {type: "button", class: "cd-btn small"}, icon("add", 16), say("add_actor"))
+  let cast = h("div", {class: "sd-cards sd-scroll"})
+  let scenes = h("div", {class: "sd-cards sd-scroll sd-one"})
+  for box in [cast, scenes] {
+    box.addEventListener("scroll", () => edges(box), {passive: true})
+    new window.ResizeObserver(() => edges(box)).observe(box)
+  }
+  let add_actor = h("button", {type: "button", class: "cd-btn small"}, icon("add", 16), h("span", {}, say("add_actor")))
+  add_actor.title = say("add_actor")
   add_actor.addEventListener("click", () => app.ed.menu(add_actor, [
     {label: say("from_library"), icon: "smart_toy", run: () => dialogs.library(app, "actor")},
     {label: say("draw_new"), icon: "draw", run: () => {
@@ -35,7 +65,9 @@ pub fn stage_panel(app, el) {
     {label: say("from_file"), icon: "image", run: () => dialogs.picture_file(app, (art, name) => app.add_actor(blank_actor(name, art)))},
     {label: say("surprise"), icon: "casino", run: () => dialogs.surprise(app)},
   ]))
-  let add_scene = h("button", {type: "button", class: "cd-btn small"}, icon("add", 16), say("add_scene"))
+  let add_scene = h("button", {type: "button", class: "cd-btn small"}, icon("add", 16))
+  add_scene.title = say("add_scene")
+  add_scene.setAttribute("aria-label", say("add_scene"))
   add_scene.addEventListener("click", () => app.ed.menu(add_scene, [
     {label: say("from_library"), icon: "landscape", run: () => dialogs.library(app, "scene")},
     {label: say("draw_new"), icon: "draw", run: () => {
@@ -44,10 +76,12 @@ pub fn stage_panel(app, el) {
     }},
     {label: say("from_file"), icon: "image", run: () => dialogs.picture_file(app, (art, name) => app.add_scene({...dialogs.new_scene(app, "white"), name: name, art: art}), true)},
   ]))
-  el.append(h("div", {class: "sd-ctl"}, play, h("span", {class: "cd-grow"}), xy, mute, full), screen, err, props, h("div", {class: "sd-h"}, say("cast"), add_actor), cast, h("div", {class: "sd-h"}, say("scenes"), add_scene), scenes)
+  el.append(h("div", {class: "sd-ctl"}, play, shape, h("span", {class: "cd-grow"}), xy, mute, sizes, full), err, screen, props,
+    h("div", {class: "sd-lists"}, h("section", {}, h("div", {class: "sd-h"}, h("span", {}, say("cast")), add_actor), cast), h("section", {}, h("div", {class: "sd-h"}, h("span", {}, say("scenes")), add_scene), scenes)))
 
   app.fresh_play = () => {
-    play.replaceChildren(icon(app.running ? "stop" : "play_arrow", 21), say(app.running ? "stop" : "play"))
+    play.replaceChildren(icon(app.running ? "stop" : "play_arrow", 21), h("span", {}, say(app.running ? "stop" : "play")))
+    play.title = say(app.running ? "stop" : "play")
     play.classList.toggle("cd--stop", app.running)
   }
   app.show_error = (text, who = "") => {
@@ -154,8 +188,12 @@ pub fn stage_panel(app, el) {
     b.append(dots)
     return b
   }
+  var shown = ""
   app.fresh_cast = () => {
-    screen.style.setProperty("--ratio", str(app.p.size[0] / app.p.size[1]))
+    let ratio = app.p.size[0] / app.p.size[1]
+    el.style.setProperty("--ratio", str(ratio))
+    el.classList.toggle("sd-tall", ratio < 1)
+    shape.replaceChildren(dialogs.shape_name(app.p.size), icon("arrow_drop_down", 16))
     show_props()
     cast.replaceChildren(...app.p.actors.map(a => {
       let c = card(thumb(a.costumes.at(a.costume) ?? a.costumes[0]), a.name, app.at == a.id, () => app.show_actor(a.id), () => [
@@ -176,6 +214,17 @@ pub fn stage_panel(app, el) {
       {line: true},
       {label: say("remove"), icon: "delete", danger: true, off: app.p.scenes.length < 2, run: () => app.drop_scene(s)},
     ], true)))
+    # many cards get smaller, so more of them fit before anybody has to scroll
+    cast.dataset.many = app.p.actors.length > 18 ? "2" : (app.p.actors.length > 8 ? "1" : "0")
+    let now = "{app.at}/{app.p.scene}/{app.p.actors.length}/{app.p.scenes.length}"
+    if now != shown {
+      shown = now
+      for box in [cast, scenes] {
+        let on = box.querySelector(".cd--on")
+        if on != nil { box.scrollTo({top: max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2 + on.offsetHeight / 2), behavior: "smooth"}) }
+      }
+    }
+    for box in [cast, scenes] { edges(box) }
   }
   app.fresh_play()
 }

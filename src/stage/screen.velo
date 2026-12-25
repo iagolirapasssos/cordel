@@ -150,9 +150,10 @@ pub class Screen {
     let g = self.game
     if g == nil or r.width < 4 { return nil }
     let w = max(min(g.w, round(r.width)), round(min(r.width * min(window.devicePixelRatio ?? 1, 2.5), 1920) * self.sharp))
-    if self.canvas.width != w {
+    let tall = round(w * g.h / g.w)
+    if self.canvas.width != w or self.canvas.height != tall {
       self.canvas.width = w
-      self.canvas.height = round(w * g.h / g.w)
+      self.canvas.height = tall
       g.dirty = true
     }
     self.vals.style.width = "{g.w}px"

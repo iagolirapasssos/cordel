@@ -52,10 +52,7 @@ pub fn bar(app) {
       {label: say("open_file"), icon: "upload_file", run: () => app.pick_file(".cordel,.json,application/json", f => f.text().then(t => app.open_text(t)))},
       {label: say("save_file"), icon: "download", keys: "Ctrl S", run: () => app.save_file()},
       {line: true},
-      {label: say("stage_size") + "...", icon: "fit_screen", run: () => ed.menu(more, [["classic", [480, 360]], ["wide", [640, 360]], ["tall", [360, 640]], ["square", [480, 480]]].map(s => ({label: say(s[0]), on: app.p.size[0] == s[1][0] and app.p.size[1] == s[1][1], run: () => {
-        app.p.size = s[1]
-        app.changed()
-      }})))},
+      {label: say("stage_size") + "...", icon: "fit_screen", run: () => ed.menu(more, stage_shapes(app))},
       {label: say("theme") + "...", icon: "contrast", run: () => ed.menu(more, keys(THEMES).concat(["auto"]).map(t => ({label: ed.say("theme_" + t) == "theme_" + t ? pick(THEMES[t]?.label ?? t, app.lang) : ed.say("theme_" + t), on: ed.theme == t, run: () => ed.set_theme(t)})))},
       {label: say("skin") + "...", icon: "style", run: () => ed.menu(more, ["paper", "solid", "outline", "woodcut", "glass"].map(s => ({label: ed.say("skin_" + s), on: ed.skin == s, run: () => {
         ed.set_skin(s)
@@ -87,6 +84,11 @@ pub fn bar(app) {
     redo.disabled = app.tab == "drawings" ? not app.paint.can_redo() : (app.tab == "sounds" or ed.hist.ahead.length == 0)
   }
 }
+
+# ---------- the shape of the stage ----------
+let SHAPES = [["classic", [480, 360], "4:3"], ["wide", [640, 360], "16:9"], ["tall", [360, 640], "9:16"], ["portrait", [400, 500], "4:5"], ["square", [480, 480], "1:1"]]
+pub fn shape_name(size) = SHAPES.find(s => abs(s[1][0] / s[1][1] - size[0] / size[1]) < 0.01)?.[2] ?? "{size[0]} x {size[1]}"
+pub fn stage_shapes(app) = SHAPES.map(s => ({label: app.say(s[0]), icon: s[3], on: app.p.size[0] == s[1][0] and app.p.size[1] == s[1][1], run: () => app.set_size(s[1])}))
 
 # ---------- the library ----------
 pub fn new_scene(app, id) = scene_from(id, app.lang, app.p.scenes.map(s => s.name), app.p.size)
