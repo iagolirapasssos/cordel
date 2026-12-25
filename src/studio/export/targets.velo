@@ -26,6 +26,11 @@ async fn player(meta, progress) {
   progress(nil)
   return out
 }
+# which permissions the app asks for: only the ones the game can use
+pub fn senses_of(p) {
+  let has = kind => p.ext.includes("brain") and (p.brains ?? []).some(b => b.kind == kind)
+  return {listens: p.ext.includes("voice") or p.ext.includes("hear") or has("sound"), sees: p.ext.includes("see") or has("image")}
+}
 let native = (id, group, icon, label, about, build, ending) => ({
   id: id, group: group, icon: icon, label: label, about: about, player: true,
   make: async (app, codes, info, meta, progress) => {
@@ -33,7 +38,7 @@ let native = (id, group, icon, label, about, build, ending) => ({
     # the newest player goes along, so a game never depends on when the empty app was made
     let files = {}
     for f in ["player.js", "velo-runtime.mjs"] { files[f] = text_of(await get(f)) }
-    let data = await build(file, meta, game_text(app, codes, info), {...info, file: file_name(info), files: files, wide: app.p.size[0] >= app.p.size[1], listens: app.p.ext.includes("voice")})
+    let data = await build(file, meta, game_text(app, codes, info), {...info, file: file_name(info), files: files, wide: app.p.size[0] >= app.p.size[1], ...senses_of(app.p)})
     return {name: file_name(info) + ending, data: data, kind: ending == ".apk" ? "application/vnd.android.package-archive" : "application/zip"}
   },
 })

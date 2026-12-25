@@ -28,7 +28,7 @@ pub fn bar(app) {
   let saved = h("span", {class: "sd-saved"})
   let tabs = h("div", {class: "sd-tabs", role: "tablist"})
   let tab_buttons = {}
-  for t in [["blocks", "widgets"], ["drawings", "brush"], ["sounds", "music_note"], ["menus", "web"]] {
+  for t in [["blocks", "widgets"], ["drawings", "brush"], ["sounds", "music_note"], ["menus", "web"], ["brains", "model_training"]] {
     let b = h("button", {type: "button", role: "tab"}, icon(t[1], 18), h("span", {}, say(t[0])))
     b.title = say(t[0])
     b.addEventListener("click", () => app.open_tab(t[0]))
@@ -78,12 +78,13 @@ pub fn bar(app) {
   app.fresh_bar = () => {
     title.textContent = str(app.p.name ?? "") == "" ? say("untitled") : app.p.name
     saved.textContent = app.kept == true ? say("saved") : (app.kept == false ? say("not_saved") : "")
+    tab_buttons.brains.hidden = not (app.p.ext ?? []).includes("brain") and (app.p.brains ?? []).length == 0 and app.tab != "brains"
     for k, b in tab_buttons {
       b.classList.toggle("cd--on", app.tab == k)
       b.setAttribute("aria-selected", app.tab == k ? "true" : "false")
     }
-    undo.disabled = app.tab == "menus" ? not app.menu_room.can_undo() : app.tab == "drawings" ? not app.paint.can_undo() : (app.tab == "sounds" or ed.hist.back.length == 0)
-    redo.disabled = app.tab == "menus" ? not app.menu_room.can_redo() : app.tab == "drawings" ? not app.paint.can_redo() : (app.tab == "sounds" or ed.hist.ahead.length == 0)
+    undo.disabled = app.tab == "menus" ? not app.menu_room.can_undo() : app.tab == "drawings" ? not app.paint.can_undo() : (app.tab == "sounds" or app.tab == "brains" or ed.hist.back.length == 0)
+    redo.disabled = app.tab == "menus" ? not app.menu_room.can_redo() : app.tab == "drawings" ? not app.paint.can_redo() : (app.tab == "sounds" or app.tab == "brains" or ed.hist.ahead.length == 0)
   }
 }
 
@@ -291,19 +292,22 @@ pub async fn picture_art(app, f, fill = false) {
 pub fn extensions(app) {
   let grid = h("div", {class: "sd-ext"})
   let draw = () => {
-    grid.replaceChildren(...EXTENSIONS.map(x => {
+    let card = x => {
       let on = app.p.ext.includes(x.id)
       let b = h("button", {type: "button", role: "switch", "aria-checked": on ? "true" : "false", class: "sd-ex" + (on ? " on" : "")}, icon(x.icon, 30), h("b", {}, pick(x.label, app.lang)), icon(on ? "check" : "add", 20), h("p", {}, pick(x.about, app.lang)))
+      b.dataset.ext = x.id
       b.style.setProperty("--c", x.color)
       b.addEventListener("click", () => {
         app.p.ext = on ? app.p.ext.filter(e => e != x.id) : [...app.p.ext, x.id]
         app.changed({names: true})
         draw()
         # keep the keyboard where it was
-        grid.children[EXTENSIONS.indexOf(x)].focus()
+        grid.querySelector("[data-ext='{x.id}']")?.focus()
       })
       return b
-    }))
+    }
+    let part = (key, list) => [h("h3", {class: "sd-dh"}, app.say(key)), ...list.map(card)]
+    grid.replaceChildren(...part("ext_ai", EXTENSIONS.filter(x => x.ai == true)), ...part("ext_more", EXTENSIONS.filter(x => x.ai != true)))
     let mine = h("button", {type: "button", class: "sd-ex"}, icon("extension", 30), h("b", {}, app.say("pack")), icon("upload_file", 20), h("p", {}, app.say("pack_about")))
     mine.style.setProperty("--c", "#6b7280")
     mine.addEventListener("click", () => app.pick_file(".json,application/json", f => f.text().then(text => {
@@ -342,6 +346,7 @@ pub fn make(app, kind, done) {
     if done != nil { done(m.id) }
     return nil
   }
+  if kind == "brain" { return app.open_tab("brains") }
   if kind == "message" {
     return app.ed.ask_text(say("new_message"), "", name => {
       let m = app.add_message(name)
@@ -471,7 +476,7 @@ pub fn examples(app) {
   let box = h("div")
   let win = app.ed.dialog(app.say("examples"), box, [], {class: "wide"})
   let shelf = {}
-  for k in ["arcade", "puzzle", "create"] {
+  for k in ["arcade", "puzzle", "brain", "create"] {
     shelf[k] = h("div", {class: "sd-lib sd-big"})
     box.append(h("h3", {class: "sd-dh"}, app.say("games_" + k)), shelf[k])
   }

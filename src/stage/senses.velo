@@ -1,0 +1,91 @@
+# The camera and the microphone. They only start when a script asks, and nothing leaves the device.
+#
+# Senses(got): got(kind, data) with "eye" {w, h, data} up to 15 times a second, and "ear" (samples, 16000 in a second)
+pub let EAR_RATE = 16000
+let W = 320
+let H = 240
+
+pub class Senses {
+  fn init(got) {
+    self.got = got
+    self.on = {}
+  }
+  # kind: "camera" or "mic". Asking twice does nothing.
+  fn want(kind) {
+    if self.on[kind] != nil { return nil }
+    self.on[kind] = "asked"
+    let media = window.navigator.mediaDevices
+    if media?.getUserMedia == nil { return self.no(kind) }
+    let what = kind == "camera" ? {video: {width: {ideal: 640}, height: {ideal: 480}, facingMode: "user"}} : {audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}}
+    media.getUserMedia(what).then(stream => {
+      # the game stopped while the person was deciding
+      if self.on[kind] != "asked" { return stream.getTracks().forEach(t => t.stop()) }
+      if kind == "camera" { self.see(stream) } else { self.listen(stream) }
+    }).catch(() => self.no(kind))
+  }
+  fn no(kind) { self.got("no", kind) }
+  fn see(stream) {
+    let v = document.createElement("video")
+    v.muted = true
+    v.playsInline = true
+    v.srcObject = stream
+    v.play()?.catch?.(() => nil)
+    let c = document.createElement("canvas")
+    c.width = W
+    c.height = H
+    let g = c.getContext("2d", {willReadFrequently: true})
+    let clock = setInterval(() => {
+      if v.videoWidth == 0 or v.videoWidth == nil { return nil }
+      # the middle of the camera, like a mirror
+      let k = max(W / v.videoWidth, H / v.videoHeight)
+      g.setTransform(-1, 0, 0, 1, W, 0)
+      g.drawImage(v, (W - v.videoWidth * k) / 2, (H - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k)
+      let d = g.getImageData(0, 0, W, H)
+      self.got("eye", {w: W, h: H, data: d.data})
+    }, 66)
+    self.on.camera = {stop: () => {
+      clearInterval(clock)
+      stream.getTracks().forEach(t => t.stop())
+      v.srcObject = nil
+    }}
+  }
+  fn listen(stream) {
+    let c = new (window.AudioContext ?? window.webkitAudioContext)()
+    c.resume?.()
+    let from = c.createMediaStreamSource(stream)
+    let node = c.createScriptProcessor(2048, 1, 1)
+    let hush = c.createGain()
+    hush.gain.value = 0
+    var rest = []
+    node.onaudioprocess = e => {
+      let x = e.inputBuffer.getChannelData(0)
+      let k = c.sampleRate / EAR_RATE
+      let n = floor(x.length / k)
+      let out = new globalThis.Float32Array(n)
+      for i in 0..n {
+        let a: int = Math.floor(i * k)
+        let b: int = Math.max(a + 1, Math.floor((i + 1) * k))
+        var s: float = 0.0
+        for j in a..b {
+          let v: float = x[j]
+          s += v
+        }
+        out[i] = s / (b - a)
+      }
+      self.got("ear", out)
+    }
+    from.connect(node)
+    node.connect(hush)
+    hush.connect(c.destination)
+    self.on.mic = {stop: () => {
+      node.onaudioprocess = nil
+      from.disconnect()
+      stream.getTracks().forEach(t => t.stop())
+      c.close()
+    }, keep: [from, node, hush]}
+  }
+  fn stop() {
+    for k, v in self.on { if is_map(v) { v.stop() } }
+    self.on = {}
+  }
+}

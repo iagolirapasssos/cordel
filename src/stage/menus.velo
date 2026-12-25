@@ -250,7 +250,7 @@ fn draw_item(m, it, ctx) {
       let el = tag("div", "mn-levels")
       el.style.setProperty("--n", str(clamp(num(it.columns ?? 5), 1, 12)))
       let n = clamp(num(it.count ?? 10), 1, 60)
-      let all = [1..=n].flat().map(k => {
+      let all = [i for i in 1..=n].map(k => {
         let b = tag("button", "mn-lv")
         b.type = "button"
         click(b, () => {

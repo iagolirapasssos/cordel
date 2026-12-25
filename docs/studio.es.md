@@ -10,7 +10,7 @@ En Cordel Studio haces juegos e historias con bloques. Todo queda en tu navegado
 4. Haz clic en **Añadir un actor** y elige a alguien de la biblioteca. Cada actor tiene sus propios bloques.
 5. Ponle nombre al proyecto, arriba. Se guarda en este navegador mientras trabajas.
 
-El botón **Ejemplos** tiene 40 juegos completos. Abre uno, juega y cambia los números para ver qué pasa. Es la forma más rápida de aprender.
+El botón **Ejemplos** tiene 45 juegos completos. Abre uno, juega y cambia los números para ver qué pasa. Es la forma más rápida de aprender.
 
 ## El escenario
 
@@ -31,6 +31,22 @@ Un programa necesita una tarjeta de borde redondo para empezar: cuando empiece e
 - Las **copias** sirven para lo que viene en cantidad: gotas de lluvia, disparos, ladrillos.
 - Las **variables** pueden ser de todos o solo de un actor, y cada una puede verse en el escenario como etiqueta, número grande, barra o control deslizante.
 - **Mis bloques** son bloques que tú inventas, con sus propias entradas.
+
+## Buscar bloques
+
+`Ctrl` + `F` (`Cmd` + `F` en Mac) busca bloques en el área de trabajo, y no en la página. Escribe palabras del bloque, un nombre o un valor. `Enter` va al siguiente y `Shift` + `Enter` al anterior. Los bloques encontrados en otros actores aparecen debajo: haz clic en uno para ir allí.
+
+## Menús: inicio, pausa y final
+
+El cajón **Juego y menús** decide cómo empieza, espera y termina tu juego.
+
+1. Abre la pestaña **Menús** y elige un conjunto listo, o empieza con una pantalla vacía. Hay 9 estilos y 11 tipos de pieza: títulos, botones, imágenes, deslizadores, interruptores, cuadrículas de niveles y más. Arrastra las piezas para poner cada una en su lugar.
+2. Di cuándo aparece cada menú: antes del juego, en la pausa, al final, o solo cuando lo abra un bloque.
+3. Cada botón hace algo por sí solo (empezar, seguir, volver a empezar, ir a otro menú, cerrar la app), o llama a tus bloques con **cuando usen [botón] en el menú**.
+
+Los bloques de **empezar el juego**, **pausar**, **seguir**, **terminar** y **cerrar la app** funcionan en cualquier lugar, también en un actor que dibujaste como botón. Mientras el juego espera, los actores, los relojes y la música también esperan. Una página no puede cerrar la pestaña de quien la visita, así que en un sitio **cerrar la app** vuelve al primer menú. Las apps de computadora y de Android se cierran de verdad. El iPhone no deja que ninguna app se cierre sola.
+
+El ejemplo **El caballero y el dragón** tiene menú de inicio, pausa, ajustes, ayuda y dos finales.
 
 ## Dibujos
 
@@ -64,7 +80,31 @@ El botón al final de los cajones activa y desactiva extensiones:
 | Cámara | Mundos más grandes que la pantalla, acercar y temblar |
 | Voz y teléfono | Habla en voz alta, oye el ruido del lugar, vibra |
 | Memoria | Guarda récords para la próxima vez que alguien juegue |
-| Aprender con ejemplos | Un pequeño clasificador: muestra ejemplos y pregunta a qué se parece algo |
+| Entrenar una IA | Una sala de entrenamiento: muestra imágenes, dibujos, sonidos o textos, entrena y usa en los bloques |
+| Aprender con ejemplos | El propio juego aprende: números, listas o textos, con árboles, bosques o red neuronal |
+| Cámara que ve | La cámara en el escenario, movimientos y colores |
+| Oír sonidos | Palmadas, notas que cantas y sonidos que enseñas |
+| Dibujos y gestos | Reconoce 11 formas dibujadas en el escenario y los gestos que enseñes |
+| Entender textos | Sentimientos, idiomas y un robot que responde lo que enseñaste |
+| Aprender jugando | Personajes que prueban, ganan recompensas y mejoran, o muchos cerebros que evolucionan |
+
+### Inteligencia artificial que se queda contigo
+
+Las extensiones de IA están escritas en Velo, en las bibliotecas `learn`, `neural`, `vision`, `hearing`, `language` y `agents`, que también vienen con el lenguaje Velo. Funcionan dentro de tu navegador. Ninguna imagen, sonido o texto va a internet, y los juegos exportados funcionan sin ella.
+
+Para entrenar una IA:
+
+1. Activa la extensión **Entrenar una IA** y abre la pestaña **Entrenar IA**.
+2. Elige imágenes, dibujos, sonidos o textos, y da un nombre a cada cosa que debe reconocer.
+3. Pon ejemplos. Diez diferentes para cada nombre son un buen comienzo. Cambia la luz, el lugar y el tamaño.
+4. Pulsa **Entrenar**, mira cómo sube la línea y pruébala allí mismo.
+5. Pulsa **Usar en los bloques**.
+
+Son redes pequeñas, hechas para aprender en segundos. Saben lo que les mostraste y nada más. Cuando se equivoquen, muestra más ejemplos de ese caso.
+
+El navegador pregunta antes de usar la cámara o el micrófono. Se apagan cuando el juego se detiene.
+
+Cinco ejemplos usan IA: **Duelo de hechizos**, **Bip aprende a conversar**, **El robot encuentra el camino**, **Pájaros que evolucionan** y **Burbujas con las manos**.
 
 También puedes abrir un paquete de bloques hecho en el [Creador de bloques](maker.html).
 

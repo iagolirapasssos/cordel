@@ -12,7 +12,7 @@ concurrency:
   group: players-${{ github.ref }}
   cancel-in-progress: true
 env:
-  VELO: velo-lang@1.4.7
+  VELO: velo-lang@1.4.13
 defaults:
   run:
     shell: bash
@@ -85,7 +85,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm install -g velo-lang@1.4.7
+      - run: npm install -g velo-lang@1.4.13
       - uses: actions/download-artifact@v4
         with: { name: site-computers, path: apps/out/site }
       - uses: actions/download-artifact@v4
@@ -245,6 +245,8 @@ jobs:
           "$T/apksigner" verify --verbose --print-certs apps/out/try-android/game.apk
           "$T/zipalign" -c -v 4 apps/out/try-android/game.apk > /dev/null
           "$T/aapt2" dump badging apps/out/try-android/game.apk | sed -n '1,12p'
+          # this game does not use the camera or the microphone, so it must not ask for them
+          if "$T/aapt2" dump permissions apps/out/try-android/game.apk | grep -E "CAMERA|RECORD_AUDIO"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with: { name: site-android, path: apps/out/site, compression-level: 0 }
       - uses: actions/upload-artifact@v4

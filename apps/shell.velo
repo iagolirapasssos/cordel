@@ -79,6 +79,16 @@ pub async fn open_app(o) {
       r.writeHead(200, {"content-type": "text/plain"})
       return r.end(o.id)
     }
+    # "close the app". Another website cannot send this header
+    if u == "/-/quit" and q.headers["x-cordel"] == "1" {
+      r.writeHead(204)
+      r.end()
+      setTimeout(() => {
+        live.child?.kill()
+        proc.exit(0)
+      }, 250)
+      return nil
+    }
     if u == "/-/pages" {
       r.writeHead(200, {"content-type": "text/plain"})
       return r.end(str(live.n))
@@ -110,7 +120,7 @@ pub async fn open_app(o) {
     r.writeHead(200, {"content-type": KINDS[ext] ?? "application/octet-stream", "access-control-allow-origin": "null", "cache-control": "no-cache", "x-content-type-options": "nosniff", "content-length": body.length})
     r.end(body)
   })
-  o.files["live.js"] = globalThis.Buffer.from("new EventSource(\"/-/live\")")
+  o.files["live.js"] = globalThis.Buffer.from("new EventSource(\"/-/live\");window.CordelApp=\{close:()=>fetch(\"/-/quit\",\{headers:\{\"x-cordel\":\"1\"\}\})\}")
   let first = port_of(o.id)
   var port = 0
   for i in 0..20 {

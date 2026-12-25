@@ -1,11 +1,10 @@
-**New in 1.1**
+**New in 1.2**
 
-- Finished games run at 30 steps a second on any screen, also on slow computers without a graphics card. Export your games again so they get it too.
-- 24 original songs, blocks to play music, a mixer for each song and a button that invents new ones. 75 sound effects.
-- 40 new characters that walk, jump, fly and attack, 48 new things and places, 15 new scenes, and blocks that play animations.
-- The whole stage is always in view: 4:3, 16:9, 9:16, 4:5 or square; big, small or minimized.
-- A block dragged from a drawer lands where it is dropped, also on slow computers.
-- Music in the example games, and three new games: The knight and the dragon, Sky frog and Dance floor.
+- Menus that you draw: start, pause, end, settings, levels. 9 looks, 11 kinds of piece, ready sets, and 20 blocks to start, pause, go on, begin again and close the game. The knight and the dragon shows a whole set.
+- Artificial intelligence that runs without internet, written in Velo: a training room for pictures, drawings, sounds and texts, a camera that sees movement and colors, claps and notes, gestures, a bot that talks, and characters that learn by playing.
+- Five new games that use it: Spell duel, Bip learns to talk, The robot finds the way, Birds that evolve and Bubbles with your hands.
+- `Ctrl` + `F` finds blocks in the work area, also in the other actors.
+- Apps ask for the camera or the microphone only when the game uses them.
 
 Cordel Studio for your computer, working without internet. It opens in its own window, with the browser that is already installed (Edge, Chrome, Chromium, Brave; other browsers open it in a tab).
 

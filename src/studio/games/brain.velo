@@ -1,0 +1,322 @@
+# Example games with artificial intelligence. Everything they learn stays on the device of who plays.
+let INK = "#2b2140"
+let ghost = sign => [
+  {k: "path", d: "M-34 40 L-34 -8 C-34 -52 34 -52 34 -8 L34 40 L22 30 L11 42 L0 30 L-11 42 L-22 30 Z", fill: "#efe9ff", stroke: INK, width: 4},
+  {k: "ellipse", x: -12, y: -20, w: 9, h: 13, fill: INK}, {k: "ellipse", x: 12, y: -20, w: 9, h: 13, fill: INK},
+  {k: "path", y: 8, d: sign, stroke: "#6d3be0", width: 5, fill: "none"}]
+let SIGNS = ["M0 -13 A13 13 0 1 0 0.1 -13", "M-12 -12 L12 -12 L12 12 L-12 12 Z", "M0 -13 L14 11 L-14 11 Z", "M0 -15 L4 -5 L14 -5 L6 2 L9 12 L0 6 L-9 12 L-6 2 L-14 -5 L-4 -5 Z", "M0 12 C-24 -4 -10 -18 0 -7 C10 -18 24 -4 0 12 Z", "M-15 8 L-7 -8 L0 8 L7 -8 L15 8"]
+let block = (fill, line) => [{k: "rect", x: 0, y: 0, w: 62, h: 62, r: 10, fill: fill, stroke: line, width: 3}]
+let bird = wing => [
+  {k: "ellipse", x: 0, y: 0, w: 38, h: 30, fill: "#ffb52e", stroke: INK, width: 3}, {k: "ellipse", x: 10, y: -5, w: 10, h: 10, fill: "#ffffff"}, {k: "ellipse", x: 12, y: -5, w: 5, h: 5, fill: INK},
+  {k: "path", d: "M17 -1 L30 4 L17 9 Z", fill: "#e4572e", stroke: INK, width: 2}, {k: "path", d: wing, fill: "#ff8f1f", stroke: INK, width: 2.5}]
+let pipe = [
+  {k: "rect", x: 0, y: -215, w: 58, h: 310, r: 6, fill: "#3f9b52", stroke: INK, width: 4}, {k: "rect", x: 0, y: -68, w: 74, h: 26, r: 6, fill: "#57bd6c", stroke: INK, width: 4},
+  {k: "rect", x: 0, y: 215, w: 58, h: 310, r: 6, fill: "#3f9b52", stroke: INK, width: 4}, {k: "rect", x: 0, y: 68, w: 74, h: 26, r: 6, fill: "#57bd6c", stroke: INK, width: 4}]
+let bubble = [{k: "ellipse", x: 0, y: 0, w: 74, h: 74, fill: "#7cc8ff99", stroke: "#ffffff", width: 4}, {k: "path", d: "M-20 -12 C-16 -24 -6 -28 2 -27", stroke: "#ffffff", width: 6, fill: "none"}]
+
+pub let BRAIN = [
+  {id: "spells", music: "ghosts", size: [640, 360], title: ["Spell duel", "Duelo de feitiços", "Duelo de hechizos"], about: ["Draw on the stage the sign that each ghost carries. The AI recognizes your drawing.", "Desenhe no palco o sinal que cada fantasma carrega. A IA reconhece o seu desenho.", "Dibuja en el escenario la señal que lleva cada fantasma. La IA reconoce tu dibujo."],
+    ext: ["hand"], vars: {score: {}, lives: {}, spell: {show: false}, signs: {kind: "list", show: false, value: ["circle", "square", "triangle", "star", "heart", "zigzag"]}}, scenes: ["castle"],
+    actors: [
+      {as: "lia", x: -255, y: -95, size: 85, sounds: ["magic", "lose"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@score@ = 0
+  game.data.@lives@ = 3
+  me.say("[[Draw the sign of each ghost, anywhere!|Desenhe o sinal de cada fantasma, em qualquer lugar!|¡Dibuja la señal de cada fantasma, en cualquier lugar!]]")
+  me.send("[[ghosts|fantasmas|fantasmas]]")
+  loop {
+    await me.wait_drawing()
+    game.data.@spell@ = me.drawing("shape")
+    me.say("")
+    me.play("~magic")
+    me.send("[[spell|feitiço|hechizo]]")
+  }
+})
+actor.on_message("[[the end|fim|fin]]", async fn(me) {
+  me.stop("others")
+  me.music_stop()
+  me.play("~lose")
+  await me.say_for("[[We made it to|Chegamos a|Llegamos a]] " + game.data.@score@ + "!", 3)
+  await me.stop("all")
+})
+"""},
+      {key: "ghost", name: ["Ghost", "Fantasma", "Fantasma"], x: 0, y: 0, visible: false, size: 105, turns: "none", looks: SIGNS.map(ghost), sounds: ["pop", "hurt"], code: r"""
+actor.on_message("[[ghosts|fantasmas|fantasmas]]", async fn(me) {
+  loop {
+    me.copy("me")
+    await me.wait(max(1.4, 4.5 - game.data.@score@ * 0.12))
+  }
+})
+actor.on_copy(async fn(me) {
+  me.data.[[sign|sinal|senal]] = random.int(1, 6)
+  me.wear(me.data.[[sign|sinal|senal]])
+  me.go(350, random.int(-90, 110))
+  me.show()
+  while me.x > -230 {
+    me.x -= 1.3 + game.data.@score@ * 0.03
+    me.y += math.sin(math.radians(me.x * 2))
+  }
+  game.data.@lives@ -= 1
+  me.play("~hurt")
+  me.shake(6, 0.3)
+  if game.data.@lives@ == 0 {
+    me.send("[[the end|fim|fin]]")
+  }
+  await me.vanish()
+})
+actor.on_message("[[spell|feitiço|hechizo]]", async fn(me) {
+  if me.is_copy and game.data.@signs@[me.data.[[sign|sinal|senal]] - 1] == game.data.@spell@ {
+    me.stop("others")
+    game.data.@score@ += 1
+    me.play("~pop")
+    for _ in 0..8 {
+      me.size += 8
+      me.add_effect("ghost", 12)
+    }
+    await me.vanish()
+  }
+})
+"""},
+    ]},
+  {id: "chatty", music: "robots", title: ["Bip learns to talk", "Bip aprende a conversar", "Bip aprende a conversar"], about: ["Talk to Bip. When it does not know something, you teach the answer.", "Converse com o Bip. Quando ele não souber, você ensina a resposta.", "Conversa con Bip. Cuando no sepa algo, tú le enseñas la respuesta."],
+    ext: ["lang"], vars: {phrase: {show: false}, learned: {}}, scenes: ["room"],
+    actors: [
+      {as: "robot", x: 0, y: -30, size: 130, sounds: ["robot", "giggle", "sad"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@learned@ = 0
+  me.teach("[[hello|oi|hola]]", "[[Hello! How are you today?|Oi! Como você está hoje?|¡Hola! ¿Cómo estás hoy?]]")
+  me.teach("[[what is your name|qual é o seu nome|cómo te llamas]]", "[[I am Bip, a robot made of blocks.|Eu sou o Bip, um robô feito de blocos.|Soy Bip, un robot hecho de bloques.]]")
+  me.teach("[[how old are you|quantos anos você tem|cuántos años tienes]]", "[[I was born when you opened this project!|Nasci quando você abriu este projeto!|¡Nací cuando abriste este proyecto!]]")
+  me.teach("[[tell me a joke|conte uma piada|cuéntame un chiste]]", "[[Why did the robot go on holiday? To recharge its batteries!|Por que o robô saiu de férias? Para recarregar as baterias!|¿Por qué el robot se fue de vacaciones? ¡Para recargar las baterías!]]")
+  me.teach("[[what do you like to do|o que você gosta de fazer|qué te gusta hacer]]", "[[I like to learn new sentences.|Eu gosto de aprender frases novas.|Me gusta aprender frases nuevas.]]")
+  me.teach("[[are you a person|você é uma pessoa|eres una persona]]", "[[No, I am a program. Somebody taught me every answer.|Não, sou um programa. Alguém me ensinou cada resposta.|No, soy un programa. Alguien me enseñó cada respuesta.]]")
+  me.play("~robot")
+  await me.ask("[[Hi! I am Bip. Talk to me!|Oi! Eu sou o Bip. Converse comigo!|¡Hola! Soy Bip. ¡Habla conmigo!]]")
+  loop {
+    game.data.@phrase@ = me.answer
+    if me.feeling(game.data.@phrase@) == "sad" {
+      me.play("~sad")
+      await me.say_for("[[Oh, that sounds sad. I am here with you.|Ah, que triste. Estou aqui com você.|Ay, qué triste. Estoy aquí contigo.]]", 2)
+    } else if me.feeling(game.data.@phrase@) == "happy" {
+      me.play("~giggle")
+      for _ in 0..6 {
+        me.y += 6
+      }
+      for _ in 0..6 {
+        me.y -= 6
+      }
+    }
+    if me.reply(game.data.@phrase@, "?") == "?" {
+      await me.ask("[[I do not know that one. What should I answer?|Essa eu não sei. O que devo responder?|Esa no la sé. ¿Qué debo responder?]]")
+      me.teach(game.data.@phrase@, me.answer)
+      game.data.@learned@ += 1
+      await me.ask("[[Got it! Say it again, or say something else.|Aprendi! Repita, ou diga outra coisa.|¡Aprendido! Repítelo, o di otra cosa.]]")
+    } else {
+      await me.ask(me.reply(game.data.@phrase@, "?"))
+    }
+  }
+})
+"""},
+    ]},
+  {id: "mazebot", music: "thinking", title: ["The robot finds the way", "O robô acha o caminho", "El robot encuentra el camino"], about: ["Nobody tells Bip the way: it tries, gets rewards and learns. Click to make it faster.", "Ninguém diz o caminho ao Bip: ele tenta, ganha recompensas e aprende. Clique para acelerar.", "Nadie le dice el camino a Bip: prueba, recibe recompensas y aprende. Haz clic para acelerar."],
+    ext: ["trial"], vars: {round: {}, steps: {}, best: {}, cell: {show: false}, new: {show: false}, action: {show: false}, fast: {show: false}, map: {kind: "list", show: false, value: "S..#....#.#.#..#...#..####.G".split("")}}, scenes: ["paper"],
+    actors: [
+      {key: "tile", name: ["Tile", "Piso", "Suelo"], x: -192, y: 60, turns: "none", visible: false, looks: [block("#ffffff", "#c9bfae"), block("#6b5a48", INK), block("#ffe08a", "#c79a1c")], code: r"""
+actor.on_flag(async fn(me) {
+  for [[place|lugar|lugar]] in 1..=28 {
+    me.go(-192 + ([[place|lugar|lugar]] - 1) % 7 * 64, 78 - floor(([[place|lugar|lugar]] - 1) / 7) * 64)
+    if game.data.@map@[[[place|lugar|lugar]] - 1] == "#" {
+      me.wear("2")
+    } else if game.data.@map@[[[place|lugar|lugar]] - 1] == "G" {
+      me.wear("3")
+    } else {
+      me.wear("1")
+    }
+    me.copy("me")
+  }
+})
+actor.on_copy(async fn(me) {
+  me.show()
+  me.to_back()
+})
+"""},
+      {as: "star", x: 192, y: -114, size: 55, code: r"""
+actor.on_flag(async fn(me) {
+  loop {
+    me.turn(4)
+  }
+})
+"""},
+      {as: "robot", x: -192, y: 78, size: 45, sounds: ["win", "tick"], turns: "none", code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@fast@ = 0.14
+  game.data.@best@ = 0
+  loop {
+    game.data.@cell@ = 1
+    game.data.@steps@ = 0
+    game.data.@round@ = me.rounds + 1
+    me.go(-192, 78)
+    while game.data.@map@[game.data.@cell@ - 1] != "G" and game.data.@steps@ < 200 {
+      game.data.@steps@ += 1
+      game.data.@action@ = me.choose("left, right, up, down", game.data.@cell@)
+      game.data.@new@ = game.data.@cell@
+      if game.data.@action@ == "left" and game.data.@cell@ % 7 != 1 {
+        game.data.@new@ -= 1
+      } else if game.data.@action@ == "right" and game.data.@cell@ % 7 != 0 {
+        game.data.@new@ += 1
+      } else if game.data.@action@ == "up" and game.data.@cell@ > 7 {
+        game.data.@new@ -= 7
+      } else if game.data.@action@ == "down" and game.data.@cell@ < 22 {
+        game.data.@new@ += 7
+      }
+      if game.data.@new@ == game.data.@cell@ or game.data.@map@[game.data.@new@ - 1] == "#" {
+        me.reward(-1, game.data.@cell@)
+      } else {
+        game.data.@cell@ = game.data.@new@
+        await me.glide(game.data.@fast@, -192 + (game.data.@cell@ - 1) % 7 * 64, 78 - floor((game.data.@cell@ - 1) / 7) * 64)
+        if game.data.@map@[game.data.@cell@ - 1] == "G" {
+          me.round_over(20)
+        } else {
+          me.reward(-0.2, game.data.@cell@)
+        }
+      }
+    }
+    if game.data.@map@[game.data.@cell@ - 1] != "G" {
+      me.round_over(-5)
+    } else if game.data.@best@ == 0 or game.data.@steps@ < game.data.@best@ {
+      game.data.@best@ = game.data.@steps@
+      me.play("~win")
+    }
+  }
+})
+actor.on_click(async fn(me) {
+  me.play("~tick")
+  if game.data.@fast@ > 0 {
+    game.data.@fast@ = 0
+    me.say("[[Very fast!|Bem rápido!|¡Muy rápido!]]")
+  } else {
+    game.data.@fast@ = 0.14
+    me.say("[[Slowly|Devagar|Despacio]]")
+  }
+})
+"""},
+    ]},
+  {id: "flock", music: "adventure", size: [640, 360], title: ["Birds that evolve", "Pássaros que evoluem", "Pájaros que evolucionan"], about: ["24 birds with small brains. The best of each generation have children, and soon nobody hits the pipes.", "24 pássaros com cérebros pequenos. Os melhores de cada geração têm filhos, e logo ninguém bate nos canos.", "24 pájaros con cerebros pequeños. Los mejores de cada generación tienen hijos, y pronto nadie choca."],
+    ext: ["trial"], vars: {generation: {}, flying: {}, score: {}, best: {}, gap: {show: false}, tube: {show: false}}, scenes: ["sky"],
+    actors: [
+      {key: "pipe", name: ["Pipe", "Cano", "Tubo"], x: 340, y: 0, turns: "none", looks: [pipe], code: r"""
+actor.on_message("[[fly|voar|volar]]", async fn(me) {
+  me.stop("others")
+  me.go(300, random.int(-70, 70))
+  loop {
+    me.x -= 5
+    if me.x < -350 {
+      me.go(350, random.int(-90, 90))
+      game.data.@score@ += 1
+    }
+    game.data.@tube@ = me.x
+    game.data.@gap@ = me.y
+  }
+})
+"""},
+      {key: "bird", name: ["Bird", "Pássaro", "Pájaro"], x: -200, y: 0, visible: false, looks: [bird("M-4 2 C-22 -4 -26 -16 -20 -20 C-8 -18 2 -8 -4 2 Z"), bird("M-4 0 C-22 4 -26 16 -20 20 C-8 18 2 10 -4 0 Z")], sounds: ["pop", "level"], turns: "around", code: r"""
+actor.on_flag(async fn(me) {
+  me.population(24, 4, 1)
+  game.data.@best@ = 0
+  loop {
+    game.data.@generation@ = me.generation
+    game.data.@score@ = 0
+    game.data.@flying@ = 24
+    game.data.@tube@ = 300
+    game.data.@gap@ = 0
+    me.send("[[fly|voar|volar]]")
+    for [[bird|passaro|pajaro]] in 1..=24 {
+      me.data.[[number|numero|numero]] = [[bird|passaro|pajaro]]
+      me.copy("me")
+    }
+    while game.data.@flying@ > 0 {
+      await me.frame()
+    }
+    me.play("~level")
+    game.data.@best@ = max(game.data.@best@, game.data.@score@)
+    me.next_generation()
+    await me.wait(0.4)
+  }
+})
+actor.on_copy(async fn(me) {
+  me.go(-200, random.int(-30, 30))
+  me.data.[[speed|velocidade|velocidad]] = 0
+  me.data.[[points|pontos|puntos]] = 0
+  me.effect("color", me.data.[[number|numero|numero]] * 8)
+  me.show()
+  loop {
+    me.data.[[points|pontos|puntos]] += 1
+    me.data.[[speed|velocidade|velocidad]] -= 0.7
+    if me.think_with(me.data.[[number|numero|numero]], [game.data.@gap@ - me.y, game.data.@tube@ / 3, me.data.[[speed|velocidade|velocidad]] * 8, me.y / 2]) > 0 {
+      me.data.[[speed|velocidade|velocidad]] = 6.5
+      me.wear("2")
+    } else {
+      me.wear("1")
+    }
+    me.y += me.data.[[speed|velocidade|velocidad]]
+    me.dir = 90 - me.data.[[speed|velocidade|velocidad]] * 4
+    if me.y > 172 or me.y < -172 or (abs(game.data.@tube@ - me.x) < 48 and abs(game.data.@gap@ - me.y) > 44) {
+      me.brain_points(me.data.[[number|numero|numero]], me.data.[[points|pontos|puntos]] - abs(game.data.@gap@ - me.y) / 20)
+      game.data.@flying@ -= 1
+      await me.vanish()
+    }
+  }
+})
+"""},
+    ]},
+  {id: "popcam", music: "party", title: ["Bubbles with your hands", "Bolhas com as mãos", "Burbujas con las manos"], about: ["Turn the camera on and pop the bubbles by moving your hands. The picture never leaves your device.", "Ligue a câmera e estoure as bolhas mexendo as mãos. A imagem nunca sai do seu aparelho.", "Enciende la cámara y revienta las burbujas moviendo las manos. La imagen nunca sale de tu dispositivo."],
+    ext: ["see"], vars: {score: {}, time: {}}, scenes: ["sky"],
+    actors: [
+      {key: "bubble", name: ["Bubble", "Bolha", "Burbuja"], x: 0, y: 0, looks: [bubble], sounds: ["bubble", "tada"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@score@ = 0
+  game.data.@time@ = 40
+  me.camera_show(100)
+  await me.say_for("[[Move your hands to pop the bubbles!|Mexa as mãos para estourar as bolhas!|¡Mueve las manos para reventar las burbujas!]]", 3)
+  me.hide()
+  me.send("[[count|contar|contar]]")
+  while game.data.@time@ > 0 {
+    me.copy("me")
+    await me.wait(0.8)
+  }
+})
+actor.on_copy(async fn(me) {
+  me.go(random.int(-200, 200), -210)
+  me.size = random.int(70, 130)
+  me.show()
+  while me.y < 215 {
+    me.y += 2.5
+    me.x += math.sin(math.radians(me.y * 3))
+    if me.touched {
+      game.data.@score@ += 1
+      me.play("~bubble")
+      for _ in 0..6 {
+        me.size += 12
+        me.add_effect("ghost", 16)
+      }
+      await me.vanish()
+    }
+  }
+  await me.vanish()
+})
+actor.on_message("[[count|contar|contar]]", async fn(me) {
+  if not me.is_copy {
+    while game.data.@time@ > 0 {
+      await me.wait(1)
+      game.data.@time@ -= 1
+    }
+    me.play("~tada")
+    me.go(0, 0)
+    me.show()
+    await me.say_for(game.data.@score@ + " [[bubbles!|bolhas!|¡burbujas!]]", 3)
+    await me.stop("all")
+  }
+})
+"""},
+    ]},
+]

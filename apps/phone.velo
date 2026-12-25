@@ -80,7 +80,10 @@ dependencies {
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <uses-permission android:name="android.permission.CAMERA" />
   <uses-feature android:name="android.hardware.microphone" android:required="false" />
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+  <uses-feature android:name="android.hardware.camera.any" android:required="false" />
   <application android:label="@NAME@" android:icon="@mipmap/ic_launcher" android:allowBackup="true" android:supportsRtl="true" android:theme="@style/AppTheme" android:appCategory="game">
     <activity android:name="br.cordel.player.MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
       android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density">
@@ -105,6 +108,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
   @Override
   public void onCreate(Bundle state) {
+    registerPlugin(ClosePlugin.class);
     super.onCreate(state);
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     if (getBridge() != null) getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
@@ -117,6 +121,23 @@ public class MainActivity extends BridgeActivity {
     WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
     bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     bars.hide(WindowInsetsCompat.Type.systemBars());
+  }
+}
+""")
+  # the block "close the app"
+  write("android/app/src/main/java/br/cordel/player/ClosePlugin.java", r"""package br.cordel.player;
+
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "CordelApp")
+public class ClosePlugin extends Plugin {
+  @PluginMethod
+  public void close(PluginCall call) {
+    call.resolve();
+    getActivity().runOnUiThread(() -> getActivity().finishAndRemoveTask());
   }
 }
 """)
@@ -203,7 +224,7 @@ fn capacitor_plist() {
   return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>" +
     "<key>CFBundleDevelopmentRegion</key><string>en</string><key>CFBundleDisplayName</key><string>{NAME}</string><key>CFBundleName</key><string>{NAME}</string><key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string><key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string><key>CFBundleInfoDictionaryVersion</key><string>6.0</string><key>CFBundlePackageType</key><string>APPL</string>" +
     "<key>CFBundleShortVersionString</key><string>0.0.1</string><key>CFBundleVersion</key><string>0.0.1</string><key>LSRequiresIPhoneOS</key><true/><key>UILaunchScreen</key><dict/><key>UIRequiresFullScreen</key><true/><key>UIStatusBarHidden</key><true/>" +
-    "<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict><key>NSMicrophoneUsageDescription</key><string>The game listens to how loud the room is. Nothing is recorded.</string>" +
+    "<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict><key>NSMicrophoneUsageDescription</key><string>The game listens to play with sounds. Nothing is recorded or sent.</string><key>NSCameraUsageDescription</key><string>The game plays with your movements. No picture is saved or sent.</string>" +
     "<key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array></dict></dict><key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>AppIcon60x60</string><string>AppIcon76x76</string></array></dict></dict>" +
     "<key>UISupportedInterfaceOrientations</key><array>{sides}</array></dict></plist>\n"
 }

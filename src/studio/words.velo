@@ -1,6 +1,6 @@
 # The words of the Studio: [English, Portuguese, Spanish]
 let W = {
-  blocks: ["Blocks", "Blocos", "Bloques"], drawings: ["Drawings", "Desenhos", "Dibujos"], sounds: ["Sounds", "Sons", "Sonidos"], menus: ["Menus", "Menus", "Menús"],
+  blocks: ["Blocks", "Blocos", "Bloques"], drawings: ["Drawings", "Desenhos", "Dibujos"], sounds: ["Sounds", "Sons", "Sonidos"], menus: ["Menus", "Menus", "Menús"], brains: ["Train an AI", "Treinar IA", "Entrenar IA"],
   stage: ["Stage", "Palco", "Escenario"], cast: ["Cast", "Elenco", "Elenco"], scenes: ["Scenes", "Cenas", "Escenas"],
   play: ["Play", "Jogar", "Jugar"], stop: ["Stop", "Parar", "Parar"], full: ["Full screen", "Tela cheia", "Pantalla completa"], mute: ["Sound on or off", "Ligar ou desligar o som", "Activar o quitar el sonido"],
   add_actor: ["Add an actor", "Pôr um ator", "Añadir un actor"], add_scene: ["Add a scene", "Pôr uma cena", "Añadir una escena"], from_library: ["Choose from the library", "Escolher da biblioteca", "Elegir de la biblioteca"],
@@ -13,6 +13,9 @@ let W = {
   listen: ["Play", "Tocar", "Tocar"],
   games_arcade: ["Action", "Ação", "Acción"],
   games_puzzle: ["Thinking and words", "Pensar e palavras", "Pensar y palabras"],
+  games_brain: ["Artificial intelligence", "Inteligência artificial", "Inteligencia artificial"],
+  ext_ai: ["Artificial intelligence, without internet", "Inteligência artificial, sem internet", "Inteligencia artificial, sin internet"],
+  ext_more: ["For games", "Para jogos", "Para juegos"],
   games_create: ["Stories, music and inventions", "Histórias, música e invenções", "Historias, música e inventos"],
   examples: ["Examples", "Exemplos", "Ejemplos"], app: ["Make an app", "Criar app", "Crear app"], menu: ["Menu", "Menu", "Menú"],
   my_projects: ["My projects", "Meus projetos", "Mis proyectos"], new_project: ["New project", "Projeto novo", "Proyecto nuevo"], open_file: ["Open from a file", "Abrir de um arquivo", "Abrir de un archivo"], save_file: ["Save to a file", "Salvar em um arquivo", "Guardar en un archivo"],
@@ -29,6 +32,7 @@ let W = {
   one_per_line: ["One item per line", "Um item por linha", "Un elemento por línea"], nothing_here: ["Nothing here yet.", "Ainda não há nada aqui.", "Todavía no hay nada aquí."],
   ok: ["OK", "OK", "OK"], cancel: ["Cancel", "Cancelar", "Cancelar"], close: ["Close", "Fechar", "Cerrar"], open: ["Open", "Abrir", "Abrir"], saved: ["Saved in this browser", "Salvo neste navegador", "Guardado en este navegador"], not_saved: ["This browser is not keeping the project. Save it to a file.", "Este navegador não está guardando o projeto. Salve em um arquivo.", "Este navegador no guarda el proyecto. Guárdalo en un archivo."],
   bad_file: ["This file could not be opened.", "Não foi possível abrir este arquivo.", "No se pudo abrir este archivo."], sure_new: ["Start a new project? This one stays in My projects.", "Começar um projeto novo? Este fica em Meus projetos.", "¿Empezar un proyecto nuevo? Este queda en Mis proyectos."], sure_drop: ["Delete the project \"$n\" from this browser?", "Apagar o projeto \"$n\" deste navegador?", "¿Borrar el proyecto \"$n\" de este navegador?"],
+  no_camera: ["The browser did not allow the camera.", "O navegador não liberou a câmera.", "El navegador no permitió la cámara."], no_mic: ["The browser did not allow the microphone.", "O navegador não liberou o microfone.", "El navegador no permitió el micrófono."],
   try_these: ["Try these blocks now", "Testar estes blocos agora", "Probar estos bloques ahora"], error_in: ["In $n: ", "Em $n: ", "En $n: "], see_code: ["See the Velo code", "Ver o código Velo", "Ver el código Velo"],
   choose_sound: ["Songs and effects", "Músicas e efeitos", "Músicas y efectos"], tab_song: ["Songs", "Músicas", "Músicas"], tab_effect: ["Effects", "Efeitos", "Efectos"],
   mood_happy: ["Happy", "Alegre", "Alegre"], mood_adventure: ["Adventure", "Aventura", "Aventura"], mood_action: ["Action", "Ação", "Acción"], mood_mystery: ["Mystery", "Mistério", "Misterio"], mood_calm: ["Calm", "Calma", "Calma"], mood_party: ["Party", "Festa", "Fiesta"],

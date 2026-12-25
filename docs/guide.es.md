@@ -301,6 +301,7 @@ print(generate(kit, doc).code)
 | Flechas | Recorren los bloques |
 | `Enter` | Edita el bloque |
 | `Alt` + flechas | Mueve el bloque arriba, abajo, adentro o afuera |
+| `Ctrl` + `F` | Busca bloques |
 | `Ctrl` + `D` | Duplica |
 | `Ctrl` + `/` | Apaga un bloque sin eliminarlo |
 | `N` | Escribe una nota en el bloque |

@@ -10,7 +10,7 @@ In Cordel Studio you make games and stories with blocks. Everything stays in you
 4. Click **Add an actor** and choose somebody from the library. Each actor has its own blocks.
 5. Give the project a name at the top. It is saved in this browser while you work.
 
-The button **Examples** has 40 complete games. Open one, play it, and change the numbers to see what happens. It is the fastest way to learn.
+The button **Examples** has 45 complete games. Open one, play it, and change the numbers to see what happens. It is the fastest way to learn.
 
 ## The stage
 
@@ -31,6 +31,22 @@ A program needs a card with a round top to begin: when the game starts, when a k
 - **Copies** are for things that come in many: raindrops, shots, bricks.
 - **Variables** can be for everybody or only for one actor, and each one can show on the stage as a label, a big number, a bar or a slider.
 - **My blocks** are blocks that you invent, with their own inputs.
+
+## Find blocks
+
+`Ctrl` + `F` (`Cmd` + `F` on a Mac) looks for blocks in the work area, not in the page. Write words of the block, a name or a value. `Enter` goes to the next one and `Shift` + `Enter` to the one before. The blocks found in other actors show below: click one to go there.
+
+## Menus: start, pause and end
+
+The drawer **Game and menus** decides how your game starts, waits and ends.
+
+1. Open the tab **Menus** and choose a ready set, or begin with an empty screen. There are 9 looks and 11 kinds of piece: titles, buttons, pictures, sliders, switches, grids of levels and more. Drag the pieces to put them in place.
+2. Say when each menu shows: before the game, when it pauses, when it ends, or only when a block opens it.
+3. Each button does something by itself (start, go on, begin again, go to another menu, close the app), or calls your blocks with **when [button] is used in the menu**.
+
+The blocks **start the game**, **pause**, **go on**, **end the game** and **close the app** work anywhere, also on an actor that you drew as a button. While the game waits, the actors, the clocks and the song wait too. A page cannot close the tab of a visitor, so on a website **close the app** goes back to the first menu. Apps for computers and Android really close. An iPhone does not let any app close itself.
+
+The example **The knight and the dragon** has a start menu, pause, settings, help and two endings.
 
 ## Drawings
 
@@ -64,7 +80,31 @@ The button at the end of the drawers turns extensions on and off:
 | Camera | Worlds bigger than the screen, zoom and shaking |
 | Voice and phone | Speaks out loud, listens to how loud the room is, vibrates |
 | Memory | Keeps records for the next time somebody plays |
-| Learn from examples | A small classifier: show examples and ask what something is like |
+| Train an AI | A training room: show pictures, drawings, sounds or texts, train and use in blocks |
+| Learn from examples | The game itself learns: numbers, lists or texts, with trees, forests or a neural network |
+| Camera that sees | The camera on the stage, movements and colors |
+| Hear sounds | Claps, notes that you sing and sounds that you teach |
+| Drawings and gestures | Knows 11 shapes drawn on the stage, and gestures that you teach |
+| Understand texts | Feelings, languages and a bot that answers what you taught |
+| Learn by playing | Characters that try, get rewards and improve, or many brains that evolve |
+
+### Artificial intelligence that stays with you
+
+The AI extensions are written in Velo, in the libraries `learn`, `neural`, `vision`, `hearing`, `language` and `agents`, which also come with the Velo language. They run inside your browser. No picture, sound or text goes to the internet, and exported games work without it.
+
+To train an AI:
+
+1. Turn on the extension **Train an AI** and open the tab with the same name.
+2. Choose pictures, drawings, sounds or texts, and give a name to each thing it must know.
+3. Add examples. Ten different ones for each name are a good start. Change the light, the place and the size.
+4. Press **Train**, watch the line go up, and try it right there.
+5. Press **Use in blocks**.
+
+These are small networks, made to learn in seconds. They know what you showed them and nothing else, so when they get it wrong, show more examples of that case.
+
+The browser asks before it uses the camera or the microphone. They turn off when the game stops.
+
+Five examples use AI: **Spell duel**, **Bip learns to talk**, **The robot finds the way**, **Birds that evolve** and **Bubbles with your hands**.
 
 You can also load a pack of blocks made in the [Block maker](maker.html).
 

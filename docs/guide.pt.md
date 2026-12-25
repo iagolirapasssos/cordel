@@ -301,6 +301,7 @@ print(generate(kit, doc).code)
 | Setas | Andam pelos blocos |
 | `Enter` | Edita o bloco |
 | `Alt` + setas | Move o bloco para cima, para baixo, para dentro ou para fora |
+| `Ctrl` + `F` | Procura blocos |
 | `Ctrl` + `D` | Duplica |
 | `Ctrl` + `/` | Desliga um bloco sem excluir |
 | `N` | Escreve uma nota no bloco |

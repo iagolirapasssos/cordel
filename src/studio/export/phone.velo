@@ -176,7 +176,7 @@ pub async fn android_apk(file, meta, game, info) {
   let manifest = new_manifest(old.how == 0 ? old.bytes : await unsqueeze(old.bytes), {
     strings: s => s == NAME ? info.name : (s == "0.0.1-cordel" ? info.version : s.replaceAll(ID, info.id)),
     numbers: {versionCode: code_of(info.version), screenOrientation: info.wide ? 6 : 7},
-    drop: (tag, words) => tag == "uses-permission" and not info.listens and words.some(w => w.endsWith("RECORD_AUDIO") or w.endsWith("MODIFY_AUDIO_SETTINGS")),
+    drop: (tag, words) => tag == "uses-permission" and ((not info.listens and words.some(w => w.endsWith("RECORD_AUDIO") or w.endsWith("MODIFY_AUDIO_SETTINGS"))) or (not info.sees and words.some(w => w.endsWith("permission.CAMERA")))),
   })
   let config = JSON.stringify({appId: info.id, appName: info.name, webDir: "www", server: {androidScheme: "https"}, backgroundColor: "#14181f"})
   let files = {

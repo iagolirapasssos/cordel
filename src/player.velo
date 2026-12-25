@@ -4,6 +4,7 @@
 #   or next to it in game.json, as {project, codes}.
 use "./stage/screen" { Screen, SCREEN }
 use "./stage/menus" { MENU }
+use "./stage/senses" { Senses }
 
 let SHELL = r"""
 html,body{height:100%;margin:0;background:var(--bg,#14181f);overflow:hidden;overscroll-behavior:none}
@@ -46,9 +47,9 @@ if window.location.search.includes("studio") { inside_studio() } else { await fi
 fn inside_studio() {
   let host = window.parent
   let send = m => host.postMessage({cordel: 1, ...m}, "*")
-  let state = {kept: {}, loud: 0, chosen: nil, held: nil, grid: false}
+  let state = {kept: {}, chosen: nil, held: nil, grid: false}
   let s = Screen(root, {
-    kept: state.kept, keep: (k, v) => send({kind: "keep", name: k, value: v}), loudness: () => state.loud,
+    kept: state.kept, keep: (k, v) => send({kind: "keep", name: k, value: v}), want: what => send({kind: "want", what: what}),
     error: (text, actor) => send({kind: "error", text: text, actor: actor}), ended: () => send({kind: "ended"}),
     pick: (what, x, y) => {
       let g = s.game
@@ -115,7 +116,7 @@ fn inside_studio() {
         state.chosen = m.id
         if s.game != nil { s.game.dirty = true }
       }
-      "loud" => { state.loud = m.value }
+      "sense" => { s.sense(m.what, m.x) }
       "volume" => { s.audio.wake(); s.audio.master.gain.value = m.value }
       "picture" => { send({kind: "picture", src: s.canvas.toDataURL("image/png"), why: m.why}) }
       _ => {}
@@ -150,8 +151,9 @@ async fn finished_game() {
   document.body.style.setProperty("--bg", p.around ?? "#14181f")
   var kept = {}
   try { kept = JSON.parse(localStorage.getItem(place) ?? "\{\}") } catch e { kept = {} }
+  let senses = Senses((kind, x) => s.sense(kind, x))
   let s = Screen(root, {
-    kept: kept, pad_in: document.body, keep: () => { try { localStorage.setItem(place, JSON.stringify(kept)) } catch e { e } }, loudness: listen_loudness(),
+    kept: kept, pad_in: document.body, keep: () => { try { localStorage.setItem(place, JSON.stringify(kept)) } catch e { e } }, want: what => senses.want(what),
     error: (text, actor) => {
       let e = document.createElement("div")
       e.className = "pl-err"
@@ -159,7 +161,10 @@ async fn finished_game() {
       document.body.append(e)
       setTimeout(() => e.remove(), 7000)
     },
-    ended: () => { go.hidden = false },
+    ended: () => {
+      senses.stop()
+      go.hidden = false
+    },
     close: () => leave(p, s, data),
   })
   # an app with menus of its own opens at them, without the button of the player
@@ -221,26 +226,3 @@ fn leave(p, s, data) {
   }, 500)
 }
 
-# How loud the room is, 0 to 100. The microphone is only asked for when a script uses it.
-fn listen_loudness() {
-  let m = {on: false, level: nil}
-  return () => {
-    if not m.on {
-      m.on = true
-      window.navigator.mediaDevices?.getUserMedia?.({audio: true})?.then?.(stream => {
-        let c = new window.AudioContext()
-        let a = c.createAnalyser()
-        a.fftSize = 512
-        c.createMediaStreamSource(stream).connect(a)
-        let d = new window.Uint8Array(512)
-        m.level = () => {
-          a.getByteTimeDomainData(d)
-          var sum_ = 0
-          for x in d { sum_ += (x - 128) * (x - 128) }
-          return min(100, round(Math.sqrt(sum_ / 512) * 2.2))
-        }
-      })?.catch?.(() => nil)
-    }
-    return m.level?.() ?? 0
-  }
-}

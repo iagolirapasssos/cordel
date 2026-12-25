@@ -14,7 +14,7 @@ let s = argv.at(0)
 let meta = JSON.parse(fs.read("apps/out/site/{s}.json"))
 let bin = new globalThis.Uint8Array(node_fs.readFileSync("apps/out/site/" + meta.file))
 let png = n => new globalThis.Uint8Array(node_fs.readFileSync("apps/icon-{n > 256 ? 512 : (n > 128 ? 256 : 128)}.png"))
-let info = {name: "Olá Mundo & Cia", version: "1.2.3", id: "br.cordel.olamundo", file: "Ola-Mundo", wide: true, listens: false, icon: n => png(n), flat: n => png(n), front: n => png(n), points: () => new globalThis.Uint8Array(262144).fill(200),
+let info = {name: "Olá Mundo & Cia", version: "1.2.3", id: "br.cordel.olamundo", file: "Ola-Mundo", wide: true, listens: false, sees: false, icon: n => png(n), flat: n => png(n), front: n => png(n), points: () => new globalThis.Uint8Array(262144).fill(200),
   files: {"player.js": fs.read("dist/player.js"), "velo-runtime.mjs": fs.read("dist/velo-runtime.mjs")}}
 let code = "const actor = window.game.role('A'); actor.on_flag(async me => \{ await me.say_for('ok', 1) \})"
 let game = JSON.stringify({id: info.id, project: {id: "pz", name: info.name, lang: "pt", size: [480, 360], vars: [], scenes: [{id: "s1", rev: 0, name: "1", fill: "#ffffff", art: {shapes: []}}], scene: 0, stage: {sounds: []}, actors: [{id: "a1", name: "A", x: 0, y: 0, costumes: [{id: "c1", rev: 0, name: "1", art: {shapes: [{k: "rect", x: 0, y: 0, w: 50, h: 50, fill: "#ff0000"}]}}], sounds: []}]}, codes: {a1: code}})
@@ -71,6 +71,19 @@ if argv.at(1) == "run" {
     print("pages open: {pages}")
     if pages == "0" { exit(1) }
   }
-  p.kill()
+  # the block "close the app"; without the header, which another website cannot send, nothing happens
+  await fetch(url + "{port}/-/quit").catch(() => nil)
+  await sleep(1)
+  if left != nil { throw Error("The program closed without being asked by the game") }
+  let bye = await fetch(url + "{port}/-/quit", {headers: {"x-cordel": "1"}})
+  for _ in 0..20 {
+    if left != nil { break }
+    await sleep(0.25)
+  }
+  if left == nil {
+    p.kill()
+    throw Error("The program did not close: {bye.status}")
+  }
+  print("the program closed when the game asked")
 }
 exit(0)

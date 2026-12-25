@@ -1,5 +1,7 @@
 # What a script can do. Every running script gets its own `me`: the actor it belongs to, seen from
 # that script. Anything that takes time gives a promise that never ends once the script is stopped.
+use "../ai/language" as language
+use "../ai/agents" as agents
 use "./synth" { note_number, read_tune }
 use "./art" { rgb_of, hex_of, turn_hue }
 
@@ -286,7 +288,10 @@ pub class Me {
   }
   fn get_name() = self.a.def.name
   fn get_data() = self.a.data
-  fn get_loudness() = self.game.host.loudness?.() ?? 0
+  fn get_loudness() {
+    self.game.mind().want("mic")
+    return self.game.mind().loud
+  }
 
   # ---------- drawing with a pen ----------
   fn pen(on) {
@@ -345,8 +350,122 @@ pub class Me {
   fn kept(name) = self.game.kept(str(name))
   # A small AI: it remembers examples and finds the ones that look most like something new.
   fn learn(x, name) { self.game.lessons.push({x: x, name: str(name)}) }
-  fn forget() { self.game.lessons = [] }
+  fn forget() {
+    self.game.lessons = []
+    if self.game.mind_ != nil { self.game.mind_.study = nil }
+  }
+
+  # ---------- AIs of the training room ----------
+  fn recognize(name) = self.game.mind().recognize(str(name))
+  fn recognizes(name, label) = self.recognize(name) == str(label) and self.game.mind().sure >= 60
+  # x: a text, or the name of an actor: the AI looks at its picture
+  fn ask_ai(name, x) {
+    let a = self.game.find(str(x)) ?? (str(x) == "me" ? self.a : nil)
+    return self.game.mind().read(str(name), x, a == nil ? nil : photo(a))
+  }
+  fn get_ai_sure() = self.game.mind().sure
+
+  # ---------- camera ----------
+  fn camera_show(n) {
+    let m = self.game.mind()
+    m.want("camera")
+    m.show = clamp(num_(n), 0, 100)
+    self.game.dirty = true
+  }
+  fn movement(what) = self.game.mind().see(what)
+  fn get_touched() {
+    let e = self.a.edges()
+    return self.game.mind().moving_at(e.l, e.t, e.r, e.b)
+  }
+  fn color_seen(c, what) = self.game.mind().color(str(c), what)
+  fn get_camera_color() = self.game.mind().main_color()
+
+  # ---------- microphone ----------
+  fn heard(what) {
+    let m = self.game.mind()
+    m.want("mic")
+    return self.game.app_time - (what == "clap" ? m.clap_time : m.heard_time) < 0.12
+  }
+  fn note_heard(what) = self.game.mind().note(what)
+  # Waits for the next sound.
+  fn listen() {
+    let m = self.game.mind()
+    m.want("mic")
+    let n = m.heard_at
+    return self.game.hold(self.th, () => m.heard_at > n)
+  }
+  fn learn_sound(name) { self.game.mind().learn_sound(str(name)) }
+  fn get_sound_name() = self.game.mind().which_sound()
+
+  # ---------- drawings ----------
+  # Waits until somebody draws on the stage. A drawing can have many strokes.
+  fn wait_drawing() {
+    let m = self.game.mind()
+    m.drawing = []
+    m.strokes_on = true
+    return self.game.hold(self.th, () => {
+      if m.drawing.length == 0 or self.game.mouse.down or self.game.app_time - m.ink_time < 0.7 { return false }
+      m.strokes_on = false
+      return true
+    })
+  }
+  fn learn_drawing(name) { self.game.mind().learn_drawing(str(name)) }
+  fn drawing_is(shape) = self.drawing("shape") == shape
+  fn drawing(how) = self.game.mind().which_drawing(how)
+
+  # ---------- texts ----------
+  fn feeling(text, what = "name") {
+    let f = language.feeling(str(text ?? ""))
+    return what == "score" ? round(f.score * 100) : f.name
+  }
+  fn language_of(text) = language.which(str(text ?? ""))
+  fn teach(question, answer) { self.game.mind().bot.learn(str(question), str(answer)) }
+  fn reply(text, other = "") {
+    let r = self.game.mind().bot.answer(str(text), str(other))
+    self.game.mind().sure = round(r.sure * 100)
+    return r.text
+  }
+  fn alike(a, b) = round(language.alike(str(a ?? ""), str(b ?? "")) * 100)
+  fn shorten(text, n = 2) = language.shorten(str(text ?? ""), max(1, round(num_(n))))
+
+  # ---------- learning by playing ----------
+  fn choose(actions, state) = self.game.mind().choose(self.a.role.def.name, actions, state)
+  fn reward(n, state = nil) { self.game.mind().player(self.a.role.def.name).reward(num_(n), state == nil ? nil : (is_list(state) ? state.join(" ") : str(state))) }
+  fn round_over(n) { self.game.mind().player(self.a.role.def.name).finish(num_(n)) }
+  fn learning(on) { self.game.mind().player(self.a.role.def.name).learns = on == true }
+  fn get_rounds() = self.game.mind().player(self.a.role.def.name).rounds
+  fn keep_learned() { self.game.keep("cordel.play." + self.a.role.def.name, self.game.mind().player(self.a.role.def.name).to_data()) }
+  fn best_square(board, player) {
+    let i = agents.tic_tac_toe(Array.from({length: 9}, (z, k) => str(board?.at?.(k) ?? "")), str(player))
+    return i == nil ? 0 : i + 1
+  }
+
+  # ---------- evolution ----------
+  fn population(n, senses, answers) { self.game.mind().life = agents.evolution([clamp(round(num_(senses)), 1, 30), 6, clamp(round(num_(answers)), 1, 10)], clamp(round(num_(n)), 4, 200), {seed: 1 + floor(Math.random() * 1e6)}) }
+  # i: which brain (1 is the first). Gives a list of numbers from -100 to 100, or only the first
+  fn think_with(i, senses) {
+    let l = self.game.mind().life
+    if l == nil { return 0 }
+    let x = is_list(senses) ? senses : str(senses).split(",")
+    let r = l.think(max(0, round(num_(i)) - 1), Array.from({length: l.sizes[0]}, (z, k) => num_(x.at(k)) / 100)).map(v => round(v * 100))
+    return r.length == 1 ? r[0] : r
+  }
+  fn brain_points(i, n) { self.game.mind().life?.score(max(0, round(num_(i)) - 1), num_(n)) }
+  fn next_generation() { self.game.mind().life?.next() }
+  fn get_generation() = self.game.mind().life?.age ?? 0
+  fn get_best_points() = max(0, self.game.mind().life?.record ?? 0)
+  # way: "nearest", "tree", "forest", "weights" or "neural". The other scripts go on while it learns
+  fn train(way = "nearest") {
+    let m = self.game.mind()
+    return self.game.hold_for(self.th, m.train(self.game.lessons.slice(), str(way)).then(n => { self.game.right = n }))
+  }
+  fn get_right() = self.game.right ?? 0
   fn guess(x) {
+    let m = self.game.mind_?.guess(x)
+    if m != nil {
+      self.game.sure = self.game.mind_.sure
+      return m
+    }
     let r = closest(self.game.lessons, x)
     self.game.sure = r.sure
     return r.name
@@ -356,6 +475,25 @@ pub class Me {
   fn hide_var(k) { self.game.show_var(k, false, self.a) }
 }
 
+# What an actor looks like now, on white paper: {w, h, data}
+fn photo(a) {
+  let look = a.look()
+  let size = 96
+  let c = document.createElement("canvas")
+  c.width = size
+  c.height = size
+  let g = c.getContext("2d")
+  g.fillStyle = "#ffffff"
+  g.fillRect(0, 0, size, size)
+  if look != nil {
+    let b = look.box
+    let k = (size - 8) / max(b.w, b.h)
+    let p = look.pic(k)
+    g.setTransform(k, 0, 0, k, size / 2 - (b.x + b.w / 2) * k, size / 2 - (b.y + b.h / 2) * k)
+    g.drawImage(p.cv, b.x - 1 / p.z, b.y - 1 / p.z, p.cv.width / p.z, p.cv.height / p.z)
+  }
+  return {w: size, h: size, data: g.getImageData(0, 0, size, size).data}
+}
 # How much two things look alike, from 0 to 1.
 fn alike(a, b) {
   if is_list(a) and is_list(b) {

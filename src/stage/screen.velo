@@ -105,6 +105,8 @@ pub class Screen {
     }
     requestAnimationFrame(again)
   }
+  # What the camera and the microphone bring: see senses.velo
+  fn sense(kind, x) { self.game?.mind_?.got(kind, x) }
   async fn load(project, state = nil) {
     self.project = project
     self.game?.stop()
@@ -115,7 +117,7 @@ pub class Screen {
   fn fresh_game() {
     let o = self.opts
     self.game = Game(self.project, {
-      canvas: self.canvas, audio: self.audio, looks: self.looks, kept: o.kept ?? {}, keep: o.keep, error: o.error, drawn: o.drawn, loudness: o.loudness,
+      canvas: self.canvas, audio: self.audio, looks: self.looks, kept: o.kept ?? {}, keep: o.keep, error: o.error, drawn: o.drawn, want: o.want,
       ended: () => {
         self.stop()
         o.ended?.()

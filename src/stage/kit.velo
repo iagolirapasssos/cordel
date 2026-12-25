@@ -10,6 +10,7 @@ use "./reader" { install_reader }
 use "./actor" { animations }
 use "./synth" { INSTRUMENTS, DRUMS }
 use "./menus" { item_name }
+use "./kit_ai" { AI_EXTENSIONS, ai_blocks }
 
 # The extra drawers that people turn on when they need them.
 pub let EXTENSIONS = [
@@ -19,7 +20,7 @@ pub let EXTENSIONS = [
   {id: "camera", icon: "videocam", color: "#3b5bdb", label: t("Camera", "Câmera", "Cámara"), about: t("Worlds bigger than the screen: follow somebody, zoom and shake.", "Mundos maiores que a tela: siga alguém, aproxime e trema.", "Mundos más grandes que la pantalla: sigue a alguien, acerca y sacude.")},
   {id: "voice", icon: "record_voice_over", color: "#0b7285", label: t("Voice and phone", "Voz e celular", "Voz y teléfono"), about: t("Speak out loud, hear how noisy the room is, vibrate.", "Fala em voz alta, ouve o barulho do lugar, vibra.", "Habla en voz alta, escucha el ruido del lugar, vibra.")},
   {id: "memory", icon: "save", color: "#8a6d1f", label: t("Memory", "Memória", "Memoria"), about: t("Keep records and progress for the next time somebody plays.", "Guarda recordes e progresso para a próxima vez que alguém jogar.", "Guarda récords y progreso para la próxima vez que alguien juegue.")},
-  {id: "learn", icon: "psychology", color: "#7a3fd0", label: t("Learn from examples", "Aprender com exemplos", "Aprender con ejemplos"), about: t("A small AI inside your project: show examples, then ask what something looks like.", "Uma pequena IA dentro do projeto: mostre exemplos e pergunte com o que algo se parece.", "Una pequeña IA dentro del proyecto: muestra ejemplos y pregunta a qué se parece algo.")},
+  ...AI_EXTENSIONS,
 ]
 
 pub let KEYS = [["any", t("any key", "qualquer tecla", "cualquier tecla")], ["space", t("space", "espaço", "espacio")], ["up", t("arrow up", "seta para cima", "flecha arriba")], ["down", t("arrow down", "seta para baixo", "flecha abajo")], ["left", t("arrow left", "seta esquerda", "flecha izquierda")], ["right", t("arrow right", "seta direita", "flecha derecha")], ["enter", "enter"], ...[..."abcdefghijklmnopqrstuvwxyz0123456789"].map(c => [c, c])]
@@ -56,6 +57,7 @@ pub fn stage_kit(ctx) {
     animation: () => keys(animations(actor().costumes)).map(n => [n, n]),
     sound: () => [...(actor().sounds ?? []), ...(on_stage() ? [] : project().stage?.sounds ?? [])].map(c => [c.id, c.name]),
     music: () => songs().map(c => [c.id, c.name]),
+    brain: () => (project().brains ?? []).map(b => [b.id, b.name]),
     message: () => (project().messages ?? []).map(m => [m.id, m.name]),
     menu: () => (project().menus ?? []).map(m => [m.id, m.name]),
     menu_item: () => (project().menus ?? []).flatMap(m => m.items.filter(i => i.kind != "space").map(i => [i.id, item_name(m, i)])),
@@ -64,8 +66,8 @@ pub fn stage_kit(ctx) {
     list: () => seen_vars("list").map(v => [v.id, v.name]),
   }
   let no_menu = t("(no menu yet)", "(nenhum menu ainda)", "(ningún menú todavía)")
-  let empty = {menu: no_menu, menu_item: no_menu, menu_button: no_menu, actor: t("(no other actor)", "(nenhum outro ator)", "(ningún otro actor)"), costume: "?", scene: "?", animation: "?", sound: t("(no sound)", "(nenhum som)", "(ningún sonido)"), music: t("(no music)", "(nenhuma música)", "(ninguna música)"), message: t("(new message)", "(nova mensagem)", "(nuevo mensaje)"), value: t("(new variable)", "(nova variável)", "(nueva variable)"), list: t("(new list)", "(nova lista)", "(nueva lista)")}
-  let make_words = {menu: t("Make a menu...", "Criar um menu...", "Crear un menú..."), music: t("Choose a song...", "Escolher uma música...", "Elegir una música..."), message: t("New message...", "Nova mensagem...", "Nuevo mensaje..."), value: t("New variable...", "Nova variável...", "Nueva variable..."), list: t("New list...", "Nova lista...", "Nueva lista...")}
+  let empty = {brain: t("(no AI yet)", "(nenhuma IA ainda)", "(ninguna IA todavía)"), menu: no_menu, menu_item: no_menu, menu_button: no_menu, actor: t("(no other actor)", "(nenhum outro ator)", "(ningún otro actor)"), costume: "?", scene: "?", animation: "?", sound: t("(no sound)", "(nenhum som)", "(ningún sonido)"), music: t("(no music)", "(nenhuma música)", "(ninguna música)"), message: t("(new message)", "(nova mensagem)", "(nuevo mensaje)"), value: t("(new variable)", "(nova variável)", "(nueva variable)"), list: t("(new list)", "(nova lista)", "(nueva lista)")}
+  let make_words = {brain: t("Train a new AI...", "Treinar uma IA nova...", "Entrenar una IA nueva..."), menu: t("Make a menu...", "Criar um menu...", "Crear un menú..."), music: t("Choose a song...", "Escolher uma música...", "Elegir una música..."), message: t("New message...", "Nova mensagem...", "Nuevo mensaje..."), value: t("New variable...", "Nova variável...", "Nueva variable..."), list: t("New list...", "Nova lista...", "Nueva lista...")}
   let options = (kind, extra) => (b, doc) => {
     let all = [...(extra ?? []), ...lists[kind]()]
     return all.length > 0 ? all : [["", empty[kind]]]
@@ -79,7 +81,7 @@ pub fn stage_kit(ctx) {
   let pick_ = (kind, extra = nil) => ({field: "choice", ref: kind, options: options(kind, extra), more: more_of(kind)})
   # What the code calls it: the name, for people to read.
   let name_of = (kind, id) => {
-    let all = {actor: project().actors, costume: on_stage() ? project().scenes : actor().costumes, scene: project().scenes, animation: lists.animation().map(x => ({id: x[0], name: x[1]})), sound: [...(actor().sounds ?? []), ...(project().stage?.sounds ?? [])], music: songs(), message: project().messages, menu: project().menus, menu_item: lists.menu_item().map(x => ({id: x[0], name: x[1]})), menu_button: lists.menu_item().map(x => ({id: x[0], name: x[1]}))}[kind] ?? []
+    let all = {actor: project().actors, costume: on_stage() ? project().scenes : actor().costumes, scene: project().scenes, animation: lists.animation().map(x => ({id: x[0], name: x[1]})), sound: [...(actor().sounds ?? []), ...(project().stage?.sounds ?? [])], music: songs(), message: project().messages, menu: project().menus, brain: project().brains, menu_item: lists.menu_item().map(x => ({id: x[0], name: x[1]})), menu_button: lists.menu_item().map(x => ({id: x[0], name: x[1]}))}[kind] ?? []
     let it = all.find(x => x.id == id)
     if it != nil { return it.name }
     let first = lists[kind]().at(0)
@@ -121,7 +123,7 @@ pub fn stage_kit(ctx) {
     buttons: [{label: t("New variable", "Nova variável", "Nueva variable"), icon: "add", run: ed => ctx.make("value", nil)}, {label: t("Organize", "Organizar", "Organizar"), icon: "tune", run: ed => ctx.manage?.()}],
     dynamic: (doc, k) => [...seen_vars("value").map(v => ({type: "var.get", vals: {v: v.id}})), ...doc.vars.map(v => ({type: "data.get", vals: {name: v.id}}))]})
   kit.group("list", {buttons: [{label: t("New list", "Nova lista", "Nueva lista"), icon: "add", run: ed => ctx.make("list", nil)}], dynamic: (doc, k) => seen_vars("list").map(v => ({type: "var.list", vals: {v: v.id}}))})
-  for x in EXTENSIONS { kit.group(x.id, {label: x.label, icon: x.icon, color: x.color, ext: true, hidden: true}) }
+  for x in EXTENSIONS { kit.group(x.id, {label: x.label, icon: x.icon, color: x.color, ext: true, hidden: true, ...(x.id == "brain" ? {buttons: [{label: t("Training room", "Sala de treino", "Sala de entrenamiento"), icon: "model_training", run: ed => ctx.brains?.()}]} : {})}) }
 
   let step = (id, say, parts, code, more = nil) => kit.define(id, {group: id.split(".")[0], say: say, parts: parts, code: code, waits: is_str(code) and code.startsWith("await"), ...(more ?? {})})
   let value = (id, gives, say, parts, code, more = nil) => kit.define(id, {group: id.split(".")[0], gives: gives, say: say, parts: parts, code: is_str(code) ? [code, POST] : code, ...(more ?? {})})
@@ -337,10 +339,7 @@ pub fn stage_kit(ctx) {
   step("memory.keep", t("keep (v) under the name (n)", "guardar (v) com o nome (n)", "guardar (v) con el nombre (n)"), {v: {type: "any", value: 0}, n: words(t("record", "recorde", "récord"))}, "me.keep($~n, $~v)", {look: {icon: "save"}})
   value("memory.kept", "any", t("what is kept under (n)", "o que está guardado em (n)", "lo guardado en (n)"), {n: words(t("record", "recorde", "récord"))}, "me.kept($~n)", {tip: t("0 when there is nothing yet.", "0 quando ainda não há nada.", "0 cuando todavía no hay nada.")})
 
-  step("learn.example", t("learn that (x) is (name)", "aprender que (x) é (name)", "aprender que (x) es (name)"), {x: {type: "any", value: t("I love this", "adoro isso", "me encanta")}, name: words(t("happy", "feliz", "feliz"))}, "me.learn($~x, $~name)", {look: {icon: "psychology"}, tip: t("Examples can be texts, numbers or lists of numbers.", "Os exemplos podem ser textos, números ou listas de números.", "Los ejemplos pueden ser textos, números o listas de números.")})
-  value("learn.guess", "text", t("what does (x) look like?", "com o que (x) se parece?", "¿a qué se parece (x)?"), {x: {type: "any", value: ""}}, "me.guess($~x)")
-  value("learn.sure", "number", t("how sure was the last guess (0 to 100)", "certeza do último palpite (0 a 100)", "seguridad de la última respuesta (0 a 100)"), {}, "me.sure")
-  step("learn.forget", t("forget every example", "esquecer todos os exemplos", "olvidar todos los ejemplos"), {}, "me.forget()")
+  ai_blocks({step: step, value: value, menu: menu, project: project, only: only})
 
   let order = ["start", "app", "move", "looks", "sound", "time", "copies", "decide", "repeat", "sense", "number", "text", "data", "list", "mine", "code", ...EXTENSIONS.map(x => x.id)]
   kit.groups.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))

@@ -67,7 +67,7 @@ pub fn song_from(id, lang, used = []) {
 pub fn new_project(lang, size = [480, 360]) {
   let a = actor_from("tito", lang)
   return {
-    format: FORMAT, version: 1, id: uid("p"), name: "", lang: lang, size: size, ext: [], packs: [], vars: [], messages: [], menus: [],
+    format: FORMAT, version: 1, id: uid("p"), name: "", lang: lang, size: size, ext: [], packs: [], vars: [], messages: [], menus: [], brains: [],
     scenes: [scene_from("hills", lang, [], size)], scene: 0, stage: {id: "stage", doc: new_doc(), sounds: [sound_from("pop", lang)]}, actors: [a],
   }
 }
@@ -79,6 +79,11 @@ let clean_sound = s => ({...s, song: is_map(s?.song) and is_map(s.song.parts) ? 
 let clean_item = it => ({...it, id: is_words(it?.id) ? it.id : uid("i"), kind: ITEM_KINDS.includes(it?.kind) ? it.kind : "text", text: str(it?.text ?? "").slice(0, 600), act: is_map(it?.act) and ACTIONS.includes(it.act.do) ? {do: it.act.do, to: str(it.act.to ?? "")} : nil,
   options: is_list(it?.options) ? it.options.map(o => str(o).slice(0, 60)).slice(0, 40) : nil, range: is_list(it?.range) and it.range.length == 2 ? it.range.map(n => Number.isFinite(Number(n)) ? Number(n) : 0) : nil})
 let clean_menu = m => ({...m, id: is_words(m?.id) ? m.id : uid("n"), name: tidy_name(m?.name, "Menu"), opens: ["app", "pause", "end"].includes(m?.opens) ? m.opens : "", look: LOOKS.includes(m?.look) ? m.look : "clean", items: (is_list(m?.items) ? m.items : []).filter(is_map).slice(0, 80).map(clean_item)})
+let clean_brain = b => {
+  if not ["image", "drawing", "sound", "text"].includes(b.kind) or not is_list(b.classes) { return nil }
+  let classes = b.classes.filter(is_map).slice(0, 12).map(c => ({id: is_words(c.id) ? c.id : uid("k"), name: tidy_name(c.name, "?"), items: (is_list(c.items) ? c.items : []).filter(i => b.kind == "text" ? is_str(i?.text) : is_map(i?.x) and is_str(i.x.b) and RegExp("^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]*$").test(str(i.t))).slice(0, 300)}))
+  return {id: is_words(b.id) ? b.id : uid("j"), name: tidy_name(b.name, "AI"), kind: b.kind, classes: classes, model: is_map(b.model) ? b.model : nil, right: Number.isFinite(b.right) ? b.right : nil, old: b.old == true}
+}
 # Opens the text of a .cordel file. Anything strange is left out, never run.
 pub fn read_project(data) {
   let p = is_str(data) ? JSON.parse(data) : data
@@ -87,7 +92,7 @@ pub fn read_project(data) {
   let sprite = a => ({...a, doc: read_doc(a.doc ?? new_doc()), sounds: (a.sounds ?? []).map(clean_sound)})
   let out = {
     ...p, version: 1, id: is_words(p.id) ? p.id : uid("p"), name: str(p.name ?? "").slice(0, 80), size: size, ext: (p.ext ?? []).filter(is_str), packs: is_list(p.packs) ? p.packs : [],
-    vars: (p.vars ?? []).filter(v => is_words(v?.id) and is_words(v?.key)), messages: (p.messages ?? []).filter(m => is_words(m?.id)), menus: (is_list(p.menus) ? p.menus : []).filter(is_map).slice(0, 60).map(clean_menu), scenes: (p.scenes ?? []).map(clean_look), scene: 0,
+    vars: (p.vars ?? []).filter(v => is_words(v?.id) and is_words(v?.key)), messages: (p.messages ?? []).filter(m => is_words(m?.id)), menus: (is_list(p.menus) ? p.menus : []).filter(is_map).slice(0, 60).map(clean_menu), brains: (is_list(p.brains) ? p.brains : []).filter(is_map).slice(0, 30).map(clean_brain).filter(b => b != nil), scenes: (p.scenes ?? []).map(clean_look), scene: 0,
     stage: sprite({...(p.stage ?? {}), id: "stage"}),
     actors: p.actors.map(a => sprite({...a, id: is_words(a.id) ? a.id : uid("a"), name: tidy_name(a.name), costumes: (a.costumes ?? []).map(clean_look)})),
   }
@@ -106,6 +111,8 @@ fn menu_icons(menus) {
 pub fn for_player(p) = {
   id: p.id, name: p.name, lang: p.lang, size: p.size, vars: p.vars, scenes: p.scenes, scene: p.scene, around: p.around,
   menus: p.menus ?? [], messages: p.messages, pause_button: p.pause_button, icons: menu_icons(p.menus ?? []),
+  # the examples stay in the Studio: the game only needs what was learned
+  brains: (p.brains ?? []).map(b => ({id: b.id, name: b.name, kind: b.kind, classes: b.classes.map(c => ({name: c.name})), model: b.model})),
   stage: {sounds: p.stage.sounds}, actors: p.actors.map(a => ({...a, doc: nil})),
 }
 

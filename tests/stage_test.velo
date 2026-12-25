@@ -265,6 +265,37 @@ actor.on_key("space", async fn(me) {
   p.menus[0].items[0].text = "Resume"
   test.ok(generate(k, doc, "velo", {words: "en"}).code.includes("Pause: Resume"))
 })
+test.run("blocks of artificial intelligence become code, and come back", () => {
+  let p = new_project("en")
+  p.brains = [{id: "j1", name: "Eyes", kind: "image", classes: [{name: "cat"}, {name: "dog"}]}]
+  let k = stage_kit({project: () => p, actor: () => p.actors[0]})
+  let code = r"""
+actor.on_when(fn(me) = me.recognizes("Eyes", "dog"), async fn(me) {
+  me.say(me.ai_sure)
+  me.camera_show(100)
+  me.x = me.movement("x")
+  me.y = me.color_seen("#ff0000", "y")
+  await me.listen()
+  me.learn_sound("jump")
+  await me.wait_drawing()
+  if me.drawing_is("star") {
+    me.say(me.recognize("Eyes"))
+  }
+  me.teach("hi", "hello")
+  me.say(me.reply(me.answer, "what?"))
+  me.say(me.feeling(me.answer))
+  await me.train("forest")
+  me.say(me.choose("left, right", me.x))
+  me.reward(1, me.x)
+  me.round_over(10)
+  me.population(30, 3, 1)
+  me.brain_points(1, 10)
+})
+""".trim()
+  let doc = code_to_doc(k, code)
+  walk_doc(k, doc, (b, z) => { test.ok(not b.type.startsWith("code."), b.type + " " + JSON.stringify(b.vals)) })
+  test.ok(generate(k, doc, "velo", {words: "en"}).code.includes(code.split("\n").slice(0, 5).join("\n")))
+})
 test.run("the code of an actor opens as blocks, and comes back the same", () => {
   let doc = code_to_doc(kit, SAMPLE)
   walk_doc(kit, doc, (b, p) => { if b.type.startsWith("code.") { print("raw:", b.vals.code) } })

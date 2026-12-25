@@ -9,6 +9,7 @@
 use "./art" { Costume, new_canvas, apply_fx, rgb_of, draw_art }
 use "./actor" { Actor, copy_value }
 use "./me" { Me, value_of }
+use "./mind" { Mind }
 
 let STEP = 1 / 30
 let MOST_COPIES = 500
@@ -86,6 +87,7 @@ pub class Game {
     self.pen_layer = nil
     self.lessons = []
     self.sure = 0
+    self.mind_ = nil
     self.shown_vars = {}
     for v in project.vars ?? [] { self.shown_vars[v.id] = v.show == true }
     self.scene_pics = {}
@@ -100,6 +102,11 @@ pub class Game {
     self.half_way = false
     self.look_again = 40
     self.place_scene()
+  }
+  # Made when a script needs it: most games have no AI.
+  fn mind() {
+    if self.mind_ == nil { self.mind_ = Mind(self) }
+    return self.mind_
   }
   fn role(name) = self.roles.find(r => r.def.name == name or r.def.id == name) ?? self.roles[0]
 
@@ -695,6 +702,7 @@ pub class Game {
     }
     let cam = {x: self.cam.x + back(self.cam.x, self.cam.was_x), y: self.cam.y + back(self.cam.y, self.cam.was_y), z: self.cam.z, used: self.cam.used}
     self.draw_scene(c, cw, ch, k, cam)
+    self.mind_?.draw(c, cw, ch)
     var sx = 0
     var sy = 0
     if self.shake != nil {
@@ -720,6 +728,10 @@ pub class Game {
       c.translate((back(a.x, a.was_x) - (a.pinned ? 0 : cam.x - self.cam.x)) * z, ((a.pinned ? 0 : cam.y - self.cam.y) - back(a.y, a.was_y)) * z)
       self.draw_bubble(c, a)
     } }
+    if self.mind_ != nil {
+      screen()
+      self.mind_.draw_ink(c)
+    }
     self.half_way = moved
     if self.change != nil { self.draw_change(c, cw, ch) }
     self.host.drawn?.(self)
@@ -842,6 +854,8 @@ pub class Game {
     self.mouse.down = true
     self.held = nil
     if not self.running { return nil }
+    # somebody is drawing for a script: this is not a click
+    if self.mind_?.strokes_on == true { return self.mind_.ink(self.mouse.x, self.mouse.y, true) }
     let a = self.actor_at(self.mouse.x, self.mouse.y)
     let hit = a ?? self.stage
     for s in hit.role.scripts { if s.kind == "click" { self.launch(hit, s) } }
@@ -849,6 +863,7 @@ pub class Game {
   }
   fn drag(x, y) {
     self.point(x, y)
+    if self.mouse.down and self.mind_?.strokes_on == true { return self.mind_.ink(self.mouse.x, self.mouse.y, false) }
     if self.held != nil { self.held.a.go(self.mouse.x + self.held.dx, self.mouse.y + self.held.dy) }
   }
   fn release() {

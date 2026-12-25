@@ -12,11 +12,14 @@ Blocks are cards that hang on a string. They become native Velo code that runs b
 [The Studio](https://iagolirapasssos.github.io/cordel/studio.html) is a place to make games with blocks, and it is also written only in Velo: the stage, the drawing room, the sound room and every sound in the library.
 
 - **A stage with actors and scenes.** Collisions by the painted points, copies of actors, messages, layers, transitions between scenes, 30 steps per second.
-- **40 complete games** to open and change: a knight against a dragon, a climbing frog, a dance floor, platform, maze, snake, race, tic-tac-toe that thinks, a story with choices, a beat machine and more, in three languages.
+- **45 complete games** to open and change: a knight against a dragon, a climbing frog, a dance floor, platform, maze, snake, race, tic-tac-toe that thinks, a story with choices, a beat machine, five games with artificial intelligence and more, in three languages.
 - **Drawings that never blur.** Eleven tools, 125 ready actors with more than 500 drawings, 31 scenes, or your own pictures. Characters walk, jump, fly and attack, and one block plays the animation.
 - **Songs and sounds.** 24 original songs that repeat without a gap, a mixer for each one, a button that invents new songs, and 75 effects. All of it is made with math when the game opens, so a song is as small as a paragraph. Record your own too.
 - **A stage of any shape**: 4:3, 16:9, 9:16, 4:5 or square, always in view, big, small or minimized.
-- **Extensions**: pen, music, gravity, camera, voice, memory and a small classifier that learns from examples. You can load your own pack of blocks too.
+- **Menus** that you draw: 9 looks, 11 kinds of piece and ready sets, with blocks to start, pause, go on and close the game.
+- **Artificial intelligence without internet**: a training room for pictures, drawings, sounds and texts, a camera that sees movement, sounds, gestures, a bot that talks, characters that learn by playing and brains that evolve. It is all Velo, in six libraries that also come with the language ([offline-ai](https://github.com/iagolirapasssos/velo-lang/tree/main/libs/offline-ai)).
+- **Extensions**: pen, music, gravity, camera, voice and memory. You can load your own pack of blocks too.
+- **`Ctrl` + `F` finds blocks**, in this actor and in the others.
 - **Real code.** Each actor is a Velo program, and changing the code changes the blocks.
 - **Your game as an app**, built in the browser, without a server: a web page, a site that installs, Windows, Mac, Linux, Raspberry Pi, Android (.apk) and iPhone (.ipa, which you sign with your Apple account).
 
@@ -67,7 +70,7 @@ The [guide](https://iagolirapasssos.github.io/cordel/docs.html) explains everyth
 
 ## Work on Cordel
 
-You need [Node.js](https://nodejs.org) 18 or newer and Velo 1.4.7 or newer:
+You need [Node.js](https://nodejs.org) 18 or newer and Velo 1.4.13 or newer:
 
 ```bash
 npm install -g velo-lang
@@ -85,6 +88,7 @@ To test in a real browser too: `npm install --no-save playwright && npx playwrig
 | `src/cordel/langs` | Velo, and a quick way to describe other languages |
 | `src/cordel/view` | Everything on the screen |
 | `src/stage` | The stage where games run, and its blocks |
+| `src/ai` | The six libraries of artificial intelligence, the same ones that come with Velo |
 | `src/studio` | The Studio: actors, drawings, sounds, games, and `export` for the apps |
 | `src/site`, `src/*.velo` | The pages of the site |
 | `apps` | The empty programs that the Studio fills with a game, and the Studio for computers |

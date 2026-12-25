@@ -1,0 +1,306 @@
+# What the characters of a game see, hear, understand and learn. Everything happens on this device.
+use "../ai/learn" as learn
+use "../ai/neural" as neural
+use "../ai/vision" as vision
+use "../ai/hearing" as hearing
+use "../ai/language" as language
+use "../ai/agents" as agents
+use "./senses" { EAR_RATE }
+
+let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
+let list_of = x => is_list(x) ? x : str(x ?? "").split(RegExp("[,;]")).map(s => s.trim()).filter(s => s != "")
+let clean = r => ({name: r.name ?? "", sure: round((r.sure ?? 0) * 100)})
+
+# ---------- an AI made in the training room ----------
+# {id, name, kind: "image" | "drawing" | "sound" | "text", labels, model}
+pub let SIZES = {image: [24, 24, 3], drawing: [20, 20, 1], sound: [28, 20, 1]}
+# What the network receives, for each kind of thing
+pub fn input_of(kind, x) {
+  if kind == "image" { return vision.look_color(x, 24) }
+  if kind == "drawing" { return vision.ink(x, 20, 1.1) }
+  let s = hearing.trim(x, EAR_RATE)
+  return vision.even(hearing.picture(s.length < 1024 ? globalThis.Float32Array.from([...s, ...Array.from({length: 1024 - s.length}, () => 0)]) : s, EAR_RATE, 20, 28).data)
+}
+pub fn open_brain(b) = b.model == nil ? nil : (b.kind == "text" ? language.topics(b.model) : neural.open(b.model))
+
+pub class Mind {
+  fn init(game) {
+    self.game = game
+    self.eye = nil          # the last picture of the camera
+    self.small = nil        # the same, gray and small, to look for movement
+    self.before = nil
+    self.move = {much: 0, x: 0.5, y: 0.5}
+    self.film = nil         # canvas with the camera, to show on the stage
+    self.show = 0           # how much of the camera shows, 0 to 100
+    self.loud = 0
+    self.pitch = {hz: 0, name: "", midi: 0, sure: 0}
+    self.heard = nil        # the last sound: samples
+    self.heard_at = 0       # how many sounds were heard
+    self.heard_time = -9
+    self.clap_time = -9
+    self.tail = new globalThis.Float32Array(2048)
+    self.ear = hearing.ear(EAR_RATE, x => {
+      self.heard = x
+      self.heard_at += 1
+      self.heard_time = self.game.app_time
+      if hearing.is_clap(x, EAR_RATE) { self.clap_time = self.game.app_time }
+    })
+    self.sounds = hearing.words(EAR_RATE)
+    self.hands = vision.gestures()
+    self.shapes = nil
+    self.drawing = []       # strokes of the last drawing
+    self.strokes_on = false
+    self.bot = language.chat()
+    self.players = {}       # who learns by playing, by name
+    self.life = nil
+    self.brains = {}
+    self.sure = 0
+    self.study = nil
+    self.way = "nearest"
+  }
+  fn want(kind) { self.game.host.want?.(kind) }
+
+  # ---------- what arrives ----------
+  fn got(kind, x) {
+    if kind == "eye" {
+      self.eye = x
+      self.before = self.small
+      self.small = vision.resize(vision.gray(x), 64, 48)
+      if self.before != nil { self.move = vision.movement(self.before, self.small) }
+      if self.show > 0 {
+        if self.film == nil {
+          self.film = document.createElement("canvas")
+          self.film.width = x.w
+          self.film.height = x.h
+        }
+        self.film.getContext("2d").putImageData(new window.ImageData(x.data, x.w, x.h), 0, 0)
+        self.game.scene_pics = self.game.scene_pics
+        self.game.dirty = true
+      }
+    } else if kind == "ear" {
+      self.loud = min(100, round(hearing.loudness(x) * 280))
+      let t = self.tail
+      let n = min(x.length, t.length)
+      t.copyWithin(0, n)
+      t.set(x.slice(x.length - n), t.length - n)
+      self.ear.hear(x)
+    }
+  }
+  fn draw(c, w, h) {
+    if self.show <= 0 or self.film == nil { return nil }
+    let k = max(w / self.film.width, h / self.film.height)
+    c.save()
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.globalAlpha = self.show / 100
+    c.drawImage(self.film, (w - self.film.width * k) / 2, (h - self.film.height * k) / 2, self.film.width * k, self.film.height * k)
+    c.restore()
+  }
+  # From 0..1 of the camera to the stage
+  fn place(x, y) {
+    let g = self.game
+    let k = max(g.w / 320, g.h / 240)
+    return [(x - 0.5) * 320 * k, (0.5 - y) * 240 * k]
+  }
+
+  # ---------- camera ----------
+  fn see(what) {
+    self.want("camera")
+    let m = self.move
+    if what == "much" { return round(min(100, m.much * 250)) }
+    if self.eye == nil { return 0 }
+    return round(self.place(m.x, m.y)[what == "x" ? 0 : 1])
+  }
+  # Is there movement inside a box of the stage?
+  fn moving_at(l, t, r, b) {
+    self.want("camera")
+    if self.small == nil or self.before == nil { return false }
+    let g = self.game
+    let k = max(g.w / 320, g.h / 240)
+    let col = x => clamp(floor((x / (320 * k) + 0.5) * 64), 0, 63)
+    let row = y => clamp(floor((0.5 - y / (240 * k)) * 48), 0, 47)
+    var hits = 0
+    var all = 0
+    for y in row(t)..=row(b) { for x in col(l)..=col(r) {
+      all += 1
+      if Math.abs(self.small.gray[y * 64 + x] - self.before.gray[y * 64 + x]) > 0.08 { hits += 1 }
+    } }
+    return hits > max(1, all * 0.12)
+  }
+  fn color(c, what) {
+    self.want("camera")
+    if self.eye == nil { return 0 }
+    # one search for each picture and color
+    if self.color_of != c or not Object.is(self.color_eye, self.eye) {
+      self.color_of = c
+      self.color_eye = self.eye
+      self.color_is = vision.find_color(self.tiny(), c)
+    }
+    let r = self.color_is
+    if what == "much" { return round(r.much * 100, 1) }
+    return round(self.place(r.x, r.y)[what == "x" ? 0 : 1])
+  }
+  # a quarter of the points is enough for colors
+  fn tiny() {
+    let e = self.eye
+    let w = floor(e.w / 4)
+    let h = floor(e.h / 4)
+    let out = new globalThis.Uint8ClampedArray(w * h * 4)
+    for y in 0..h { for x in 0..w {
+      let from = (y * 4 * e.w + x * 4) * 4
+      let to = (y * w + x) * 4
+      for i in 0..4 { out[to + i] = e.data[from + i] }
+    } }
+    return {w: w, h: h, data: out}
+  }
+  fn main_color() {
+    self.want("camera")
+    return self.eye == nil ? "" : vision.palette(self.tiny(), 1).at(0)?.color ?? ""
+  }
+
+  # ---------- microphone ----------
+  fn note(what) {
+    self.want("mic")
+    let n = hearing.note(self.tail, EAR_RATE)
+    if n.sure < 0.75 { return what == "name" ? "" : 0 }
+    return what == "name" ? n.name : (what == "midi" ? n.midi : round(n.hz))
+  }
+  fn learn_sound(name) { if self.heard != nil { self.sounds.learn(name, self.heard) } }
+  fn which_sound() = self.heard == nil ? "" : self.keep_sure(self.sounds.guess(self.heard))
+  fn keep_sure(r) {
+    let c = clean(r)
+    self.sure = c.sure
+    return c.sure < 30 ? "" : c.name
+  }
+
+  # ---------- drawings and gestures ----------
+  fn ink(x, y, begins) {
+    if begins { self.drawing.push([]) }
+    self.drawing.at(-1)?.push([x, -y])
+    self.ink_time = self.game.app_time
+    self.game.dirty = true
+  }
+  # The line under the finger. It goes away a little after the drawing ends.
+  fn draw_ink(c) {
+    let age = self.strokes_on ? 0 : self.game.app_time - (self.ink_time ?? -9)
+    if self.drawing.length == 0 or age > 1 { return nil }
+    self.game.dirty = true
+    c.save()
+    c.lineCap = "round"
+    c.lineJoin = "round"
+    c.globalAlpha = 1 - age
+    for w in [[11, "#ffffff"], [6, "#6d3be0"]] {
+      c.lineWidth = w[0]
+      c.strokeStyle = w[1]
+      for s in self.drawing {
+        c.beginPath()
+        s.forEach((p, i) => { if i == 0 { c.moveTo(p[0], p[1]) } else { c.lineTo(p[0], p[1]) } })
+        if s.length == 1 { c.lineTo(s[0][0] + 0.1, s[0][1]) }
+        c.stroke()
+      }
+    }
+    c.restore()
+  }
+  fn learn_drawing(name) { if self.drawing.length > 0 { self.hands.learn(name, self.drawing) } }
+  fn which_drawing(how) {
+    if self.drawing.length == 0 { return "" }
+    if how == "shape" {
+      if self.shapes == nil { self.shapes = vision.shapes() }
+      return self.keep_sure(self.shapes.guess(self.drawing))
+    }
+    return self.keep_sure(self.hands.guess(self.drawing))
+  }
+
+  # ---------- AIs made in the training room ----------
+  fn brain(name) {
+    let b = (self.game.project.brains ?? []).find(x => x.name == name or x.id == name)
+    if b == nil { return nil }
+    if self.brains[b.id] == nil { self.brains[b.id] = {def: b, net: open_brain(b), at: nil, got: {name: "", sure: 0}} }
+    return self.brains[b.id]
+  }
+  # What it recognizes now, in what it was made for: the camera, the last sound or the last drawing
+  fn recognize(name) {
+    let b = self.brain(name)
+    if b?.net == nil { return "" }
+    let kind = b.def.kind
+    if kind == "image" { self.want("camera") }
+    if kind == "sound" { self.want("mic") }
+    let x = {image: self.eye, sound: self.heard, drawing: self.drawing.length == 0 ? nil : self.drawing}[kind]
+    if x == nil { return "" }
+    # the same picture is not looked at twice
+    let stamp = kind == "drawing" ? self.drawing.reduce((s, l) => s + l.length, 0) : x
+    if b.at != stamp {
+      b.at = stamp
+      let c = b.net.chances(input_of(kind, x))
+      let n = b.net.predict(input_of(kind, x))
+      b.got = {name: n, sure: round(c[n] * 100)}
+    }
+    self.sure = b.got.sure
+    return b.got.name
+  }
+  # A text, or the picture of an actor
+  fn read(name, x, picture = nil) {
+    let b = self.brain(name)
+    if b?.net == nil { return "" }
+    if b.def.kind == "text" { return self.keep_sure(b.net.guess(str(x))) }
+    if b.def.kind != "image" or picture == nil { return "" }
+    let c = b.net.chances(input_of("image", picture))
+    let n = keys(c).sort((p, q) => c[q] - c[p])[0]
+    self.sure = round(c[n] * 100)
+    return n
+  }
+
+  # ---------- learning from examples (numbers or texts) ----------
+  # lessons: [{x, name}]. Gives the share of right answers in a test, 0 to 100
+  async fn train(lessons, way) {
+    self.way = way
+    self.study = nil
+    let rows = lessons.map(l => list_of(l.x).map(num))
+    let names = lessons.map(l => l.name)
+    let words = lessons.some(l => not is_list(l.x) and Number.isNaN(Number(l.x)) and list_of(l.x).every(v => Number.isNaN(Number(v))))
+    if lessons.length < 2 or set(names).size < 2 { return 0 }
+    if words {
+      let t = language.topics()
+      for l in lessons { t.learn(str(l.x), l.name) }
+      self.study = {words: true, model: t}
+      return 100
+    }
+    let wide = Math.max(...rows.map(r => r.length))
+    let x = rows.map(r => Array.from({length: wide}, (z, i) => r.at(i) ?? 0))
+    if way == "neural" {
+      let s = learn.scaler().fit(x)
+      let n = neural.ready_for(wide, [...set(names)])
+      await n.fit(s.all(x), names, {epochs: clamp(floor(6000 / x.length), 20, 300), rate: 0.01, batch: 8, until: 1})
+      self.study = {model: {chances: r => n.chances(s.one(r)), predict: r => n.predict(s.one(r))}, wide: wide}
+      return round(x.filter((r, i) => self.study.model.predict(r) == names[i]).length / x.length * 100)
+    }
+    let make = {tree: () => learn.tree(), forest: () => learn.forest(25), weights: () => learn.weights(), nearest: () => learn.nearest()}[way] ?? (() => learn.nearest())
+    self.study = {model: make().fit(x, names), wide: wide}
+    return round(learn.trial(make, x, names, min(5, x.length)) * 100)
+  }
+  fn guess(x) {
+    if self.study == nil { return nil }
+    if self.study.words == true { return self.keep_sure(self.study.model.guess(str(x))) }
+    let r = Array.from({length: self.study.wide}, (z, i) => num(list_of(x).at(i)))
+    let c = self.study.model.chances(r)
+    let n = self.study.model.predict(r)
+    self.sure = round((c[n] ?? 0) * 100)
+    return n
+  }
+
+  # ---------- learning by playing ----------
+  fn player(name) {
+    if self.players[name] == nil {
+      let saved = self.game.kept("cordel.play." + name)
+      self.players[name] = is_map(saved) ? agents.open_learner(saved) : agents.learner([])
+      self.players[name].learns = true
+    }
+    return self.players[name]
+  }
+  fn choose(name, actions, state) {
+    let p = self.player(name)
+    let list = list_of(actions).map(a => str(a))
+    if list.length == 0 { return "" }
+    if p.actions.join("|") != list.join("|") { p.actions = list }
+    return p.choose(is_list(state) ? state.join(" ") : str(state), p.learns)
+  }
+}

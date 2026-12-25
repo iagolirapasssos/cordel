@@ -301,6 +301,7 @@ print(generate(kit, doc).code)
 | Arrows | Walk through the blocks |
 | `Enter` | Edit the block |
 | `Alt` + arrows | Move the block up, down, in or out |
+| `Ctrl` + `F` | Find blocks |
 | `Ctrl` + `D` | Duplicate |
 | `Ctrl` + `/` | Turn a block off without deleting it |
 | `N` | Write a note on the block |

@@ -20,6 +20,8 @@ use "./tunes" as tunes
 use "./paint" { Paint }
 use "./sounds" { SoundRoom }
 use "./menus" { MenuRoom }
+use "./train" { TrainRoom }
+use "../stage/senses" { Senses }
 use "../stage/menus" { item_name }
 
 pub class Studio {
@@ -34,7 +36,7 @@ pub class Studio {
     self.running = false
     self.view = recall("stage.view") ?? "big"
     self.memory = {}          # undo steps and view of each actor
-    self.kit = stage_kit({project: () => self.p, actor: () => self.now(), make: (kind, done) => dialogs.make(self, kind, done), manage: () => dialogs.manage(self), menus: () => self.open_tab("menus"), message: name => self.new_message(name).id, variable: (key, of, kind) => self.new_var(key, of)})
+    self.kit = stage_kit({project: () => self.p, actor: () => self.now(), make: (kind, done) => dialogs.make(self, kind, done), manage: () => dialogs.manage(self), menus: () => self.open_tab("menus"), brains: () => self.open_tab("brains"), message: name => self.new_message(name).id, variable: (key, of, kind) => self.new_var(key, of)})
     tunes.install(self.kit)
     self.kit.show_for(false, [])
     self.top = h("div", {class: "sd-top"})
@@ -59,6 +61,7 @@ pub class Studio {
     self.paint = Paint(self)
     self.sound_room = SoundRoom(self)
     self.menu_room = MenuRoom(self)
+    self.train_room = TrainRoom(self)
     dialogs.bar(self)
     self.quiet = true
     ed.on("change", e => { if not self.quiet { self.touched() } })
@@ -363,6 +366,21 @@ pub class Studio {
     let id = (have ?? self.ed.doc.sheets[0].threads.find(t => t.blocks[0].type == "app.menu" and t.blocks[0].vals.i == it.id))?.blocks[0].id
     if id != nil { self.ed.select?.([id]) }
   }
+  # "as soon as the AI recognizes ...": one group of blocks for each thing it knows
+  fn blocks_for_brain(b) {
+    for x in ["brain", ...(b.kind == "drawing" ? ["hand"] : [])] { if not self.p.ext.includes(x) { self.p.ext.push(x) } }
+    self.kit.show_for(self.on_stage(), self.p.ext)
+    self.open_tab("blocks")
+    let name = JSON.stringify(b.name)
+    let act = c => self.on_stage() ? "me.send(" + JSON.stringify(c.name) + ")" : "me.say(" + JSON.stringify(c.name) + ")"
+    if b.kind == "text" {
+      return self.add_code("actor.on_flag(async fn(me) \{\n  await me.ask(\"...\")\n  " + (self.on_stage() ? "me.send" : "me.say") + "(me.ask_ai(" + name + ", me.answer))\n\})")
+    }
+    if b.kind == "drawing" {
+      return self.add_code("actor.on_flag(async fn(me) \{\n  loop \{\n    await me.wait_drawing()\n    " + (self.on_stage() ? "me.send" : "me.say") + "(me.recognize(" + name + "))\n  \}\n\})")
+    }
+    self.add_code(b.classes.map(c => "actor.on_when(fn(me) = me.recognizes(" + name + ", " + JSON.stringify(c.name) + "), async fn(me) \{\n  " + act(c) + "\n\})").join("\n"))
+  }
   fn add_message(name) {
     let have = self.p.messages.find(m => m.name == name)
     if have != nil { return have }
@@ -389,6 +407,7 @@ pub class Studio {
     if self.tab == "drawings" { self.paint.open(self.room) } else { self.paint.close() }
     if self.tab == "sounds" { self.sound_room.open(self.room) } else { self.sound_room.close() }
     if self.tab == "menus" { self.menu_room.open(self.room) } else { self.menu_room.close() }
+    if self.tab == "brains" { self.train_room.open(self.room) } else { self.train_room.close() }
   }
 
   # ---------- the stage ----------
@@ -446,6 +465,16 @@ pub class Studio {
       "touched" => {
         self.ed.close_pop()
         self.ed.close_shelf?.()
+      }
+      # the frame of the game cannot use the camera: the Studio lends its eyes and ears
+      "want" => {
+        if self.senses == nil {
+          self.senses = Senses((kind, x) => {
+            if kind == "no" { return self.show_error(self.say(x == "camera" ? "no_camera" : "no_mic")) }
+            self.send({kind: "sense", what: kind, x: x})
+          })
+        }
+        if self.running { self.senses.want(m.what == "camera" ? "camera" : "mic") }
       }
       "find" => {
         window.focus()
@@ -532,7 +561,10 @@ pub class Studio {
     self.running = on
     self.fresh_play?.()
     self.fresh_bar()
-    if not on { self.sync_soon() }
+    if not on {
+      self.senses?.stop()
+      self.sync_soon()
+    }
   }
 
   # ---------- files ----------

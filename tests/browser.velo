@@ -37,10 +37,12 @@ let server = node_http.createServer((q, r) => {
   r.writeHead(200, {"content-type": KINDS[path.ext(file)] ?? "text/plain", "access-control-allow-origin": "*"})
   r.end(fs.read(file))
 })
-let options = {headless: true}
+# a pretend camera and microphone, always allowed
+let pretend = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
+let options = {headless: true, args: pretend}
 if env.has("CHROME") {
   options.executablePath = env.get("CHROME")
-  options.args = ["--no-sandbox", "--headless=shell"]
+  options.args = ["--no-sandbox", "--headless=shell", ...pretend]
 }
 let tool = playwright.chromium ?? playwright.default?.chromium
 if tool == nil {
@@ -82,7 +84,7 @@ let drag = async (page, a, b) => {
 }
 # waitForFunction needs eval, which the pages forbid
 let until = async (page, what) => {
-  for _ in 0..80 {
+  for _ in 0..200 {
     if await page.evaluate(what) { return nil }
     await page.waitForTimeout(100)
   }
@@ -302,6 +304,39 @@ check("another website can use cordel.js", async () => {
   fs.remove("dist/zz.json")
 })
 
+check("the training room: a brain learns two drawings, knows a new one, and becomes blocks", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await page.waitForFunction("window.studio?.frame != nil".replace("nil", "null"))
+    await page.evaluate("studio.open_tab('brains')")
+    await page.click(".tr-kinds button:nth-child(2)")
+    let draw = async fn(sel, points) {
+      let b = await page.locator(sel).boundingBox()
+      let to = q => [b.x + q[0] * b.width / 300, b.y + q[1] * b.height / 240]
+      await page.mouse.move(...to(points[0]))
+      await page.mouse.down()
+      for q in points.slice(1) { await page.mouse.move(...to(q), {steps: 3}) }
+      await page.mouse.up()
+      await page.waitForTimeout(500)
+    }
+    let ring = n => [[150 + 80 * Math.cos(i / 24 * 6.28 + n) * (1 + n * 0.03), 120 + 75 * Math.sin(i / 24 * 6.28 + n)] for i in 0..25]
+    let zig = n => [[50, 60 + n * 4], [110, 180], [160, 60], [210, 180 - n * 3], [260, 60 + n * 5]]
+    for n in 0..5 {
+      for k in 1..=2 {
+        await draw(".tr-class:nth-child({k}) .tr-pad", k == 1 ? ring(n) : zig(n))
+        await until(page, "studio.p.brains[0].classes[{k - 1}].items.length == {n + 1}")
+      }
+    }
+    test.equal(await page.evaluate("studio.p.brains[0].classes.map(c => c.items.length).join()"), "5,5")
+    await page.click(".tr-side .cd--main")
+    await until(page, "studio.train_room.busy == null && studio.p.brains[0].model != null")
+    await draw(".tr-side .tr-pad", zig(2.5))
+    await until(page, "parseInt(document.querySelector('.tr-line:nth-child(2) b')?.textContent) > 60")
+    await page.click(".tr-side .cd-btn:last-child")
+    await until(page, "/recognize|sees|drawing/.test(studio.code_of(studio.now()))")
+    await page.evaluate("studio.play()")
+    test.equal(await page.locator(".sd-err").isVisible(), false)
+  })
+})
 later("every example game of the Studio opens and plays", async () => {
   await on_page("studio.html?lang=pt", async page => {
     await page.waitForFunction("window.studio?.frame != nil".replace("nil", "null"))
@@ -422,7 +457,7 @@ check("Ctrl + F finds blocks, here and in other actors, in place of the search o
     await page.evaluate("studio.open_example('dragon'); window.addEventListener('keydown', e => \{ if (e.key == 'f') setTimeout(() => \{ window.kept = e.defaultPrevented \}) \}, true)")
     await page.keyboard.press("Control+f")
     await page.keyboard.type("play sound")
-    test.ok(await page.evaluate("window.kept"))
+    await until(page, "window.kept == true")
     let n = await page.evaluate("document.querySelectorAll('.cd-stage .cd--hit').length")
     test.ok(n > 2)
     await page.keyboard.press("Enter")

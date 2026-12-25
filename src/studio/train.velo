@@ -1,0 +1,535 @@
+# The training room: show examples, train a network, try it, use it in blocks. All on this device.
+use "../cordel/view/el" { h, icon, icon_button }
+use "../cordel/core/util" { uid, clone }
+use "../ai/neural" as neural
+use "../ai/vision" as vision
+use "../ai/language" as language
+use "../ai/learn" as learn
+use "../stage/mind" { input_of, open_brain, SIZES }
+use "../stage/senses" { Senses, EAR_RATE }
+use "../ai/hearing" as hearing
+use "./project" { unique, tidy_name }
+
+let W = {
+  add: ["New AI", "Nova IA", "Nueva IA"], image: ["Pictures from the camera", "Imagens da câmera", "Imágenes de la cámara"], drawing: ["Drawings and gestures", "Desenhos e gestos", "Dibujos y gestos"], sound: ["Sounds and words", "Sons e palavras", "Sonidos y palabras"], text: ["Texts", "Textos", "Textos"],
+  n_image: ["Eyes", "Olhos", "Ojos"], n_drawing: ["Artist", "Artista", "Artista"], n_sound: ["Ears", "Ouvidos", "Oídos"], n_text: ["Reader", "Leitora", "Lectora"],
+  a_image: ["Your face, a toy, a hand sign", "Seu rosto, um brinquedo, um sinal com a mão", "Tu cara, un juguete, una seña con la mano"], a_drawing: ["Letters, numbers, symbols, magic gestures", "Letras, números, símbolos, gestos mágicos", "Letras, números, símbolos, gestos mágicos"], a_sound: ["Words, whistles, claps, instruments", "Palavras, assobios, palmas, instrumentos", "Palabras, silbidos, palmadas, instrumentos"], a_text: ["Orders, moods, subjects", "Pedidos, humores, assuntos", "Órdenes, humores, temas"],
+  start: ["Teach a computer to recognize things", "Ensine o computador a reconhecer coisas", "Enseña a la computadora a reconocer cosas"], start_about: ["Show some examples of each thing, train, and use the AI in your game. Everything happens on this device: nothing is sent to the internet.", "Mostre alguns exemplos de cada coisa, treine e use a IA no seu jogo. Tudo acontece neste aparelho: nada vai para a internet.", "Muestra algunos ejemplos de cada cosa, entrena y usa la IA en tu juego. Todo ocurre en este dispositivo: nada se envía a internet."],
+  class_: ["Thing $n", "Coisa $n", "Cosa $n"], add_class: ["One more thing", "Mais uma coisa", "Una cosa más"], examples: ["$n examples", "$n exemplos", "$n ejemplos"], one: ["1 example", "1 exemplo", "1 ejemplo"],
+  hold: ["Hold to record", "Segure para gravar", "Mantén para grabar"], files: ["Pictures from files", "Imagens de arquivos", "Imágenes de archivos"], listen: ["Listen to one", "Ouvir um", "Escuchar uno"], listening: ["Make the sound...", "Faça o som...", "Haz el sonido..."], draw: ["Draw here", "Desenhe aqui", "Dibuja aquí"], lines: ["One example on each line", "Um exemplo em cada linha", "Un ejemplo en cada línea"],
+  train: ["Train", "Treinar", "Entrenar"], training: ["Learning... $n%", "Aprendendo... $n%", "Aprendiendo... $n%"], stop: ["Stop", "Parar", "Parar"], need: ["Give at least $n examples of each thing.", "Dê pelo menos $n exemplos de cada coisa.", "Da al menos $n ejemplos de cada cosa."], two: ["Name at least two different things.", "Dê nome a pelo menos duas coisas diferentes.", "Nombra al menos dos cosas diferentes."],
+  ready: ["Trained: $n% right in the test", "Treinada: $n% de acertos no teste", "Entrenada: $n% de aciertos en la prueba"], old: ["The examples changed. Train again.", "Os exemplos mudaram. Treine de novo.", "Los ejemplos cambiaron. Entrena otra vez."], not_yet: ["Not trained yet", "Ainda não treinada", "Todavía sin entrenar"],
+  try_: ["Try it", "Teste", "Pruébala"], try_text: ["Write something", "Escreva algo", "Escribe algo"], use: ["Use it in blocks", "Usar nos blocos", "Usarla en los bloques"], camera: ["Turn the camera on", "Ligar a câmera", "Encender la cámara"], clear: ["Erase the examples", "Apagar os exemplos", "Borrar los ejemplos"],
+  tip: ["Tip: change the angle, the distance and the light a little in each example.", "Dica: mude um pouco o ângulo, a distância e a luz em cada exemplo.", "Consejo: cambia un poco el ángulo, la distancia y la luz en cada ejemplo."],
+}
+let ICON = {image: "photo_camera", drawing: "gesture", sound: "mic", text: "forum"}
+let LEAST = {image: 5, drawing: 3, sound: 3, text: 1}
+let CSS = r"""
+.sd-room:has(.tr){container:tr/inline-size}.tr{display:flex;flex:1;min-width:0;min-height:0}.tr-list{width:148px;flex:none;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:7px;border-inline-end:1px solid var(--cd-line);background:var(--cd-panel)}
+.tr-list .sd-card{flex:none;flex-direction:row;padding:9px 8px;gap:8px}.tr-list .sd-card span{text-align:start}
+.tr-main{flex:1;min-width:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.tr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:12px;align-items:start}
+.tr-class{border:1.5px solid var(--cd-line);border-radius:16px;background:var(--cd-card);padding:11px;display:flex;flex-direction:column;gap:9px;min-width:0}.tr-class.cd--on{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 25%,transparent)}
+.tr-top{display:flex;align-items:center;gap:6px}.tr-top i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}.tr-top input{flex:1;min-width:0;border:1.5px solid transparent;border-radius:8px;background:none;color:var(--cd-ink);font:inherit;font-weight:700;padding:4px 6px}.tr-top input:hover,.tr-top input:focus{border-color:var(--cd-line);background:var(--cd-paper)}
+.tr-few{color:var(--cd-soft);font-size:12px;white-space:nowrap}.tr-shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:4px;max-height:140px;overflow:auto}.tr-shots button{position:relative;aspect-ratio:1;border:0;border-radius:7px;padding:0;overflow:hidden;background:var(--cd-paper);box-shadow:inset 0 0 0 1px var(--cd-line)}.tr-shots img{width:100%;height:100%;object-fit:cover;display:block}.tr-shots button:hover:after{content:"";position:absolute;inset:0;background:#c8341ccc linear-gradient(#fff,#fff) center/50% 2px no-repeat}
+.tr-pad{width:100%;max-width:300px;align-self:center;aspect-ratio:1.25;border-radius:12px;background:var(--cd-paper);border:1.5px dashed var(--cd-soft);touch-action:none;cursor:crosshair;box-sizing:border-box}.tr-class textarea,.tr-side textarea,.tr-side input[type=text]{width:100%;box-sizing:border-box;border:1.5px solid var(--cd-line);border-radius:10px;background:var(--cd-paper);color:var(--cd-ink);padding:8px 10px;font:inherit;resize:vertical}
+.tr-row{display:flex;flex-wrap:wrap;gap:6px}.tr-class .cd-btn.cd--main{background:var(--c);border-color:var(--c)}.tr-more{display:flex;align-items:center;justify-content:center;gap:8px;min-height:120px;border:2px dashed var(--cd-line);border-radius:16px;background:none;color:var(--cd-soft);font-weight:700}.tr-more:hover{border-color:var(--cd-accent);color:var(--cd-accent)}
+.tr-side{width:272px;flex:none;overflow:auto;padding:14px;border-inline-start:1px solid var(--cd-line);background:var(--cd-panel);display:flex;flex-direction:column;gap:11px}.tr-side h3{margin:4px 0 0;font-size:14px}.tr-side canvas{width:100%;border-radius:12px;background:#14181f}.tr-side .tr-pad{background:var(--cd-paper)}
+.tr-side input.tr-name{font-weight:700;font-size:15px}.tr-bar{height:10px;border-radius:9px;background:color-mix(in srgb,var(--cd-ink) 10%,transparent);overflow:hidden}.tr-bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--c,var(--cd-accent));transition:width .15s}
+.tr-line{display:grid;grid-template-columns:minmax(0,1fr) 78px 38px;gap:8px;align-items:center;font-size:13px;font-weight:600}.tr-line span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tr-line b{text-align:end;font-variant-numeric:tabular-nums}.tr-curve{height:56px;background:none!important}.tr-note{margin:0;color:var(--cd-soft);font-size:12.5px}.tr-note.good{color:#1c7c54;font-weight:700}.cd[data-dark="1"] .tr-note.good{color:#6fd6a5}
+.tr-none{max-width:640px;margin:auto;text-align:center;display:flex;flex-direction:column;gap:12px}.tr-none h2{margin:0}.tr-none p{margin:0;color:var(--cd-soft)}.tr-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:6px}.tr-kinds button{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center;text-align:start;padding:14px;border:2px solid var(--cd-line);border-radius:16px;background:var(--cd-card);color:var(--cd-ink)}.tr-kinds button:hover{border-color:var(--cd-accent)}.tr-kinds .cd-icon{grid-row:span 2;color:var(--cd-accent)}.tr-kinds small{color:var(--cd-soft)}
+@container tr (max-width:760px){.tr{flex-direction:column}.tr-list{width:auto;flex-direction:row;border:0;border-bottom:1px solid var(--cd-line);max-height:none}.tr-list>*{flex:none;max-width:180px}.tr-main{flex:1 1 55%}.tr-side{width:auto;flex:1 1 45%;border:0;border-top:1px solid var(--cd-line)}.tr-side canvas:not(.tr-curve){max-width:240px}}
+"""
+let COLORS = ["#1f6feb", "#d6456b", "#0c8f7d", "#c4501b", "#8449c9", "#a16207", "#0b7285", "#b0307c", "#4d7c0f", "#be185d", "#475569", "#0369a1"]
+
+# A place to draw. done(strokes) comes when the finger goes up for a moment.
+fn pad(done, live = nil) {
+  let c = h("canvas", {class: "tr-pad", width: "300", height: "240"})
+  let g = c.getContext("2d")
+  var strokes = []
+  var down = false
+  var timer = nil
+  let at = e => {
+    let r = c.getBoundingClientRect()
+    return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]
+  }
+  let draw = () => {
+    g.clearRect(0, 0, c.width, c.height)
+    g.lineWidth = 9
+    g.lineCap = "round"
+    g.lineJoin = "round"
+    g.strokeStyle = window.getComputedStyle(c).color
+    for s in strokes {
+      g.beginPath()
+      s.forEach((p, i) => { if i == 0 { g.moveTo(p[0], p[1]) } else { g.lineTo(p[0], p[1]) } })
+      if s.length == 1 { g.lineTo(s[0][0] + 0.1, s[0][1]) }
+      g.stroke()
+    }
+  }
+  c.addEventListener("pointerdown", e => {
+    e.preventDefault()
+    if timer == nil and not down { strokes = [] }
+    if timer != nil { clearTimeout(timer) }
+    timer = nil
+    down = true
+    try { c.setPointerCapture(e.pointerId) } catch x { x }
+    strokes.push([at(e)])
+    draw()
+  })
+  c.addEventListener("pointermove", e => {
+    if not down { return nil }
+    strokes.at(-1).push(at(e))
+    draw()
+    live?.(strokes)
+  })
+  for n in ["pointerup", "pointercancel"] {
+    c.addEventListener(n, () => {
+      if not down { return nil }
+      down = false
+      timer = setTimeout(() => {
+        timer = nil
+        let s = strokes
+        if live == nil {
+          strokes = []
+          draw()
+        }
+        done(s)
+      }, 550)
+    })
+  }
+  return c
+}
+# The small picture of an example.
+fn shot_of(x, w, hh, channels) {
+  let c = h("canvas", {width: str(w), height: str(hh)})
+  let g = c.getContext("2d")
+  let d = g.createImageData(w, hh)
+  let low = x.reduce((a, b) => Math.min(a, b), 1e9)
+  let top = x.reduce((a, b) => Math.max(a, b), -1e9)
+  for i in 0..w * hh {
+    for k in 0..3 { d.data[i * 4 + k] = (x[i * channels + (channels == 3 ? k : 0)] - low) / max(1e-6, top - low) * 255 }
+    d.data[i * 4 + 3] = 255
+  }
+  g.putImageData(d, 0, 0)
+  return c.toDataURL("image/png")
+}
+
+pub class TrainRoom {
+  fn init(app) {
+    self.app = app
+    self.root = nil
+    self.at = nil
+    self.senses = nil
+    self.eye = nil
+    self.busy = nil      # {stop: bool, done: 0 to 1}
+    self.nets = {}
+  }
+  fn w(k, n = nil) {
+    let t = W[k][{en: 0, pt: 1, es: 2}[self.app.lang] ?? 0]
+    return n == nil ? t : t.replace("$n", () => str(n))
+  }
+  fn list() {
+    if self.app.p.brains == nil { self.app.p.brains = [] }
+    return self.app.p.brains
+  }
+  fn brain() = self.list().find(b => b.id == self.at) ?? self.list().at(0)
+  fn open(room) {
+    if self.root == nil {
+      let s = document.createElement("style")
+      s.textContent = CSS
+      document.head.append(s)
+      self.root = h("div", {class: "tr"})
+    }
+    if not Object.is(self.root.parentElement, room) { room.replaceChildren(self.root) }
+    self.shown = true
+    self.draw()
+  }
+  fn close() {
+    if self.shown == true { self.root.remove() }
+    self.shown = false
+    if self.busy != nil { self.busy.stop = true }
+    self.senses?.stop()
+    self.eye = nil
+    self.wait_sound = nil
+  }
+
+  # ---------- making ----------
+  fn make(kind) {
+    let two = [1, 2].map(n => ({id: uid("k"), name: self.w("class_", n), items: []}))
+    let b = {id: uid("j"), name: unique(self.w("n_" + kind), self.list().map(x => x.name)), kind: kind, classes: two, model: nil, right: nil, old: false}
+    self.list().push(b)
+    self.at = b.id
+    if not self.app.p.ext.includes("brain") { self.app.p.ext.push("brain") }
+    self.app.changed({names: true})
+    self.draw()
+    return b
+  }
+  fn touched(b) {
+    b.old = b.model != nil
+    self.app.changed({save: true})
+  }
+  fn drop(b) {
+    let i = self.list().indexOf(b)
+    self.list().splice(i, 1)
+    self.at = nil
+    self.app.changed({names: true})
+    self.draw()
+    self.app.offer(self.app.say("removed", b.name), () => {
+      self.list().splice(min(i, self.list().length), 0, b)
+      self.at = b.id
+      self.app.changed({names: true})
+      self.draw()
+    })
+  }
+  fn add_example(b, c, raw, picture = nil) {
+    if c.items.length >= 200 { return nil }
+    let x = input_of(b.kind, raw)
+    let size = SIZES[b.kind]
+    c.items.push({x: neural.pack(x), t: picture ?? shot_of(x, size[1], size[0], size[2])})
+    self.touched(b)
+    self.fresh_class?.(c)
+  }
+  # ---------- eyes and ears ----------
+  fn want(what) {
+    if self.senses == nil {
+      self.senses = Senses((kind, x) => {
+        if kind == "no" { return self.app.ed.toast(self.app.say(x == "camera" ? "no_camera" : "no_mic"), "bad") }
+        if kind == "eye" {
+          self.eye = x
+          self.on_eye?.(x)
+        } else { self.ear?.hear(x) }
+      })
+    }
+    if what == "mic" { self.ear = hearing.ear(EAR_RATE, s => self.on_sound?.(s)) }
+    self.senses.want(what)
+  }
+
+  # ---------- learning ----------
+  fn problem(b) {
+    let used = b.classes.filter(c => c.items.length > 0)
+    if used.length < 2 or set(b.classes.map(c => c.name)).size < b.classes.length { return self.w("two") }
+    return b.classes.some(c => c.items.length < LEAST[b.kind]) ? self.w("need", LEAST[b.kind]) : nil
+  }
+  async fn train(b) {
+    let bad = self.problem(b)
+    if bad != nil { return self.app.ed.toast(bad, "bad") }
+    let names = b.classes.map(c => c.name)
+    let all = b.classes.flatMap(c => c.items.map(i => ({name: c.name, x: i.x, text: i.text})))
+    if b.kind == "text" {
+      let t = language.topics()
+      for e in all { t.learn(e.text, e.name) }
+      # each example is asked to a bot that did not see it
+      let test = all.filter((e, i) => {
+        let other = language.topics()
+        all.forEach((o, k) => { if k != i { other.learn(o.text, o.name) } })
+        return other.guess(e.text).name == e.name
+      })
+      b.model = t.to_data()
+      b.right = round(test.length / all.length * 100)
+      return self.trained(b)
+    }
+    let work = {stop: false, done: 0}
+    self.busy = work
+    self.draw_side()
+    let size = SIZES[b.kind]
+    let net = neural.ready_for(size, names, {seed: floor(Math.random() * 1e6) + 1})
+    let roll = learn.dice(floor(Math.random() * 1e6) + 1)
+    let vary = b.kind == "sound" ? x => vary_sound(x, size, roll) : x => vision.vary(x, size[0], roll, size[2], false)
+    let epochs = b.kind == "image" ? clamp(ceil(1500 / all.length), 8, 50) : clamp(ceil(2600 / all.length), 10, 80)
+    let curve = []
+    await net.fit(all.map(e => neural.unpack(e.x)), all.map(e => e.name), {epochs: epochs, rate: 0.003, hold: all.length >= 20 ? 0.15 : 0, change: vary, stop: () => work.stop or work.enough == true, on_step: s => {
+      curve.push(s)
+      # nothing more to learn from these examples
+      if curve.length >= 6 and curve.slice(-3).every(c => (c.test ?? 1) >= 0.99 and c.right >= 0.99 and c.loss < 0.06) { work.enough = true }
+      work.done = work.enough == true ? 1 : s.epoch / epochs
+      if not work.stop { self.progress?.(work.done, curve) }
+    }})
+    self.busy = nil
+    if work.stop { return self.draw_side() }
+    let last = curve.slice(-3)
+    b.right = round(last.reduce((t, s) => t + (s.test ?? s.right), 0) / last.length * 100)
+    b.model = net.to_data()
+    self.trained(b)
+  }
+  fn trained(b) {
+    b.old = false
+    self.nets[b.id] = open_brain(b)
+    self.app.changed({names: true})
+    self.draw_side()
+  }
+  fn net(b) {
+    if b.model == nil { return nil }
+    if self.nets[b.id] == nil { self.nets[b.id] = open_brain(b) }
+    return self.nets[b.id]
+  }
+
+  # ---------- drawing the room ----------
+  fn draw() {
+    if self.shown != true { return nil }
+    let app = self.app
+    let b = self.brain()
+    self.at = b?.id
+    self.on_eye = nil
+    self.on_sound = nil
+    if b?.kind != "image" and b?.kind != "sound" { self.senses?.stop() }
+    if b == nil {
+      self.root.replaceChildren(h("div", {class: "tr-main"}, h("div", {class: "tr-none"}, h("h2", {}, self.w("start")), h("p", {}, self.w("start_about")), h("div", {class: "tr-kinds"}, ...["image", "drawing", "sound", "text"].map(k => {
+        let x = h("button", {type: "button"}, icon(ICON[k], 32), h("b", {}, self.w(k)), h("small", {}, self.w("a_" + k)))
+        x.addEventListener("click", () => self.make(k))
+        return x
+      })))))
+      return nil
+    }
+    let cards = self.list().map(x => {
+      let c = h("div", {class: "sd-card" + (x.id == b.id ? " on" : ""), role: "button", tabindex: "0", title: x.name}, icon(ICON[x.kind], 19), h("span", {}, x.name))
+      let go = () => {
+        self.at = x.id
+        self.draw()
+      }
+      c.addEventListener("click", go)
+      c.addEventListener("keydown", e => { if e.key == "Enter" { go() } })
+      return c
+    })
+    let add = h("button", {type: "button", class: "cd-btn small main"}, icon("add", 17), self.w("add"))
+    add.addEventListener("click", () => app.ed.menu(add, ["image", "drawing", "sound", "text"].map(k => ({label: self.w(k), icon: ICON[k], run: () => self.make(k)}))))
+    let grid = h("div", {class: "tr-grid"})
+    let boxes = {}
+    b.classes.forEach((c, i) => {
+      let box = self.class_box(b, c, i)
+      boxes[c.id] = box
+      grid.append(box.el)
+    })
+    self.fresh_class = c => boxes[c.id]?.fresh()
+    self.boxes = boxes
+    let more = h("button", {type: "button", class: "tr-more"}, icon("add", 20), self.w("add_class"))
+    more.addEventListener("click", () => {
+      b.classes.push({id: uid("k"), name: unique(self.w("class_", b.classes.length + 1), b.classes.map(x => x.name)), items: []})
+      self.touched(b)
+      self.draw()
+    })
+    if b.classes.length < 12 { grid.append(more) }
+    self.side = h("div", {class: "tr-side"})
+    self.root.replaceChildren(h("div", {class: "tr-list"}, ...cards, add), h("div", {class: "tr-main"}, grid, b.kind == "image" ? h("p", {class: "tr-note"}, self.w("tip")) : ""), self.side)
+    self.draw_side()
+  }
+  fn class_box(b, c, i) {
+    let app = self.app
+    let name = h("input", {type: "text", value: c.name, maxlength: "30", "aria-label": app.say("name")})
+    name.addEventListener("change", () => {
+      let was = c.name
+      c.name = unique(tidy_name(name.value, c.name), b.classes.filter(x => x.id != c.id).map(x => x.name))
+      name.value = c.name
+      # the network goes on with the new name
+      if b.model?.names != nil { b.model.names = b.model.names.map(n => n == was ? c.name : n) }
+      if b.kind == "text" and b.model != nil { b.model.examples = b.model.examples.map(e => ({...e, name: e.name == was ? c.name : e.name})) }
+      Reflect.deleteProperty(self.nets, b.id)
+      app.changed({names: true})
+      self.draw_side()
+    })
+    let few = h("span", {class: "tr-few"})
+    let shots = h("div", {class: "tr-shots"})
+    let el = h("div", {class: "tr-class"}, h("div", {class: "tr-top"}, h("i"), name, few, icon_button("more_vert", app.say("menu"), e => app.ed.menu(e.currentTarget, [
+      {label: self.w("clear"), icon: "ink_eraser", run: () => {
+        c.items = []
+        self.touched(b)
+        self.draw()
+      }},
+      b.classes.length > 2 ? {label: app.say("remove"), icon: "delete", run: () => {
+        b.classes = b.classes.filter(x => x.id != c.id)
+        self.touched(b)
+        self.draw()
+      }} : nil,
+    ].filter(x => x != nil)), "tiny")))
+    el.style.setProperty("--c", COLORS[i % COLORS.length])
+    let fresh = () => {
+      few.textContent = c.items.length == 1 ? self.w("one") : self.w("examples", c.items.length)
+      if b.kind == "text" { return nil }
+      while shots.children.length > c.items.length { shots.lastChild.remove() }
+      c.items.forEach((it, k) => {
+        if shots.children[k]?.dataset.k == it.t.slice(-24) { return nil }
+        let x = h("button", {type: "button", title: app.say("remove"), "aria-label": app.say("remove")}, h("img", {src: it.t, alt: ""}))
+        x.dataset.k = it.t.slice(-24)
+        x.addEventListener("click", () => {
+          c.items = c.items.filter(z => not Object.is(z, it))
+          self.touched(b)
+          fresh()
+        })
+        if shots.children[k] != nil { shots.children[k].replaceWith(x) } else { shots.append(x) }
+      })
+      shots.scrollTop = shots.scrollHeight
+    }
+    if b.kind == "image" {
+      let hold = h("button", {type: "button", class: "cd-btn small main"}, icon("photo_camera", 17), self.w("hold"))
+      var clock = nil
+      let shoot = () => {
+        if self.eye == nil { return nil }
+        self.add_example(b, c, self.eye)
+      }
+      hold.addEventListener("pointerdown", e => {
+        self.want("camera")
+        try { hold.setPointerCapture(e.pointerId) } catch x { x }
+        shoot()
+        clock = setInterval(shoot, 160)
+      })
+      hold.addEventListener("keydown", e => { if e.key == "Enter" or e.key == " " { shoot() } })
+      for n in ["pointerup", "pointercancel"] { hold.addEventListener(n, () => { if clock != nil { clearInterval(clock) } }) }
+      let files = h("button", {type: "button", class: "cd-btn small", title: self.w("files"), "aria-label": self.w("files")}, icon("image", 17))
+      files.addEventListener("click", () => {
+        let i = h("input", {type: "file", accept: "image/*", multiple: true})
+        i.addEventListener("change", async () => { for f in [...i.files] { self.add_example(b, c, await picture_of_file(f)) } })
+        i.click()
+      })
+      el.append(h("div", {class: "tr-row"}, hold, files), shots)
+    } else if b.kind == "drawing" {
+      el.append(pad(s => self.add_example(b, c, s)), shots)
+    } else if b.kind == "sound" {
+      let go = h("button", {type: "button", class: "cd-btn small main"}, icon("mic", 17), h("span", {}, self.w("listen")))
+      go.addEventListener("click", () => {
+        self.want("mic")
+        go.lastChild.textContent = self.w("listening")
+        for k, x in self.boxes { x.el.classList.toggle("cd--on", k == c.id) }
+        self.on_sound = s => {
+          self.on_sound = self.test_sound
+          go.lastChild.textContent = self.w("listen")
+          el.classList.remove("cd--on")
+          self.add_example(b, c, s)
+        }
+      })
+      el.append(h("div", {class: "tr-row"}, go), shots)
+    } else {
+      let area = h("textarea", {rows: "6", placeholder: self.w("lines"), "aria-label": self.w("lines")})
+      area.value = c.items.map(x => x.text).join("\n")
+      area.addEventListener("input", () => {
+        c.items = area.value.split("\n").map(t => t.trim()).filter(t => t != "").slice(0, 300).map(t => ({text: t}))
+        self.touched(b)
+        fresh()
+      })
+      el.append(area)
+    }
+    fresh()
+    return {el: el, fresh: fresh}
+  }
+  fn draw_side() {
+    let b = self.brain()
+    if b == nil or self.side == nil { return nil }
+    let app = self.app
+    let name = h("input", {type: "text", class: "tr-name", value: b.name, maxlength: "30", "aria-label": app.say("name")})
+    name.addEventListener("change", () => {
+      b.name = unique(tidy_name(name.value, b.name), self.list().filter(x => x.id != b.id).map(x => x.name))
+      app.changed({names: true})
+      self.draw()
+    })
+    let bar = h("i")
+    let curve = h("canvas", {class: "tr-curve", width: "240", height: "56"})
+    let go = h("button", {type: "button", class: "cd-btn main"}, icon(self.busy == nil ? "model_training" : "stop", 20), h("span", {}, self.busy == nil ? self.w("train") : self.w("training", 0)))
+    go.addEventListener("click", () => {
+      if self.busy != nil {
+        self.busy.stop = true
+        return nil
+      }
+      self.train(b)
+    })
+    self.progress = (k, steps) => {
+      bar.style.width = "{round(k * 100)}%"
+      go.lastChild.textContent = self.w("training", round(k * 100))
+      let g = curve.getContext("2d")
+      g.clearRect(0, 0, 240, 56)
+      g.strokeStyle = window.getComputedStyle(go).backgroundColor
+      g.lineWidth = 3
+      g.beginPath()
+      steps.forEach((s, i) => {
+        let x = steps.length < 2 ? 0 : i / (steps.length - 1) * 236 + 2
+        let y = 52 - (s.test ?? s.right) * 48
+        if i == 0 { g.moveTo(x, y) } else { g.lineTo(x, y) }
+      })
+      g.stroke()
+    }
+    let note = b.model == nil ? h("p", {class: "tr-note"}, self.w("not_yet")) : (b.old ? h("p", {class: "tr-note"}, self.w("old")) : h("p", {class: "tr-note good"}, self.w("ready", b.right ?? 100)))
+    let out = [h("div", {class: "tr-top"}, icon(ICON[b.kind], 20), name, icon_button("delete", app.say("remove"), () => self.drop(b), "tiny")), go]
+    if self.busy != nil { out.push(h("div", {class: "tr-bar"}, bar), curve) } else { out.push(note) }
+
+    # ---------- the test ----------
+    let lines = {}
+    let results = h("div", {class: "tr-lines"}, ...b.classes.map((c, i) => {
+      let x = h("i")
+      let n = h("b", {}, "")
+      lines[c.name] = {bar: x, n: n}
+      let row = h("div", {class: "tr-line"}, h("span", {}, c.name), h("div", {class: "tr-bar"}, x), n)
+      row.style.setProperty("--c", COLORS[i % COLORS.length])
+      return row
+    }))
+    let show = chances => { for k, l in lines {
+      let v = round((chances[k] ?? 0) * 100)
+      l.bar.style.width = "{v}%"
+      l.n.textContent = "{v}%"
+    } }
+    let net = () => self.net(b)
+    if b.model != nil and self.busy == nil { out.push(h("h3", {}, self.w("try_"))) }
+    if b.kind == "image" {
+      let view = h("canvas", {width: "320", height: "240"})
+      let on = h("button", {type: "button", class: "cd-btn small"}, icon("videocam", 17), self.w("camera"))
+      on.addEventListener("click", () => self.want("camera"))
+      on.hidden = self.eye != nil
+      var last = 0
+      self.on_eye = x => {
+        on.hidden = true
+        view.getContext("2d").putImageData(new window.ImageData(x.data, x.w, x.h), 0, 0)
+        # five looks in a second are enough to try
+        if self.busy == nil and net() != nil and performance.now() - last > 180 {
+          last = performance.now()
+          show(net().chances(input_of("image", x)))
+        }
+      }
+      out.push(view, on)
+    } else if b.model != nil and self.busy == nil {
+      if b.kind == "drawing" { out.push(pad(s => show(net().chances(input_of("drawing", s))), s => nil)) } else if b.kind == "sound" {
+        self.test_sound = s => show(net().chances(input_of("sound", s)))
+        self.on_sound = self.test_sound
+        let on = h("button", {type: "button", class: "cd-btn small"}, icon("mic", 17), self.w("listen"))
+        on.addEventListener("click", () => self.want("mic"))
+        out.push(on)
+      } else {
+        let i = h("input", {type: "text", placeholder: self.w("try_text"), "aria-label": self.w("try_text")})
+        i.addEventListener("input", () => {
+          let g = net().guess(i.value)
+          show({[g.name]: g.sure})
+        })
+        out.push(i)
+      }
+    }
+    if b.model != nil and self.busy == nil {
+      let use_ = h("button", {type: "button", class: "cd-btn"}, icon("widgets", 18), self.w("use"))
+      use_.addEventListener("click", () => app.blocks_for_brain(b))
+      out.push(results, use_)
+    }
+    self.side.replaceChildren(...out)
+  }
+}
+# A little earlier or later, softer or louder.
+fn vary_sound(x, size, roll) {
+  let [frames, bands] = size
+  let move: int = Math.round((roll() - 0.5) * 5)
+  let light: float = 0.85 + roll() * 0.3
+  let out = new globalThis.Float32Array(x.length)
+  for f in 0..frames {
+    let from: int = clamp(f + move, 0, frames - 1)
+    for b in 0..bands { out[f * bands + b] = x[from * bands + b] * light + (roll() - 0.5) * 0.25 }
+  }
+  return out
+}
+fn picture_of_file(f) = new Promise(ok => {
+  let i = new window.Image()
+  i.onload = () => {
+    let c = document.createElement("canvas")
+    let k = min(1, 320 / max(i.width, i.height))
+    c.width = max(1, round(i.width * k))
+    c.height = max(1, round(i.height * k))
+    let g = c.getContext("2d")
+    g.fillStyle = "#ffffff"
+    g.fillRect(0, 0, c.width, c.height)
+    g.drawImage(i, 0, 0, c.width, c.height)
+    URL.revokeObjectURL(i.src)
+    ok({w: c.width, h: c.height, data: g.getImageData(0, 0, c.width, c.height).data})
+  }
+  i.src = URL.createObjectURL(f)
+})
