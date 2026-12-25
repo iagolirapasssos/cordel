@@ -81,7 +81,14 @@ pub class Game {
     self.scene_pics = {}
     self.scene_small = {}
     self.canvas = host.canvas
-    self.c = self.canvas.getContext("2d")
+    # opaque: the browser does not mix it with what is behind
+    self.c = self.canvas.getContext("2d", {alpha: false})
+    # how the drawing is going: see pace()
+    self.owed = 0
+    self.pulse = 1 / 60
+    self.cost = 0
+    self.half_way = false
+    self.look_again = 40
     self.place_scene()
   }
   fn role(name) = self.roles.find(r => r.def.name == name or r.def.id == name) ?? self.roles[0]
@@ -177,6 +184,12 @@ pub class Game {
 
   fn step(dt) {
     self.time += dt
+    for a in self.actors {
+      a.was_x = a.x
+      a.was_y = a.y
+    }
+    self.cam.was_x = self.cam.x
+    self.cam.was_y = self.cam.y
     self.began = performance.now()
     self.pads()
     if self.has_bodies {
@@ -212,17 +225,53 @@ pub class Game {
       } }
     }
   }
-  # The life of the page: call it for every frame of the screen.
+  # The life of the page: call it for every frame of the screen. The scripts always go 30 steps a
+  # second, on any screen; a fast computer also shows the places between two steps.
   fn frame(now) {
-    let gone = self.last == nil ? STEP : (now - self.last) / 1000
-    if self.dirty or self.change != nil or self.shake != nil {
-      # the scripts look at this flag to know if something changed since the last picture
-      self.dirty = false
-      self.draw()
-    }
-    if gone < STEP - 0.004 { return nil }
+    let gone = self.last == nil ? 0 : (now - self.last) / 1000
     self.last = now
-    if self.running { self.step(min(gone, 0.12)) }
+    if self.running {
+      self.owed = Math.min(self.owed + gone, STEP * 4)
+      self.pace(gone)
+    }
+    let smooth = self.running and self.pulse < 0.02 and self.cost < 0.005
+    let part = smooth ? Math.min(1, self.owed / STEP) : 1
+    if self.dirty or self.half_way or self.change != nil or self.shake != nil {
+      self.dirty = false
+      let from = performance.now()
+      self.draw(part > 0.97 ? 1 : part)
+      self.cost = self.cost * 0.8 + (performance.now() - from) / 1000 * 0.2
+    }
+    if self.running and self.owed >= STEP - 0.002 { self.catch_up(3) }
+  }
+  # One step now. When the pictures are late, the lost steps too: a slow computer shows fewer pictures,
+  # but the game goes at the same speed. Between steps the scripts need a moment to run.
+  fn catch_up(more) {
+    if not self.running { return nil }
+    self.owed = Math.max(0, self.owed - STEP)
+    self.step(STEP)
+    if more > 0 and self.owed >= STEP - 0.002 { later(() => self.catch_up(more - 1)) }
+  }
+  # Pictures that take too long get fewer points (host.sharp goes from 1 down). If that does not help,
+  # the time is going somewhere else and the points come back.
+  fn pace(gone) {
+    self.pulse = self.pulse * 0.92 + Math.min(gone, 0.2) * 0.08
+    self.look_again -= 1
+    if self.look_again > 0 or self.host.sharpen == nil or document.hidden { return nil }
+    self.look_again = 40
+    let t = self.trial
+    if t != nil {
+      self.trial = nil
+      if self.pulse > t.pulse * 0.88 {
+        self.host.sharpen(t.sharp)
+        self.look_again = 600
+        return nil
+      }
+    }
+    if self.pulse > 0.0225 and self.host.sharp() > 0.36 {
+      self.trial = {pulse: self.pulse, sharp: self.host.sharp()}
+      self.host.sharpen(self.host.sharp() * 0.74)
+    }
   }
 
   # ---------- actors ----------
@@ -520,7 +569,7 @@ pub class Game {
     (k == 1 ? self.scene_small : self.scene_pics)[key] = cv
     return cv
   }
-  fn paint_actor(c, a, k, soft = false) {
+  fn paint_actor(c, a, k, soft = false, dx = 0, dy = 0) {
     let look = a.look()
     if look == nil { return nil }
     let z = a.size / 100
@@ -528,21 +577,31 @@ pub class Game {
     let special = (fx.color ?? 0) != 0 or (fx.brightness ?? 0) != 0 or (fx.pixelate ?? 0) != 0 or (fx.whirl ?? 0) != 0 or (fx.fisheye ?? 0) != 0 or (fx.mosaic ?? 0) != 0
     let p = special ? look.pic_fx(min(k * z, 2), fx) : look.pic(k * z, soft)
     c.save()
-    c.translate(a.x, -a.y)
+    c.translate(a.x + dx, -a.y - dy)
     c.rotate(a.angle())
     c.scale(z * a.flip(), z)
     if (fx.ghost ?? 0) > 0 { c.globalAlpha = c.globalAlpha * (1 - fx.ghost / 100) }
     c.drawImage(p.cv, look.box.x - 1 / p.z, look.box.y - 1 / p.z, p.cv.width / p.z, p.cv.height / p.z)
     c.restore()
   }
-  fn draw() {
+  # part: how much of the way between the last two steps to show. 1 is where everybody really is.
+  fn draw(part = 1) {
     let c = self.c
     let cw = self.canvas.width
     let ch = self.canvas.height
     let k = cw / self.w
     c.setTransform(1, 0, 0, 1, 0, 0)
-    c.imageSmoothingQuality = "high"
-    self.draw_scene(c, cw, ch, k)
+    # how far back something is drawn. A long way in one step is a jump, not a movement
+    let left = part - 1
+    var moved = false
+    let back = (now, was) => {
+      let d = was == nil ? 0 : now - was
+      if left == 0 or d == 0 or Math.abs(d) > 48 { return 0 }
+      moved = true
+      return d * left
+    }
+    let cam = {x: self.cam.x + back(self.cam.x, self.cam.was_x), y: self.cam.y + back(self.cam.y, self.cam.was_y), z: self.cam.z, used: self.cam.used}
+    self.draw_scene(c, cw, ch, k, cam)
     var sx = 0
     var sy = 0
     if self.shake != nil {
@@ -554,23 +613,25 @@ pub class Game {
       }
       self.dirty = true
     }
-    let cam = self.cam
     let world = () => c.setTransform(k * cam.z, 0, 0, k * cam.z, cw / 2 + (sx - cam.x * cam.z) * k, ch / 2 + (sy + cam.y * cam.z) * k)
     let screen = () => c.setTransform(k, 0, 0, k, cw / 2, ch / 2)
     world()
     if self.pen_layer != nil { c.drawImage(self.pen_layer.canvas, -self.w / 2, -self.h / 2, self.w, self.h) }
     for a in self.actors { if a.seen() {
       if a.pinned { screen() } else { world() }
-      self.paint_actor(c, a, k * (a.pinned ? 1 : cam.z))
+      self.paint_actor(c, a, k * (a.pinned ? 1 : cam.z), false, back(a.x, a.was_x), back(a.y, a.was_y))
     } }
     for a in self.actors { if a.bubble != nil and a.shown and a.here {
       screen()
+      let z = a.pinned ? 1 : cam.z
+      c.translate((back(a.x, a.was_x) - (a.pinned ? 0 : cam.x - self.cam.x)) * z, ((a.pinned ? 0 : cam.y - self.cam.y) - back(a.y, a.was_y)) * z)
       self.draw_bubble(c, a)
     } }
+    self.half_way = moved
     if self.change != nil { self.draw_change(c, cw, ch) }
     self.host.drawn?.(self)
   }
-  fn draw_scene(c, cw, ch, k) {
+  fn draw_scene(c, cw, ch, k, cam) {
     let s = self.scenes.at(self.scene)
     var pic = self.scene_pic(k)
     let fx = self.stage.fx
@@ -579,17 +640,23 @@ pub class Game {
       if self.scene_fx?.key != key { self.scene_fx = {key: key, pic: apply_fx(self.scene_pic(1), fx, 1)} }
       pic = self.scene_fx.pic
     }
-    c.fillStyle = "#ffffff"
-    c.fillRect(0, 0, cw, ch)
-    if (fx.ghost ?? 0) > 0 { c.globalAlpha = 1 - fx.ghost / 100 }
-    if self.cam.used and s?.moves != nil and s.moves != "still" {
+    if (fx.ghost ?? 0) > 0 {
+      c.fillStyle = "#ffffff"
+      c.fillRect(0, 0, cw, ch)
+      c.globalAlpha = 1 - fx.ghost / 100
+    }
+    if cam.used and s?.moves != nil and s.moves != "still" {
       # the scene goes with the camera and repeats itself to the sides. "far" moves slower, like hills
       let by = s.moves == "far" ? 0.4 : 1
-      let z = s.moves == "far" ? 1 : self.cam.z
+      let z = s.moves == "far" ? 1 : cam.z
       let w = cw * z
       let hh = ch * z
-      let off = ((self.cam.x * by * z * k) % w + w) % w
-      let top = (ch - hh) / 2 + (s.moves == "far" ? 0 : self.cam.y * z * k)
+      let off = ((cam.x * by * z * k) % w + w) % w
+      let top = (ch - hh) / 2 + (s.moves == "far" ? 0 : cam.y * z * k)
+      if top > 0 or top + hh < ch {
+        c.fillStyle = "#ffffff"
+        c.fillRect(0, 0, cw, ch)
+      }
       var x = (cw - w) / 2 - off
       while x > 0 { x -= w }
       while x < cw {
@@ -763,6 +830,15 @@ pub class Game {
     let v = all.find(x => x.of != nil and x.of == a?.def?.id) ?? all.find(x => x.of == nil) ?? all[0]
     if v != nil { self.shown_vars[v.id] = on }
   }
+}
+
+# Does something as soon as the scripts that are waiting had their turn.
+let doors = new window.MessageChannel()
+let queue = []
+doors.port1.onmessage = () => { queue.shift()?.() }
+fn later(f) {
+  queue.push(f)
+  doors.port2.postMessage(0)
 }
 
 fn first_value(v) = v.kind == "list" ? copy_value(v.value ?? []) : (v.value ?? 0)

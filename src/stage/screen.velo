@@ -59,6 +59,7 @@ pub class Screen {
     el.classList.add("st")
     el.replaceChildren(self.canvas, self.vals, self.box)
     self.pad = nil
+    self.sharp = 1
     self.touch = window.matchMedia?.("(pointer: coarse)")?.matches == true
     self.listen()
     new window.ResizeObserver(() => self.fit()).observe(el)
@@ -87,6 +88,12 @@ pub class Screen {
         o.ended?.()
       },
       asking: (text, done) => self.ask(text, done),
+      sharp: () => self.sharp,
+      sharpen: x => {
+        self.sharp = x
+        self.game.scene_pics = {}
+        self.fit()
+      },
     })
     window.game = self.game
     self.vals.replaceChildren()
@@ -142,7 +149,7 @@ pub class Screen {
     let r = self.el.getBoundingClientRect()
     let g = self.game
     if g == nil or r.width < 4 { return nil }
-    let w = clamp(round(r.width * min(window.devicePixelRatio ?? 1, 2.5)), g.w, 2200)
+    let w = max(min(g.w, round(r.width)), round(min(r.width * min(window.devicePixelRatio ?? 1, 2.5), 1920) * self.sharp))
     if self.canvas.width != w {
       self.canvas.width = w
       self.canvas.height = round(w * g.h / g.w)

@@ -140,12 +140,14 @@ pub fn art_box(art) {
 
 # A costume ready to be drawn and touched. It keeps one picture per zoom level, a map of which points
 # are painted (for collisions), and the outline (for the edges of the stage).
+let ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8]
+fn num(v) = Number.isFinite(v) ? v : 0
 pub class Costume {
   fn init(art) {
     self.art = art
     self.box = art_box(art)
     self.pics = {}
-    self.last_fx = nil
+    self.fx_pics = new Map()
     self.measure()
   }
   fn measure() {
@@ -190,9 +192,10 @@ pub class Costume {
   }
   # A picture with enough pixels for this zoom. soft: one that will be read back, point by point.
   fn pic(zoom, soft = false) {
-    var z = 1
-    while z < zoom and z < 8 { z *= 2 }
-    while z > 1 and max(self.box.w, self.box.h) * z > 2600 { z /= 2 }
+    # close to the real size: less work for the browser, and no jagged edges
+    let side = Math.max(self.box.w, self.box.h)
+    var z = ZOOMS.find(n => n >= zoom - 0.01) ?? 8
+    if z > 1 and side * z > 2600 { z = Math.max(1, 2600 / side) }
     let key = soft ? "soft{z}" : "z{z}"
     if self.pics[key] != nil { return self.pics[key] }
     let b = self.box
@@ -209,10 +212,15 @@ pub class Costume {
   # The same picture with effects: {color, brightness, pixelate, whirl, fisheye, mosaic}
   fn pic_fx(zoom, fx) {
     let p = self.pic(zoom, true)
-    let key = "{p.z}/{fx.color}/{fx.brightness}/{fx.pixelate}/{fx.whirl}/{fx.fisheye}/{fx.mosaic}"
-    if self.last_fx?.key == key { return self.last_fx.pic }
+    let n = k => Math.round(num(fx[k]))
+    let key = "{p.z}/{((n("color") % 200) + 200) % 200}/{n("brightness")}/{n("pixelate")}/{n("whirl")}/{n("fisheye")}/{n("mosaic")}"
+    let have = self.fx_pics.get(key)
+    if have != nil { return have }
     let out = {cv: apply_fx(p.cv, fx, p.z), z: p.z}
-    self.last_fx = {key: key, pic: out}
+    # many actors can wear this costume, each one with its own color: keep the pictures of all of them
+    let most = clamp(floor(9e6 / (p.cv.width * p.cv.height)), 6, 220)
+    if self.fx_pics.size >= most { self.fx_pics.delete(self.fx_pics.keys().next().value) }
+    self.fx_pics.set(key, out)
     return out
   }
 }
@@ -221,71 +229,95 @@ pub fn apply_fx(cv, fx, z) {
   let w = cv.width
   let hh = cv.height
   let from = cv.getContext("2d", {willReadFrequently: true}).getImageData(0, 0, w, hh)
-  let src = from.data
+  # each point as one number: red is the lowest byte, alpha the highest
+  let src = new window.Uint32Array(from.data.buffer)
   let out = new_canvas(w, hh)
   let oc = out.getContext("2d")
   let made = oc.createImageData(w, hh)
-  let dst = made.data
+  let dst = new window.Uint32Array(made.data.buffer)
   let cx = w / 2
   let cy = hh / 2
-  let whirl = (fx.whirl ?? 0) * DEG
-  let fish = max(0.01, 1 + (fx.fisheye ?? 0) / 100)
-  let pix = max(1, round(abs(fx.pixelate ?? 0) / 10 * z))
-  let tiles = clamp(round(abs(fx.mosaic ?? 0) / 10) + 1, 1, 64)
-  let bright = (fx.brightness ?? 0) * 2.55
-  let hue = ((fx.color ?? 0) % 200) / 200
+  let whirl = num(fx.whirl) * DEG
+  let fish = max(0.01, 1 + num(fx.fisheye) / 100)
+  let pix = max(1, round(abs(num(fx.pixelate)) / 10 * z))
+  let tiles = clamp(round(abs(num(fx.mosaic)) / 10) + 1, 1, 64)
+  let bright = Math.round(num(fx.brightness)) * 2.55
+  let hue = ((Math.round(num(fx.color)) % 200 + 200) % 200) / 200
   let bends = whirl != 0 or fish != 1
-  for y in 0..hh {
-    for x in 0..w {
-      var sx = x
-      var sy = y
-      if tiles > 1 {
-        sx = (sx * tiles) % w
-        sy = (sy * tiles) % hh
-      }
-      if pix > 1 {
-        sx = (Math.floor(sx / pix) + 0.5) * pix
-        sy = (Math.floor(sy / pix) + 0.5) * pix
-      }
-      if bends {
-        var dx = (sx - cx) / cx
-        var dy = (sy - cy) / cy
-        let far = Math.sqrt(dx * dx + dy * dy)
-        if far < 1 {
-          if whirl != 0 {
-            let a = whirl * (1 - far) * (1 - far)
-            let s = Math.sin(a)
-            let k = Math.cos(a)
-            let nx = dx * k - dy * s
-            dy = dx * s + dy * k
-            dx = nx
-          }
-          if fish != 1 and far > 0 {
-            let r = Math.pow(far, fish) / far
-            dx *= r
-            dy *= r
-          }
-          sx = cx + dx * cx
-          sy = cy + dy * cy
-        }
-      }
-      let i = (Math.min(hh - 1, Math.max(0, Math.floor(sy))) * w + Math.min(w - 1, Math.max(0, Math.floor(sx)))) * 4
-      let o = (y * w + x) * 4
-      let a = src[i + 3]
-      if a == 0 { continue }
-      var r = src[i]
-      var g = src[i + 1]
-      var b = src[i + 2]
+  let plain = tiles == 1 and pix == 1 and not bends
+  let byte = x => x < 0 ? 0 : (x > 255 ? 255 : Math.round(x))
+  # a drawing has few colors: each one is worked out only once
+  let known = new Map()
+  let tone = v => {
+    var t = known.get(v)
+    if t == nil {
+      var r = v & 255
+      var g = v >> 8 & 255
+      var b = v >> 16 & 255
       if hue != 0 {
         let c = turn_hue(r, g, b, hue)
         r = c[0]
         g = c[1]
         b = c[2]
       }
-      dst[o] = r + bright
-      dst[o + 1] = g + bright
-      dst[o + 2] = b + bright
-      dst[o + 3] = a
+      t = (v >> 24 & 255) << 24 | byte(b + bright) << 16 | byte(g + bright) << 8 | byte(r + bright)
+      if known.size > 60000 { known.clear() }
+      known.set(v, t)
+    }
+    return t
+  }
+  let same = hue == 0 and bright == 0
+  var last = 0
+  var last_tone = same ? 0 : tone(0)
+  for y in 0..hh {
+    for x in 0..w {
+      var at = y * w + x
+      if not plain {
+        var sx = x
+        var sy = y
+        if tiles > 1 {
+          sx = (sx * tiles) % w
+          sy = (sy * tiles) % hh
+        }
+        if pix > 1 {
+          sx = (Math.floor(sx / pix) + 0.5) * pix
+          sy = (Math.floor(sy / pix) + 0.5) * pix
+        }
+        if bends {
+          var dx = (sx - cx) / cx
+          var dy = (sy - cy) / cy
+          let far = Math.sqrt(dx * dx + dy * dy)
+          if far < 1 {
+            if whirl != 0 {
+              let a = whirl * (1 - far) * (1 - far)
+              let s = Math.sin(a)
+              let k = Math.cos(a)
+              let nx = dx * k - dy * s
+              dy = dx * s + dy * k
+              dx = nx
+            }
+            if fish != 1 and far > 0 {
+              let r = Math.pow(far, fish) / far
+              dx *= r
+              dy *= r
+            }
+            sx = cx + dx * cx
+            sy = cy + dy * cy
+          }
+        }
+        at = Math.min(hh - 1, Math.max(0, Math.floor(sy))) * w + Math.min(w - 1, Math.max(0, Math.floor(sx)))
+      }
+      let v = src[at]
+      if v == 0 { continue }
+      if same {
+        dst[y * w + x] = v
+        continue
+      }
+      if v != last {
+        last = v
+        last_tone = tone(v)
+      }
+      dst[y * w + x] = last_tone
     }
   }
   oc.putImageData(made, 0, 0)
