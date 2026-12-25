@@ -154,17 +154,18 @@ pub fn install(ed) {
     act.spot = over_shelf or not on_stage ? nil : nearest(act, e.clientX, e.clientY)
     show_spot(act.spot)
   }
-  # Near the edge of the canvas, the canvas moves by itself.
+  # Near the edge of the canvas, the canvas moves by itself. Not before the pointer was away from the
+  # edges: a block that comes from the shelf crosses one, and what it goes to must not run away.
   let slide = () => {
     if act?.kind != "drag" { return nil }
-    if act.on_stage == true and last != nil {
+    if act.on_stage == true and act.bin != true and last != nil {
       let r = ed.stage.getBoundingClientRect()
       let edge = 34
       var dx = 0
       var dy = 0
       if last.x < r.left + edge { dx = 9 } else if last.x > r.right - edge { dx = -9 }
       if last.y < r.top + edge { dy = 9 } else if last.y > r.bottom - edge { dy = -9 }
-      if dx != 0 or dy != 0 {
+      if dx == 0 and dy == 0 { act.inner = true } else if act.inner == true {
         ed.pan(dx, dy)
         measure(act)
       }
