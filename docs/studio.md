@@ -88,27 +88,25 @@ Turn on the extension **Music** to play your own notes, with 16 instruments and 
 
 ## Extensions
 
-The button at the end of the drawers turns extensions on and off:
+The button at the end of the drawers opens the extensions. Search by name or by what they do, and click one to turn it on or off. If you turn off one that is in use, only its blocks leave: the strings close the gap, and there is a button to undo.
 
-| Extension | What it gives |
-|---|---|
-| Pen | Actors draw a line where they go and stamp copies of themselves |
-| Music | Notes, drums and whole tunes |
-| Gravity | Fall, jump, solid ground, walls and bouncing |
-| Camera | Worlds bigger than the screen, zoom and shaking |
-| Voice and phone | Speaks out loud, listens to how loud the room is, vibrates |
-| Memory | Keeps records for the next time somebody plays |
-| Train an AI | A training room: show pictures, drawings, sounds or texts, train and use in blocks |
-| Learn from examples | The game itself learns: numbers, lists or texts, with trees, forests or a neural network |
-| Camera that sees | The camera on the stage, movements and colors |
-| Hear sounds | Claps, notes that you sing and sounds that you teach |
-| Drawings and gestures | Knows 11 shapes drawn on the stage, and gestures that you teach |
-| Understand texts | Feelings, languages and a bot that answers what you taught |
-| Learn by playing | Characters that try, get rewards and improve, or many brains that evolve |
+### For games
 
-### Artificial intelligence that stays with you
+[[extensions more]]
 
-The AI extensions are written in Velo, in the libraries `learn`, `neural`, `vision`, `hearing`, `language` and `agents`, which also come with the Velo language. They run inside your browser. No picture, sound or text goes to the internet, and exported games work without it.
+**2D World** has a room of its own, with the button at the top of its drawer: choose a tile and paint. The map can be much bigger than the stage. Tiles can be ground, water, lava, springs or ladders, and things like coins and keys go over them. Any actor can also be ground: turn on **Barrier** in its box, and the others stop at it.
+
+### 3D
+
+[[extensions deep]]
+
+The four have editors of their own: the world, the characters, the robots and the city. A character made or brought from a `.glb` file becomes an ordinary actor, so every block works with it. The stage can be tall, wide or square in 3D too. The game needs a device that draws in 3D, which is almost any phone or computer.
+
+### Artificial intelligence
+
+[[extensions ai]]
+
+**Artificial intelligence that stays with you.** The AI extensions are written in Velo, in the libraries `learn`, `neural`, `vision`, `hearing`, `language` and `agents`, which also come with the Velo language. They run inside your browser. No picture, sound or text goes to the internet, and exported games work without it.
 
 To train an AI:
 
@@ -124,7 +122,69 @@ The browser asks before it uses the camera or the microphone. They turn off when
 
 Five examples use AI: **Spell duel**, **Bip learns to talk**, **The robot finds the way**, **Birds that evolve** and **Bubbles with your hands**.
 
-You can also load a pack of blocks made in the [Block maker](maker.html).
+To play with **Hands**, **Face** or **Outlines**, use a place with light and stay between half a meter and two meters from the camera. **Who is it?** learns with a few pictures or a few words. It is a toy: it makes mistakes, and a picture can fool it.
+
+### Boards and devices
+
+[[extensions board]]
+
+Turn on the extension, use the block **connect** and play. The browser shows the list of ports, and you choose. It works in Chrome, Edge and in the installed Studio, on computers. On Android, only the ones by Bluetooth (BLE).
+
+| Board | What to do once |
+|---|---|
+| Arduino | In the Arduino IDE, open **File > Examples > Firmata > StandardFirmata** and upload it |
+| micro:bit, ESP32, Pico | Put [MicroPython](https://micropython.org/download/) on the board. The game sends the rest by itself |
+| LEGO SPIKE | Nothing. Close the LEGO app before |
+| LEGO EV3 | Turn on Bluetooth in the EV3 and pair it with the computer |
+| Raspberry Pi | Run [cordel-pi.velo](pi/cordel-pi.velo) on it, as below |
+| Makey Makey | Nothing |
+| HC-05, HC-06 | Pair with the computer, and upload a program of yours that reads the serial port |
+
+Only one program can use a port at a time: close the serial monitor of the Arduino IDE.
+
+**Raspberry Pi.** With [Velo](https://iagolirapasssos.github.io/velo-lang/) installed on it, run:
+
+```text
+velo run cordel-pi.velo network
+```
+
+It shows an address and a code. Put both in the block **connect to the Raspberry**. Without the word `network`, only games on the Raspberry itself connect. A page of the internet can only talk to the same computer: to control the Raspberry from another one, use the installed Studio or an exported game.
+
+**Internet of Things.** Devices and games that listen to the same topic get what is published in it. The public server is open to everybody: choose a topic that nobody would guess, and never send passwords or personal data.
+
+### Internet and data
+
+[[extensions net]]
+
+**AI of the internet** needs a key of your own from OpenAI, Google Gemini, Groq, Anthropic or another service that speaks the same way. The Studio asks for it the first time and keeps it only in this browser. It does not go inside the project, the exported game or the blocks. Whoever plays your game uses their own key. The service charges for the use, so see its prices first.
+
+**Web requests** only reach services that let pages use them (CORS). **Secrets** locks texts for real, but a password written in the blocks can be read by anyone who opens the project.
+
+**Ads** use what is already in the page of CrazyGames or Poki, or the app that shows the game. In the Studio they are pretend ads.
+
+### App Inventor and Kodular
+
+Export the game as a web page, put it in the app and show it in a **WebViewer**. What the game sends arrives in the event **WebViewStringChange**:
+
+| The game sends | The app receives |
+|---|---|
+| A text | The text |
+| An event with data | `{"kind":"event","name":"...","data":...}` |
+| Vibrate, notify, open... | `{"kind":"act","act":"...","value":"..."}` |
+| A question | `{"kind":"ask","id":1,"name":"...","data":...}` |
+
+The app talks to the game with **WebViewer.RunJavaScript**, or by changing **WebViewString**:
+
+```js
+cordelApp("points", 10)
+cordelApp.answer(1, "yes")
+```
+
+The first wakes up the block **when the app sends the event [points]**. The second answers the question with that number. By **WebViewString**, the same things are `{"name":"points","data":10}` and `{"answer":1,"value":"yes"}`.
+
+### Your own extensions
+
+You can open a pack of blocks made in the [Block maker](maker.html), or write one in Velo. The guide [Create extensions](extensions.html) shows how, with a complete example.
 
 ## See the code
 

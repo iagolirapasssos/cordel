@@ -1,0 +1,32 @@
+# An extension of your own, in the Studio: examples/weather, the complete example of the guide.
+use test
+use fs
+use "../src/stage/kit" { stage_kit }
+use "../src/cordel/core/doc" { new_doc, fill, put_thread, walk_doc }
+use "../src/cordel/core/generate" { generate }
+use "../src/cordel/core/to_blocks" { code_to_doc }
+
+let P = {lang: "en", scenes: [{id: "s1", name: "Sky"}], messages: [], stage: {id: "stage", sounds: []}, vars: [], brains: [], actors: [{id: "a1", name: "Cat", costumes: [], sounds: []}]}
+
+test.run("every block of the example comes back from its code", fn() {
+  let kit = stage_kit({project: () => P, actor: () => P.actors[0], make: (k, f) => nil})
+  kit.load(fs.read("examples/weather/weather.json"))
+  let d = new_doc("t")
+  let test_of = kit.make("weather.when", {kind: "snow"})
+  let holder = kit.make("looks.say")
+  holder.slots.text = kit.make("weather.force")
+  let during = kit.make("weather.during")
+  during.bodies.do = [kit.make("move.steps")]
+  let asks = kit.make("looks.say")
+  asks.slots.text = kit.make("weather.is")
+  put_thread(d.sheets[0], 0, 0, [kit.make("start.flag"), kit.make("weather.start"), kit.make("weather.wind"), holder, asks, during])
+  put_thread(d.sheets[0], 400, 0, [test_of, kit.make("move.steps")])
+  walk_doc(kit, d, (b, p) => { if p.kind == "thread" { fill(kit, d, b, "en") } })
+  let code = generate(kit, d, "velo", {words: "en"}).code
+  test.ok(code.includes("class Weather") and code.includes("use random"))
+  let back = code_to_doc(kit, code)
+  let kinds = []
+  walk_doc(kit, back, (b, p) => { kinds.push(b.type) })
+  test.equal(kinds, ["start.flag", "weather.start", "weather.wind", "looks.say", "weather.force", "looks.say", "weather.is", "weather.during", "move.steps", "weather.when", "move.steps"])
+  test.equal(generate(kit, back, "velo", {words: "en"}).code, code)
+})

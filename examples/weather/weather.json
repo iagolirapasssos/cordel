@@ -1,0 +1,314 @@
+{
+  "name": "Weather",
+  "about": {
+    "en": "Rain, snow and leaves that fall over the scene, with wind.",
+    "pt": "Chuva, neve e folhas que caem sobre a cena, com vento.",
+    "es": "Lluvia, nieve y hojas que caen sobre la escena, con viento."
+  },
+  "groups": {
+    "weather": {
+      "label": {
+        "en": "Weather",
+        "pt": "Clima",
+        "es": "Clima"
+      },
+      "icon": "cloud",
+      "color": "#0369a1"
+    }
+  },
+  "blocks": [
+    {
+      "id": "weather.start",
+      "group": "weather",
+      "say": {
+        "en": "weather: [kind] with strength (force)",
+        "pt": "clima: [kind] com força (force)",
+        "es": "clima: [kind] con fuerza (force)"
+      },
+      "parts": {
+        "kind": {
+          "field": "choice",
+          "value": "rain",
+          "options": [
+            [
+              "rain",
+              {
+                "en": "rain",
+                "pt": "chuva",
+                "es": "lluvia"
+              }
+            ],
+            [
+              "snow",
+              {
+                "en": "snow",
+                "pt": "neve",
+                "es": "nieve"
+              }
+            ],
+            [
+              "leaves",
+              {
+                "en": "leaves",
+                "pt": "folhas",
+                "es": "hojas"
+              }
+            ],
+            [
+              "clear",
+              {
+                "en": "clear sky",
+                "pt": "céu limpo",
+                "es": "cielo despejado"
+              }
+            ]
+          ]
+        },
+        "force": {
+          "type": "number",
+          "value": 60
+        }
+      },
+      "tip": {
+        "en": "The strength goes from 0 to 100.",
+        "pt": "A força vai de 0 a 100.",
+        "es": "La fuerza va de 0 a 100."
+      },
+      "code": {
+        "velo": {
+          "text": "weather(game).start(\"$kind\", $~force)",
+          "before": "# The part of the extension that works inside the game: rain, snow and leaves over the scene.\n# It goes before the program of each actor that uses these blocks.\nclass Weather {\n  fn init(game) {\n    self.game = game\n    self.kind = \"clear\"\n    self.force = 0\n    self.wind = 0\n    self.drops = []\n  }\n  # the block \"make it rain\"\n  fn start(kind, force) {\n    let changed = kind != self.kind\n    self.kind = kind\n    self.force = kind == \"clear\" ? 0 : max(0, min(100, float(force)))\n    # wakes up every \"when it starts to ...\" of every actor\n    if changed { self.game.tell(nil, \"weather:\" + kind) }\n  }\n  fn is(kind) = self.kind == kind\n  # the game calls step before each picture; dt is the time in seconds\n  fn step(dt) {\n    let [w, h] = [self.game.w, self.game.h]\n    let speed = {rain: 520, snow: 60, leaves: 90}[self.kind] ?? 0\n    let wanted = int(self.force * w / 200)\n    if self.drops.length < wanted {\n      self.drops.push({x: (random.float() - 0.5) * w * 1.4, y: 0 - h / 2 - 10, z: 0.6 + random.float() * 0.6, turn: random.float() * 6})\n    }\n    for d in self.drops {\n      d.turn += dt * 2\n      let sway = self.kind == \"rain\" ? 0 : math.sin(d.turn) * 30\n      d.x += (self.wind + sway) * dt\n      d.y += speed * d.z * dt\n    }\n    self.drops = self.drops.filter(d => d.y < h / 2 + 10)\n    # the game only draws again when something changed\n    if self.drops.length > 0 or wanted > 0 { self.game.dirty = true }\n  }\n  # the game calls screen after the actors; c is the drawing, and 0, 0 is the middle of the stage\n  fn screen(c, scale) {\n    for d in self.drops {\n      if self.kind == \"rain\" {\n        c.fillStyle = \"rgba(37, 99, 235, 0.6)\"\n        c.fillRect(d.x, d.y, 1.5, 11 * d.z)\n      } else {\n        c.fillStyle = self.kind == \"snow\" ? \"#ffffff\" : \"#ea8b1d\"\n        c.beginPath()\n        c.ellipse(d.x, d.y, 4 * d.z, self.kind == \"snow\" ? 4 * d.z : 2 * d.z, d.turn, 0, 7)\n        c.fill()\n      }\n    }\n  }\n}\n# one weather for the whole game, made the first time that somebody asks for it\nfn weather(game) = game.extra(\"weather\", () => Weather(game))\n# a block with other blocks inside: it starts the weather, runs them, waits and cleans the sky\nasync fn with_weather(me, kind, secs, blocks) {\n  let now = weather(me.game)\n  now.start(kind, 60)\n  let end = me.now() + float(secs)\n  await blocks()\n  while me.now() < end { await me.tick() }\n  now.start(\"clear\", 0)\n}",
+          "uses": [
+            "random",
+            "math"
+          ]
+        }
+      }
+    },
+    {
+      "id": "weather.wind",
+      "group": "weather",
+      "say": {
+        "en": "wind (speed)",
+        "pt": "vento (speed)",
+        "es": "viento (speed)"
+      },
+      "parts": {
+        "speed": {
+          "type": "number",
+          "value": 80
+        }
+      },
+      "tip": {
+        "en": "Negative numbers blow to the left.",
+        "pt": "Números negativos sopram para a esquerda.",
+        "es": "Los números negativos soplan a la izquierda."
+      },
+      "code": {
+        "velo": {
+          "text": "weather(game).wind = $~speed",
+          "before": "# The part of the extension that works inside the game: rain, snow and leaves over the scene.\n# It goes before the program of each actor that uses these blocks.\nclass Weather {\n  fn init(game) {\n    self.game = game\n    self.kind = \"clear\"\n    self.force = 0\n    self.wind = 0\n    self.drops = []\n  }\n  # the block \"make it rain\"\n  fn start(kind, force) {\n    let changed = kind != self.kind\n    self.kind = kind\n    self.force = kind == \"clear\" ? 0 : max(0, min(100, float(force)))\n    # wakes up every \"when it starts to ...\" of every actor\n    if changed { self.game.tell(nil, \"weather:\" + kind) }\n  }\n  fn is(kind) = self.kind == kind\n  # the game calls step before each picture; dt is the time in seconds\n  fn step(dt) {\n    let [w, h] = [self.game.w, self.game.h]\n    let speed = {rain: 520, snow: 60, leaves: 90}[self.kind] ?? 0\n    let wanted = int(self.force * w / 200)\n    if self.drops.length < wanted {\n      self.drops.push({x: (random.float() - 0.5) * w * 1.4, y: 0 - h / 2 - 10, z: 0.6 + random.float() * 0.6, turn: random.float() * 6})\n    }\n    for d in self.drops {\n      d.turn += dt * 2\n      let sway = self.kind == \"rain\" ? 0 : math.sin(d.turn) * 30\n      d.x += (self.wind + sway) * dt\n      d.y += speed * d.z * dt\n    }\n    self.drops = self.drops.filter(d => d.y < h / 2 + 10)\n    # the game only draws again when something changed\n    if self.drops.length > 0 or wanted > 0 { self.game.dirty = true }\n  }\n  # the game calls screen after the actors; c is the drawing, and 0, 0 is the middle of the stage\n  fn screen(c, scale) {\n    for d in self.drops {\n      if self.kind == \"rain\" {\n        c.fillStyle = \"rgba(37, 99, 235, 0.6)\"\n        c.fillRect(d.x, d.y, 1.5, 11 * d.z)\n      } else {\n        c.fillStyle = self.kind == \"snow\" ? \"#ffffff\" : \"#ea8b1d\"\n        c.beginPath()\n        c.ellipse(d.x, d.y, 4 * d.z, self.kind == \"snow\" ? 4 * d.z : 2 * d.z, d.turn, 0, 7)\n        c.fill()\n      }\n    }\n  }\n}\n# one weather for the whole game, made the first time that somebody asks for it\nfn weather(game) = game.extra(\"weather\", () => Weather(game))\n# a block with other blocks inside: it starts the weather, runs them, waits and cleans the sky\nasync fn with_weather(me, kind, secs, blocks) {\n  let now = weather(me.game)\n  now.start(kind, 60)\n  let end = me.now() + float(secs)\n  await blocks()\n  while me.now() < end { await me.tick() }\n  now.start(\"clear\", 0)\n}",
+          "uses": [
+            "random",
+            "math"
+          ]
+        }
+      }
+    },
+    {
+      "id": "weather.is",
+      "group": "weather",
+      "gives": "bool",
+      "say": {
+        "en": "is the weather [kind]?",
+        "pt": "o clima é [kind]?",
+        "es": "¿el clima es [kind]?"
+      },
+      "parts": {
+        "kind": {
+          "field": "choice",
+          "value": "rain",
+          "options": [
+            [
+              "rain",
+              {
+                "en": "rain",
+                "pt": "chuva",
+                "es": "lluvia"
+              }
+            ],
+            [
+              "snow",
+              {
+                "en": "snow",
+                "pt": "neve",
+                "es": "nieve"
+              }
+            ],
+            [
+              "leaves",
+              {
+                "en": "leaves",
+                "pt": "folhas",
+                "es": "hojas"
+              }
+            ],
+            [
+              "clear",
+              {
+                "en": "clear sky",
+                "pt": "céu limpo",
+                "es": "cielo despejado"
+              }
+            ]
+          ]
+        }
+      },
+      "code": {
+        "velo": {
+          "text": "weather(game).is(\"$kind\")",
+          "before": "# The part of the extension that works inside the game: rain, snow and leaves over the scene.\n# It goes before the program of each actor that uses these blocks.\nclass Weather {\n  fn init(game) {\n    self.game = game\n    self.kind = \"clear\"\n    self.force = 0\n    self.wind = 0\n    self.drops = []\n  }\n  # the block \"make it rain\"\n  fn start(kind, force) {\n    let changed = kind != self.kind\n    self.kind = kind\n    self.force = kind == \"clear\" ? 0 : max(0, min(100, float(force)))\n    # wakes up every \"when it starts to ...\" of every actor\n    if changed { self.game.tell(nil, \"weather:\" + kind) }\n  }\n  fn is(kind) = self.kind == kind\n  # the game calls step before each picture; dt is the time in seconds\n  fn step(dt) {\n    let [w, h] = [self.game.w, self.game.h]\n    let speed = {rain: 520, snow: 60, leaves: 90}[self.kind] ?? 0\n    let wanted = int(self.force * w / 200)\n    if self.drops.length < wanted {\n      self.drops.push({x: (random.float() - 0.5) * w * 1.4, y: 0 - h / 2 - 10, z: 0.6 + random.float() * 0.6, turn: random.float() * 6})\n    }\n    for d in self.drops {\n      d.turn += dt * 2\n      let sway = self.kind == \"rain\" ? 0 : math.sin(d.turn) * 30\n      d.x += (self.wind + sway) * dt\n      d.y += speed * d.z * dt\n    }\n    self.drops = self.drops.filter(d => d.y < h / 2 + 10)\n    # the game only draws again when something changed\n    if self.drops.length > 0 or wanted > 0 { self.game.dirty = true }\n  }\n  # the game calls screen after the actors; c is the drawing, and 0, 0 is the middle of the stage\n  fn screen(c, scale) {\n    for d in self.drops {\n      if self.kind == \"rain\" {\n        c.fillStyle = \"rgba(37, 99, 235, 0.6)\"\n        c.fillRect(d.x, d.y, 1.5, 11 * d.z)\n      } else {\n        c.fillStyle = self.kind == \"snow\" ? \"#ffffff\" : \"#ea8b1d\"\n        c.beginPath()\n        c.ellipse(d.x, d.y, 4 * d.z, self.kind == \"snow\" ? 4 * d.z : 2 * d.z, d.turn, 0, 7)\n        c.fill()\n      }\n    }\n  }\n}\n# one weather for the whole game, made the first time that somebody asks for it\nfn weather(game) = game.extra(\"weather\", () => Weather(game))\n# a block with other blocks inside: it starts the weather, runs them, waits and cleans the sky\nasync fn with_weather(me, kind, secs, blocks) {\n  let now = weather(me.game)\n  now.start(kind, 60)\n  let end = me.now() + float(secs)\n  await blocks()\n  while me.now() < end { await me.tick() }\n  now.start(\"clear\", 0)\n}",
+          "uses": [
+            "random",
+            "math"
+          ]
+        }
+      }
+    },
+    {
+      "id": "weather.force",
+      "group": "weather",
+      "gives": "number",
+      "say": {
+        "en": "strength of the weather",
+        "pt": "força do clima",
+        "es": "fuerza del clima"
+      },
+      "code": {
+        "velo": {
+          "text": "weather(game).force",
+          "before": "# The part of the extension that works inside the game: rain, snow and leaves over the scene.\n# It goes before the program of each actor that uses these blocks.\nclass Weather {\n  fn init(game) {\n    self.game = game\n    self.kind = \"clear\"\n    self.force = 0\n    self.wind = 0\n    self.drops = []\n  }\n  # the block \"make it rain\"\n  fn start(kind, force) {\n    let changed = kind != self.kind\n    self.kind = kind\n    self.force = kind == \"clear\" ? 0 : max(0, min(100, float(force)))\n    # wakes up every \"when it starts to ...\" of every actor\n    if changed { self.game.tell(nil, \"weather:\" + kind) }\n  }\n  fn is(kind) = self.kind == kind\n  # the game calls step before each picture; dt is the time in seconds\n  fn step(dt) {\n    let [w, h] = [self.game.w, self.game.h]\n    let speed = {rain: 520, snow: 60, leaves: 90}[self.kind] ?? 0\n    let wanted = int(self.force * w / 200)\n    if self.drops.length < wanted {\n      self.drops.push({x: (random.float() - 0.5) * w * 1.4, y: 0 - h / 2 - 10, z: 0.6 + random.float() * 0.6, turn: random.float() * 6})\n    }\n    for d in self.drops {\n      d.turn += dt * 2\n      let sway = self.kind == \"rain\" ? 0 : math.sin(d.turn) * 30\n      d.x += (self.wind + sway) * dt\n      d.y += speed * d.z * dt\n    }\n    self.drops = self.drops.filter(d => d.y < h / 2 + 10)\n    # the game only draws again when something changed\n    if self.drops.length > 0 or wanted > 0 { self.game.dirty = true }\n  }\n  # the game calls screen after the actors; c is the drawing, and 0, 0 is the middle of the stage\n  fn screen(c, scale) {\n    for d in self.drops {\n      if self.kind == \"rain\" {\n        c.fillStyle = \"rgba(37, 99, 235, 0.6)\"\n        c.fillRect(d.x, d.y, 1.5, 11 * d.z)\n      } else {\n        c.fillStyle = self.kind == \"snow\" ? \"#ffffff\" : \"#ea8b1d\"\n        c.beginPath()\n        c.ellipse(d.x, d.y, 4 * d.z, self.kind == \"snow\" ? 4 * d.z : 2 * d.z, d.turn, 0, 7)\n        c.fill()\n      }\n    }\n  }\n}\n# one weather for the whole game, made the first time that somebody asks for it\nfn weather(game) = game.extra(\"weather\", () => Weather(game))\n# a block with other blocks inside: it starts the weather, runs them, waits and cleans the sky\nasync fn with_weather(me, kind, secs, blocks) {\n  let now = weather(me.game)\n  now.start(kind, 60)\n  let end = me.now() + float(secs)\n  await blocks()\n  while me.now() < end { await me.tick() }\n  now.start(\"clear\", 0)\n}",
+          "uses": [
+            "random",
+            "math"
+          ]
+        }
+      }
+    },
+    {
+      "id": "weather.during",
+      "group": "weather",
+      "say": {
+        "en": "with [kind] during (secs) seconds <do>",
+        "pt": "com [kind] durante (secs) segundos <do>",
+        "es": "con [kind] durante (secs) segundos <do>"
+      },
+      "parts": {
+        "kind": {
+          "field": "choice",
+          "value": "snow",
+          "options": [
+            [
+              "rain",
+              {
+                "en": "rain",
+                "pt": "chuva",
+                "es": "lluvia"
+              }
+            ],
+            [
+              "snow",
+              {
+                "en": "snow",
+                "pt": "neve",
+                "es": "nieve"
+              }
+            ],
+            [
+              "leaves",
+              {
+                "en": "leaves",
+                "pt": "folhas",
+                "es": "hojas"
+              }
+            ]
+          ]
+        },
+        "secs": {
+          "type": "number",
+          "value": 3
+        }
+      },
+      "code": {
+        "velo": {
+          "text": "await with_weather(me, \"$kind\", $~secs, async fn() $do)",
+          "before": "# The part of the extension that works inside the game: rain, snow and leaves over the scene.\n# It goes before the program of each actor that uses these blocks.\nclass Weather {\n  fn init(game) {\n    self.game = game\n    self.kind = \"clear\"\n    self.force = 0\n    self.wind = 0\n    self.drops = []\n  }\n  # the block \"make it rain\"\n  fn start(kind, force) {\n    let changed = kind != self.kind\n    self.kind = kind\n    self.force = kind == \"clear\" ? 0 : max(0, min(100, float(force)))\n    # wakes up every \"when it starts to ...\" of every actor\n    if changed { self.game.tell(nil, \"weather:\" + kind) }\n  }\n  fn is(kind) = self.kind == kind\n  # the game calls step before each picture; dt is the time in seconds\n  fn step(dt) {\n    let [w, h] = [self.game.w, self.game.h]\n    let speed = {rain: 520, snow: 60, leaves: 90}[self.kind] ?? 0\n    let wanted = int(self.force * w / 200)\n    if self.drops.length < wanted {\n      self.drops.push({x: (random.float() - 0.5) * w * 1.4, y: 0 - h / 2 - 10, z: 0.6 + random.float() * 0.6, turn: random.float() * 6})\n    }\n    for d in self.drops {\n      d.turn += dt * 2\n      let sway = self.kind == \"rain\" ? 0 : math.sin(d.turn) * 30\n      d.x += (self.wind + sway) * dt\n      d.y += speed * d.z * dt\n    }\n    self.drops = self.drops.filter(d => d.y < h / 2 + 10)\n    # the game only draws again when something changed\n    if self.drops.length > 0 or wanted > 0 { self.game.dirty = true }\n  }\n  # the game calls screen after the actors; c is the drawing, and 0, 0 is the middle of the stage\n  fn screen(c, scale) {\n    for d in self.drops {\n      if self.kind == \"rain\" {\n        c.fillStyle = \"rgba(37, 99, 235, 0.6)\"\n        c.fillRect(d.x, d.y, 1.5, 11 * d.z)\n      } else {\n        c.fillStyle = self.kind == \"snow\" ? \"#ffffff\" : \"#ea8b1d\"\n        c.beginPath()\n        c.ellipse(d.x, d.y, 4 * d.z, self.kind == \"snow\" ? 4 * d.z : 2 * d.z, d.turn, 0, 7)\n        c.fill()\n      }\n    }\n  }\n}\n# one weather for the whole game, made the first time that somebody asks for it\nfn weather(game) = game.extra(\"weather\", () => Weather(game))\n# a block with other blocks inside: it starts the weather, runs them, waits and cleans the sky\nasync fn with_weather(me, kind, secs, blocks) {\n  let now = weather(me.game)\n  now.start(kind, 60)\n  let end = me.now() + float(secs)\n  await blocks()\n  while me.now() < end { await me.tick() }\n  now.start(\"clear\", 0)\n}",
+          "uses": [
+            "random",
+            "math"
+          ]
+        }
+      }
+    },
+    {
+      "id": "weather.when",
+      "group": "weather",
+      "role": "start",
+      "say": {
+        "en": "when the weather becomes [kind]",
+        "pt": "quando o clima virar [kind]",
+        "es": "cuando el clima cambie a [kind]"
+      },
+      "parts": {
+        "kind": {
+          "field": "choice",
+          "value": "rain",
+          "options": [
+            [
+              "rain",
+              {
+                "en": "rain",
+                "pt": "chuva",
+                "es": "lluvia"
+              }
+            ],
+            [
+              "snow",
+              {
+                "en": "snow",
+                "pt": "neve",
+                "es": "nieve"
+              }
+            ],
+            [
+              "leaves",
+              {
+                "en": "leaves",
+                "pt": "folhas",
+                "es": "hojas"
+              }
+            ],
+            [
+              "clear",
+              {
+                "en": "clear sky",
+                "pt": "céu limpo",
+                "es": "cielo despejado"
+              }
+            ]
+          ]
+        }
+      },
+      "code": {
+        "velo": {
+          "text": "actor.on(\"weather:$kind\", async fn(me) $rest)",
+          "before": "# The part of the extension that works inside the game: rain, snow and leaves over the scene.\n# It goes before the program of each actor that uses these blocks.\nclass Weather {\n  fn init(game) {\n    self.game = game\n    self.kind = \"clear\"\n    self.force = 0\n    self.wind = 0\n    self.drops = []\n  }\n  # the block \"make it rain\"\n  fn start(kind, force) {\n    let changed = kind != self.kind\n    self.kind = kind\n    self.force = kind == \"clear\" ? 0 : max(0, min(100, float(force)))\n    # wakes up every \"when it starts to ...\" of every actor\n    if changed { self.game.tell(nil, \"weather:\" + kind) }\n  }\n  fn is(kind) = self.kind == kind\n  # the game calls step before each picture; dt is the time in seconds\n  fn step(dt) {\n    let [w, h] = [self.game.w, self.game.h]\n    let speed = {rain: 520, snow: 60, leaves: 90}[self.kind] ?? 0\n    let wanted = int(self.force * w / 200)\n    if self.drops.length < wanted {\n      self.drops.push({x: (random.float() - 0.5) * w * 1.4, y: 0 - h / 2 - 10, z: 0.6 + random.float() * 0.6, turn: random.float() * 6})\n    }\n    for d in self.drops {\n      d.turn += dt * 2\n      let sway = self.kind == \"rain\" ? 0 : math.sin(d.turn) * 30\n      d.x += (self.wind + sway) * dt\n      d.y += speed * d.z * dt\n    }\n    self.drops = self.drops.filter(d => d.y < h / 2 + 10)\n    # the game only draws again when something changed\n    if self.drops.length > 0 or wanted > 0 { self.game.dirty = true }\n  }\n  # the game calls screen after the actors; c is the drawing, and 0, 0 is the middle of the stage\n  fn screen(c, scale) {\n    for d in self.drops {\n      if self.kind == \"rain\" {\n        c.fillStyle = \"rgba(37, 99, 235, 0.6)\"\n        c.fillRect(d.x, d.y, 1.5, 11 * d.z)\n      } else {\n        c.fillStyle = self.kind == \"snow\" ? \"#ffffff\" : \"#ea8b1d\"\n        c.beginPath()\n        c.ellipse(d.x, d.y, 4 * d.z, self.kind == \"snow\" ? 4 * d.z : 2 * d.z, d.turn, 0, 7)\n        c.fill()\n      }\n    }\n  }\n}\n# one weather for the whole game, made the first time that somebody asks for it\nfn weather(game) = game.extra(\"weather\", () => Weather(game))\n# a block with other blocks inside: it starts the weather, runs them, waits and cleans the sky\nasync fn with_weather(me, kind, secs, blocks) {\n  let now = weather(me.game)\n  now.start(kind, 60)\n  let end = me.now() + float(secs)\n  await blocks()\n  while me.now() < end { await me.tick() }\n  now.start(\"clear\", 0)\n}",
+          "uses": [
+            "random",
+            "math"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -252,7 +252,7 @@ check("a shared link opens the same blocks", async () => {
 })
 check("the pages open in the three languages, on a phone too", async () => {
   for l in ["en", "pt", "es"] {
-    for p in ["index.html", "docs.html", "maker.html", "garden.html", "programs.html", "install.html", "studio-guide.html"] {
+    for p in ["index.html", "docs.html", "extensions.html", "maker.html", "garden.html", "programs.html", "install.html", "studio-guide.html"] {
       await on_page("{p}?lang={l}", async page => {
         await page.waitForTimeout(250)
         test.equal(await page.evaluate("document.documentElement.lang"), l)
@@ -369,6 +369,58 @@ check("the cast and the scenes: badges, menu, order, pictures dropped, and more 
     test.ok(await tall() > before + 60)
     await page.dblclick(".sd-split")
     test.ok(abs(await tall() - before) < 4)
+  })
+})
+check("the complete example of the guide on extensions: added, played, exported; and one from the Block maker", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    await page.click("text=Extensions")
+    await page.click("text=Try the complete example")
+    await until(page, "studio.p.packs.some(p => p.name == 'Weather')")
+    # opened again, the new copy takes the place of the old one
+    await page.click("text=Try the complete example")
+    await page.waitForTimeout(300)
+    test.equal(await page.evaluate("studio.p.packs.length"), 1)
+    test.equal(await page.locator(".sd-links a").getAttribute("href"), "extensions.html?lang=en")
+    await page.evaluate("""(() => \{ const d = document.querySelector('dialog[open]'); d?.close(); studio.ed.load(\{format: 'cordel', version: 1, vars: [], sheets: [\{id: 's', name: 'Main', notes: [], threads: []\}]\})
+      studio.add_code(`actor.on_flag(async fn(me) \{
+  weather(game).start("rain", 80)
+  weather(game).wind = 50
+\})
+actor.on("weather:rain", async fn(me) \{
+  me.say("it rains")
+\})`) \})()""")
+    let types = "studio.ed.doc.sheets[0].threads.map(t => t.blocks.map(b => b.type).join(' ')).join(' | ')"
+    test.equal(await page.evaluate(types), "start.flag weather.start weather.wind | weather.when looks.say")
+    await page.evaluate("studio.play()")
+    let game = page.frames().find(f => f.url().includes("player.html"))
+    await until(game, "stage.game.extras?.weather?.drops.length > 20 && stage.game.actors[0].bubble?.text == 'it rains'")
+    await page.evaluate("studio.stop()")
+  })
+  # a block with code of its own, made in the Block maker, as the guide says
+  var made = nil
+  await on_page("maker.html?lang=en", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.waitForTimeout(500)
+    let work = JSON.stringify({name: "Hops", drawer: {label: "Hops", icon: "bolt", color: "#7a3fd0"}, blocks: [
+      {id: "hops.hop", kind: "step", say: {en: "jump (high) steps and come back"}, parts: {high: {type: "number", value: "60"}}, look: {}, code: "await hop(me, $~high)", uses: "", tip: "",
+        before: "async fn hop(me, high) \{\n  let floor_ = me.y\n  me.y = floor_ + high\n  await me.wait(0.3)\n  me.y = floor_\n\}"}]})
+    await page.evaluate("localStorage.setItem('cordel.site.maker', {JSON.stringify(work)})")
+    await page.reload()
+    await page.waitForSelector(".cd-stage .cd-b")
+    made = await page.locator("#code").innerText()
+  })
+  test.equal(JSON.parse(made).blocks[0].id, "hops.hop")
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    await page.evaluate("(() => \{ const p = {made}; " + """studio.kit.load(p); studio.p.packs.push(p); studio.changed(\{names: true\})
+      studio.ed.load(\{format: 'cordel', version: 1, vars: [], sheets: [\{id: 's', name: 'Main', notes: [], threads: []\}]\})
+      studio.add_code("actor.on_flag(async fn(me) \{\\n  me.y = 0\\n  await hop(me, 60)\\n  me.say(\\"done\\")\\n\})") \})()""")
+    test.ok((await page.evaluate("studio.ed.doc.sheets[0].threads[0].blocks.map(b => b.type).join(' ')")).includes("hops.hop"))
+    await page.evaluate("studio.play()")
+    let game = page.frames().find(f => f.url().includes("player.html"))
+    await until(game, "stage.game.actors[0].y == 60")
+    await until(game, "stage.game.actors[0].bubble?.text == 'done' && stage.game.actors[0].y == 0")
   })
 })
 check("the button of the stage changes its shape: 16:9, 9:16, 4:5, square and 4:3", async () => {
@@ -519,7 +571,7 @@ actor.on('site_text', async fn(me) \{
     test.equal(await game.evaluate("document.documentElement.outerHTML.includes('SECRET')"), false)
     # the page inside the stage sits where it was told, and talks
     await until(game, "document.querySelector('.st-over iframe') != null")
-    test.ok(await game.evaluate("(() => \{ const s = document.querySelector('.st').getBoundingClientRect(), f = document.querySelector('.st-over iframe').getBoundingClientRect(); return Math.abs((f.left - s.left) / s.width - 40 / 480) < .01 && Math.abs(f.width / s.width - 200 / 480) < .01 && Math.abs(f.height / s.height - 100 / 360) < .01 \})()"))
+    await until(game, "(() => \{ const s = document.querySelector('.st').getBoundingClientRect(), f = document.querySelector('.st-over iframe').getBoundingClientRect(); return Math.abs((f.left - s.left) / s.width - 40 / 480) < .01 && Math.abs(f.width / s.width - 200 / 480) < .01 && Math.abs(f.height / s.height - 100 / 360) < .01 \})()")
     var inside = nil
     for _ in 0..40 { inside = page.frames().find(f => f.url() == "about:srcdoc"); if inside != nil and await inside.locator("button").count() > 0 { break }; await page.waitForTimeout(100) }
     await inside.click("button")

@@ -1,10 +1,13 @@
-**New in 1.2**
+**New in 1.3**
 
-- Menus that you draw: start, pause, end, settings, levels. 9 looks, 11 kinds of piece, ready sets, and 20 blocks to start, pause, go on, begin again and close the game. The knight and the dragon shows a whole set.
-- Artificial intelligence that runs without internet, written in Velo: a training room for pictures, drawings, sounds and texts, a camera that sees movement and colors, claps and notes, gestures, a bot that talks, and characters that learn by playing.
-- Five new games that use it: Spell duel, Bip learns to talk, The robot finds the way, Birds that evolve and Bubbles with your hands.
-- `Ctrl` + `F` finds blocks in the work area, also in the other actors.
-- Apps ask for the camera or the microphone only when the game uses them.
+- 3D: worlds of blocks or of hills, characters, robots and an open city, each with its editor, 242 blocks and 10 games.
+- 28 other new extensions: 2D World with a map editor, 8 directions, vehicles, smart actors, 2D robot, charts, hands, face, outlines, who is it, Arduino, micro:bit, ESP32, LEGO SPIKE and EV3, Raspberry Pi, Makey Makey, Bluetooth, Internet of Things, AI of the internet with your own key, web, JSON, database, secrets, App Inventor, sites and ads.
+- 68 example games.
+- Make your own extension: a guide with a complete example, and a button to try it.
+- The windows of examples and extensions take the whole screen and have a search.
+- An extension can be removed without breaking the program, and brought back.
+- The editors of costumes and scenes are new: a painter with text, masks, contact area and points.
+- Fixed: the button that changes the shape of the stage (16:9, 9:16, 4:5), and the question of an actor, which did not take the answer inside the Studio.
 
 Cordel Studio for your computer, working without internet. It opens in its own window, with the browser that is already installed (Edge, Chrome, Chromium, Brave; other browsers open it in a tab).
 

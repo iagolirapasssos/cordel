@@ -388,21 +388,30 @@ pub fn extensions(app) {
     if grid.children.length == 0 { grid.append(h("p", {class: "cd-none", style: "grid-column:1/-1"}, app.say("nothing_here"))) }
     let mine = h("button", {type: "button", class: "sd-ex"}, icon("extension", 30), h("b", {}, app.say("pack")), icon("upload_file", 20), h("p", {}, app.say("pack_about")))
     mine.style.setProperty("--c", "#6b7280")
-    mine.addEventListener("click", () => app.pick_file(".json,.velo,application/json,text/plain", f => f.text().then(text => {
+    let put_pack = text => {
       try {
         let pack = JSON.parse(text)
         app.kit.load(pack)
-        app.p.packs.push(pack)
+        # opening a newer copy of the same extension changes the old one
+        app.p.packs = [...app.p.packs.filter(q => pack.name == nil or q.name != pack.name), pack]
         app.changed({names: true})
         app.ed.toast("{pack.name ?? "OK"}")
         draw(...last)
       } catch e { app.ed.toast(app.say("bad_pack"), "bad") }
-    })))
+    }
+    mine.addEventListener("click", () => app.pick_file(".json,.velo,application/json,text/plain", f => f.text().then(put_pack)))
+    let how = h("a", {class: "btn", href: "extensions.html?lang={app.lang}", target: "_blank", rel: "noopener"}, icon("menu_book", 20), app.say("pack_how"))
+    let trial = h("button", {type: "button", class: "btn"}, icon("cloud", 20), app.say("pack_example"))
+    trial.addEventListener("click", () => fetch("extensions/weather.json").then(r => r.text()).then(put_pack, () => app.ed.toast(app.say("bad_pack"), "bad")))
     let yours = app.p.packs.map((pack, i) => {
       let types = (pack.blocks ?? []).map(q => q.id)
-      let b = h("button", {type: "button", role: "switch", "aria-checked": "true", class: "sd-ex on"}, icon("extension", 30), h("b", {}, str(pack.name ?? app.say("pack"))), icon("delete", 20), h("p", {}, pick(pack.about ?? "", app.lang)), h("small", {}, app.say("blocks_n", types.length)))
-      b.style.setProperty("--c", "#6b7280")
-      b.addEventListener("click", () => take_away(app, str(pack.name ?? app.say("pack")), kind => types.includes(kind), () => {
+      # one drawer: the card has its name, its picture and its color
+      let own = values(pack.groups ?? {})
+      let drawer = own.length == 1 ? own[0] : {}
+      let name = str(pick(drawer.label ?? pack.name ?? app.say("pack"), app.lang))
+      let b = h("button", {type: "button", role: "switch", "aria-checked": "true", class: "sd-ex on"}, icon(str(drawer.icon ?? "extension"), 30), h("b", {}, name), icon("delete", 20), h("p", {}, pick(pack.about ?? "", app.lang)), h("small", {}, app.say("blocks_n", types.length)))
+      b.style.setProperty("--c", window.CSS.supports("color", str(drawer.color ?? "")) ? drawer.color : "#6b7280")
+      b.addEventListener("click", () => take_away(app, name, kind => types.includes(kind), () => {
         app.p.packs = app.p.packs.filter(q => not Object.is(q, pack))
         # another pack may have the same block
         for id in types { if not app.p.packs.some(q => (q.blocks ?? []).some(w => w.id == id)) { app.kit.remove(id) } }
@@ -411,7 +420,7 @@ pub fn extensions(app) {
       }, line, () => draw(...last), false))
       return b
     })
-    if words.length == 0 { grid.append(h("h3", {class: "sd-dh"}, app.say("ext_yours")), ...yours, mine) }
+    if words.length == 0 { grid.append(h("h3", {class: "sd-dh"}, app.say("ext_yours")), ...yours, mine, h("p", {class: "sd-links"}, how, trial)) }
   }
   # what just happened, with a way back
   let line = h("p", {class: "sd-took", role: "status"})

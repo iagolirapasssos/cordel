@@ -69,8 +69,23 @@ pub fn install_reader(kit, ctx, lists) {
   hats.on_near = (b, a) => b.make("deep.near", {n: a[0].v})
   hats.on_meet = (b, a) => b.make("deep.meet", {n: a[0].v})
   hats.on_clip = (b, a) => b.make("folk.when", {c: a[0].v})
+  # the beginnings that a pack brings: actor.on("weather:$kind", async fn(me) $rest)
+  let from_pack = v => {
+    for id, s in kit.blocks {
+      let text = s.role == "start" ? s.code?.velo?.text ?? s.code?.velo : nil
+      let on = is_str(text) and text.startsWith("actor.on(\"") ? text.slice(10, text.indexOf("\"", 10)) : nil
+      if on == nil { continue }
+      let names = []
+      let form = on.replace(RegExp(r"[.*+?^(){}|\[\]\\]", "g"), "\\$&").replace(RegExp(r"\$~?([a-zA-Z_][a-zA-Z0-9_]*)", "g"), (m, n) => { names.push(n); return "(.*)" })
+      let got = RegExp("^" + form + "$").exec(v)
+      if got != nil { return [id, Object.fromEntries(names.map((n, i) => [n, got[i + 1]]))] }
+    }
+    return nil
+  }
   hats.on = (b, a) => {
     let v = str(a[0].v)
+    let own = from_pack(v)
+    if own != nil { return b.make(own[0], own[1]) }
     let e = EVENTS.find(q => q[0].endsWith(":") ? v.startsWith(q[0]) : v == q[0])
     # "face:smile:50": the first word, and the rest
     if e != nil and is_list(e[2]) { let l = v.slice(e[0].length); let i = e.at(3) == "last" ? l.lastIndexOf(":") : l.indexOf(":"); let two = l.slice(i + 1); return b.make(e[1], {[e[2][0]]: l.slice(0, i), [e[2][1]]: e[1] == "head.when" ? Number(two) : two}) }
@@ -141,7 +156,11 @@ pub fn install_reader(kit, ctx, lists) {
       b.notes = r.notes
       let names = set([])
       let real = []
+      # the code that a pack brings with its blocks is not part of the program
+      let brought = values(k.blocks).map(s => str(s.code?.velo?.before ?? "")).filter(x => x != "")
+      if brought.length > 0 { b.notes = b.notes.filter(n => not brought.some(x => x.includes("# " + n.text))) }
       for s in tree {
+        if s.to != nil and brought.length > 0 { let own = code.slice(s.from, s.to).trim(); if own.length > 8 and brought.some(x => x.includes(own)) { continue } }
         if s.t == "set" and ["game", "actor"].includes(s.name) { continue }
         if s.t == "do" and s.value.t == "call" and s.value.f.t == "member" and s.value.f.a.t == "name" and s.value.f.a.name == "actor" and hats[s.value.f.name] != nil {
           # the kit adds "true" by itself when a script has to run while the game waits

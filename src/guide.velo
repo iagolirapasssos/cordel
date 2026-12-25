@@ -4,7 +4,7 @@ use "./site/common" { page_lang, choose_lang, when_seen, colored }
 use "./site/top" { top_bar, foot }
 
 let lang = page_lang()
-let here = window.location.pathname.includes("studio-guide") ? "learn" : "guide"
+let here = window.location.pathname.includes("studio-guide") ? "learn" : window.location.pathname.includes("extensions") ? "extend" : "guide"
 document.documentElement.lang = lang
 if lang != "en" {
   document.querySelector("header.top").outerHTML = top_bar(lang, here)

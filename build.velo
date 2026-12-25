@@ -6,6 +6,7 @@ use os
 use process
 use "./src/site/styles" { SITE, STUDIO, MAKER, RUNNER }
 use "./src/site/logo" { logo }
+use "./src/stage/kit" { EXTENSIONS }
 use "./src/site/home_page" { home_html }
 use "./src/site/maker_page" { maker_html }
 use "./src/site/guide_page" { guide_html }
@@ -16,6 +17,11 @@ use "./src/site/frame" { page }
 let OUT = "dist"
 let TMP = ".build"
 let BANNER = "// Cordel, a block editor kit written in Velo. Copyright (c) 2026 Francisco Iago Lira Passos.\n// Cordel License 1.0: https://github.com/iagolirapasssos/cordel/blob/main/LICENSE\n// Icons: Material Symbols by Google, Apache License 2.0.\n"
+
+# In a guide, [[file examples/weather/make.velo]] becomes the code of that file.
+# [[extensions board]] becomes a table with the extensions of that part.
+let PARTS = {ai: x => x.ai == true, deep: x => x.deep == true, board: x => x.board == true, net: x => x.net == true, more: x => x.ai != true and x.deep != true and x.board != true and x.net != true}
+fn with_files(text, lang) = text.replace(RegExp(r"\[\[extensions ([a-z]+)\]\]", "g"), (m, kind) => "| {{en: "Extension", pt: "Extensão", es: "Extensión"}[lang]} | {{en: "What it gives", pt: "O que ela dá", es: "Qué da"}[lang]} |\n|---|---|\n" + EXTENSIONS.filter(PARTS[kind]).map(x => "| {x.label[lang]} | {x.about[lang]} |").join("\n")).replace(RegExp(r"\[\[file ([^\]]+)\]\]", "g"), (m, name) => "```velo\n" + fs.read(name).trim() + "\n```")
 
 fn must(cmd, args) {
   # on Windows npm leaves a .cmd file, which only the command prompt opens
@@ -81,7 +87,8 @@ put("studio.html", page({name: "studio", title: "Cordel Studio - make games and 
 put("programs.html", page({name: "programs", title: "Studio for programs - Velo programs with blocks", about: "Try Cordel: blocks that turn into native Velo code, and code that turns into blocks.", body: "<div id=\"app\"></div>", css: "studio.css"}))
 put("maker.html", page({name: "maker", title: "Block maker - design your own blocks with Cordel", about: "Write a sentence, get a block. Design its look and its code, test it, and take it to your website.", body: maker_html(), css: "site.css"}))
 put("docs.html", page({name: "guide", title: "Cordel guide - for developers", about: "How to put Cordel on a website, make your own blocks, themes and languages.", body: guide_html(lang => fs.read(lang == "en" ? "docs/guide.md" : "docs/guide.{lang}.md")), css: "site.css"}))
-put("studio-guide.html", page({name: "guide", title: "Cordel Studio guide - make games with blocks", about: "How to make games and stories in Cordel Studio: actors, scenes, drawings, sounds, extensions and apps for computers and phones.", body: guide_html(lang => fs.read(lang == "en" ? "docs/studio.md" : "docs/studio.{lang}.md"), "learn"), css: "site.css"}))
+put("extensions.html", page({name: "guide", title: "Create extensions for Cordel Studio", about: "How to make your own extension for Cordel Studio, with a complete example: rain, snow and leaves in Velo.", body: guide_html(lang => with_files(fs.read(lang == "en" ? "docs/extensions.md" : "docs/extensions.{lang}.md"), lang), "extend"), css: "site.css"}))
+put("studio-guide.html", page({name: "guide", title: "Cordel Studio guide - make games with blocks", about: "How to make games and stories in Cordel Studio: actors, scenes, drawings, sounds, extensions and apps for computers and phones.", body: guide_html(lang => with_files(fs.read(lang == "en" ? "docs/studio.md" : "docs/studio.{lang}.md"), lang), "learn"), css: "site.css"}))
 # the page offers the newest version that can already be downloaded; it takes a while to make a new one
 let version = env.has("CORDEL_RELEASED") and env.get("CORDEL_RELEASED") != "" ? env.get("CORDEL_RELEASED").replace("v", "") : fs.read("apps/VERSION").trim()
 put("install.html", page({name: "install", title: "Install Cordel Studio - Windows, Mac, Linux and Raspberry Pi", about: "Download Cordel Studio for your computer and make games with blocks without internet.", body: install_html("en", version), css: "site.css"}))
@@ -108,6 +115,9 @@ put("player.html", """<!doctype html>
 """)
 put("LICENSE.txt", fs.read("LICENSE"))
 fs.copy("docs/studio-games.png", path.join(OUT, "studio-games.png"))
+# the complete example of the guide on extensions
+fs.mkdir(path.join(OUT, "extensions"))
+for f in ["weather.json", "weather.velo", "make.velo"] { fs.copy("examples/weather/" + f, path.join(OUT, "extensions/" + f)) }
 fs.mkdir(path.join(OUT, "pi"))
 fs.copy("pi/cordel-pi.velo", path.join(OUT, "pi/cordel-pi.velo"))
 

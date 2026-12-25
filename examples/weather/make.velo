@@ -1,0 +1,49 @@
+# The blocks of the extension. This writes weather.json, the file that the Studio opens:
+#   velo run examples/weather/make.velo
+use fs
+
+let KINDS = [["rain", {en: "rain", pt: "chuva", es: "lluvia"}], ["snow", {en: "snow", pt: "neve", es: "nieve"}], ["leaves", {en: "leaves", pt: "folhas", es: "hojas"}]]
+let AND_CLEAR = [...KINDS, ["clear", {en: "clear sky", pt: "céu limpo", es: "cielo despejado"}]]
+
+# every block needs the class Weather and the module random
+let HELP = fs.read("examples/weather/weather.velo").trim()
+let code = text => ({velo: {text: text, before: HELP, uses: ["random", "math"]}})
+
+let pack = {
+  name: "Weather",
+  about: {en: "Rain, snow and leaves that fall over the scene, with wind.", pt: "Chuva, neve e folhas que caem sobre a cena, com vento.", es: "Lluvia, nieve y hojas que caen sobre la escena, con viento."},
+  groups: {weather: {label: {en: "Weather", pt: "Clima", es: "Clima"}, icon: "cloud", color: "#0369a1"}},
+  blocks: [
+    # a step, with a menu and a place for a number
+    {id: "weather.start", group: "weather",
+      say: {en: "weather: [kind] with strength (force)", pt: "clima: [kind] com força (force)", es: "clima: [kind] con fuerza (force)"},
+      parts: {kind: {field: "choice", value: "rain", options: AND_CLEAR}, force: {type: "number", value: 60}},
+      tip: {en: "The strength goes from 0 to 100.", pt: "A força vai de 0 a 100.", es: "La fuerza va de 0 a 100."},
+      code: code("weather(game).start(\"$kind\", $~force)")},
+    {id: "weather.wind", group: "weather",
+      say: {en: "wind (speed)", pt: "vento (speed)", es: "viento (speed)"},
+      parts: {speed: {type: "number", value: 80}},
+      tip: {en: "Negative numbers blow to the left.", pt: "Números negativos sopram para a esquerda.", es: "Los números negativos soplan a la izquierda."},
+      code: code("weather(game).wind = $~speed")},
+    # values: a yes or no, and a number
+    {id: "weather.is", group: "weather", gives: "bool",
+      say: {en: "is the weather [kind]?", pt: "o clima é [kind]?", es: "¿el clima es [kind]?"},
+      parts: {kind: {field: "choice", value: "rain", options: AND_CLEAR}},
+      code: code("weather(game).is(\"$kind\")")},
+    {id: "weather.force", group: "weather", gives: "number",
+      say: {en: "strength of the weather", pt: "força do clima", es: "fuerza del clima"},
+      code: code("weather(game).force")},
+    # a block with other blocks inside
+    {id: "weather.during", group: "weather",
+      say: {en: "with [kind] during (secs) seconds <do>", pt: "com [kind] durante (secs) segundos <do>", es: "con [kind] durante (secs) segundos <do>"},
+      parts: {kind: {field: "choice", value: "snow", options: KINDS}, secs: {type: "number", value: 3}},
+      code: code("await with_weather(me, \"$kind\", $~secs, async fn() $do)")},
+    # the start of a string of blocks
+    {id: "weather.when", group: "weather", role: "start",
+      say: {en: "when the weather becomes [kind]", pt: "quando o clima virar [kind]", es: "cuando el clima cambie a [kind]"},
+      parts: {kind: {field: "choice", value: "rain", options: AND_CLEAR}},
+      code: code("actor.on(\"weather:$kind\", async fn(me) $rest)")},
+  ],
+}
+fs.write("examples/weather/weather.json", JSON.stringify(pack, nil, 2) + "\n")
+print("examples/weather/weather.json: {pack.blocks.length} blocks")

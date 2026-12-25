@@ -1,0 +1,63 @@
+# The part of the extension that works inside the game: rain, snow and leaves over the scene.
+# It goes before the program of each actor that uses these blocks.
+class Weather {
+  fn init(game) {
+    self.game = game
+    self.kind = "clear"
+    self.force = 0
+    self.wind = 0
+    self.drops = []
+  }
+  # the block "make it rain"
+  fn start(kind, force) {
+    let changed = kind != self.kind
+    self.kind = kind
+    self.force = kind == "clear" ? 0 : max(0, min(100, float(force)))
+    # wakes up every "when it starts to ..." of every actor
+    if changed { self.game.tell(nil, "weather:" + kind) }
+  }
+  fn is(kind) = self.kind == kind
+  # the game calls step before each picture; dt is the time in seconds
+  fn step(dt) {
+    let [w, h] = [self.game.w, self.game.h]
+    let speed = {rain: 520, snow: 60, leaves: 90}[self.kind] ?? 0
+    let wanted = int(self.force * w / 200)
+    if self.drops.length < wanted {
+      self.drops.push({x: (random.float() - 0.5) * w * 1.4, y: 0 - h / 2 - 10, z: 0.6 + random.float() * 0.6, turn: random.float() * 6})
+    }
+    for d in self.drops {
+      d.turn += dt * 2
+      let sway = self.kind == "rain" ? 0 : math.sin(d.turn) * 30
+      d.x += (self.wind + sway) * dt
+      d.y += speed * d.z * dt
+    }
+    self.drops = self.drops.filter(d => d.y < h / 2 + 10)
+    # the game only draws again when something changed
+    if self.drops.length > 0 or wanted > 0 { self.game.dirty = true }
+  }
+  # the game calls screen after the actors; c is the drawing, and 0, 0 is the middle of the stage
+  fn screen(c, scale) {
+    for d in self.drops {
+      if self.kind == "rain" {
+        c.fillStyle = "rgba(37, 99, 235, 0.6)"
+        c.fillRect(d.x, d.y, 1.5, 11 * d.z)
+      } else {
+        c.fillStyle = self.kind == "snow" ? "#ffffff" : "#ea8b1d"
+        c.beginPath()
+        c.ellipse(d.x, d.y, 4 * d.z, self.kind == "snow" ? 4 * d.z : 2 * d.z, d.turn, 0, 7)
+        c.fill()
+      }
+    }
+  }
+}
+# one weather for the whole game, made the first time that somebody asks for it
+fn weather(game) = game.extra("weather", () => Weather(game))
+# a block with other blocks inside: it starts the weather, runs them, waits and cleans the sky
+async fn with_weather(me, kind, secs, blocks) {
+  let now = weather(me.game)
+  now.start(kind, 60)
+  let end = me.now() + float(secs)
+  await blocks()
+  while me.now() < end { await me.tick() }
+  now.start("clear", 0)
+}

@@ -88,27 +88,25 @@ Ligue a extensão **Música** para tocar as suas próprias notas, com 16 instrum
 
 ## Extensões
 
-O botão no fim das gavetas liga e desliga extensões:
+O botão no fim das gavetas abre as extensões. Procure pelo nome ou pelo que elas fazem e clique para ligar ou desligar. Se você desligar uma que está em uso, só os blocos dela saem: os cordões se fecham e há um botão para desfazer.
 
-| Extensão | O que ela dá |
-|---|---|
-| Caneta | Os atores riscam por onde passam e carimbam cópias de si |
-| Música | Notas, percussão e melodias inteiras |
-| Gravidade | Cair, pular, chão firme, paredes e quicar |
-| Câmera | Mundos maiores que a tela, aproximar e tremer |
-| Voz e celular | Fala em voz alta, ouve o barulho do lugar, vibra |
-| Memória | Guarda recordes para a próxima vez que alguém jogar |
-| Treinar uma IA | Uma sala de treino: mostre imagens, desenhos, sons ou textos, treine e use nos blocos |
-| Aprender com exemplos | O próprio jogo aprende: números, listas ou textos, com árvores, florestas ou rede neural |
-| Câmera que enxerga | A câmera no palco, movimentos e cores |
-| Ouvir sons | Palmas, notas que você canta e sons que você ensina |
-| Desenhos e gestos | Reconhece 11 formas desenhadas no palco e gestos que você ensinar |
-| Entender textos | Sentimentos, idiomas e um robô que responde o que você ensinou |
-| Aprender jogando | Personagens que tentam, ganham recompensas e melhoram, ou muitos cérebros que evoluem |
+### Para jogos
 
-### Inteligência artificial que fica com você
+[[extensions more]]
 
-As extensões de IA são escritas em Velo, nas bibliotecas `learn`, `neural`, `vision`, `hearing`, `language` e `agents`, que também vêm com a linguagem Velo. Elas rodam dentro do seu navegador. Nenhuma imagem, som ou texto vai para a internet, e os jogos exportados funcionam sem ela.
+O **Mundo 2D** tem uma sala própria, no botão do alto da gaveta: escolha um bloco e pinte. O mapa pode ser bem maior que o palco. Os blocos podem ser chão, água, lava, molas ou escadas, e coisas como moedas e chaves ficam por cima. Qualquer ator também pode ser chão: ligue **Barreira** na caixa dele e os outros param ao encostar.
+
+### 3D
+
+[[extensions deep]]
+
+As quatro têm editores próprios: o mundo, os personagens, os robôs e a cidade. Um personagem feito ou trazido de um arquivo `.glb` vira um ator comum, então todos os blocos funcionam com ele. O palco também pode ser em pé, deitado ou quadrado no 3D. O jogo precisa de um aparelho que desenhe em 3D, o que quase todo celular e computador faz.
+
+### Inteligência artificial
+
+[[extensions ai]]
+
+**Inteligência artificial que fica com você.** As extensões de IA são escritas em Velo, nas bibliotecas `learn`, `neural`, `vision`, `hearing`, `language` e `agents`, que também vêm com a linguagem Velo. Elas rodam dentro do seu navegador. Nenhuma imagem, som ou texto vai para a internet, e os jogos exportados funcionam sem ela.
 
 Para treinar uma IA:
 
@@ -124,7 +122,69 @@ O navegador pergunta antes de usar a câmera ou o microfone. Eles desligam quand
 
 Cinco exemplos usam IA: **Duelo de feitiços**, **Bip aprende a conversar**, **O robô acha o caminho**, **Pássaros que evoluem** e **Bolhas com as mãos**.
 
-Você também pode abrir um pacote de blocos feito no [Criador de blocos](maker.html).
+Para jogar com **Mãos**, **Rosto** ou **Contornos**, fique em um lugar com luz, entre meio metro e dois metros da câmera. **Quem é?** aprende com algumas fotos ou algumas palavras. É uma brincadeira: ela erra, e uma foto consegue enganá-la.
+
+### Placas e aparelhos
+
+[[extensions board]]
+
+Ligue a extensão, use o bloco **conectar** e jogue. O navegador mostra a lista de portas e você escolhe. Funciona no Chrome, no Edge e no Studio instalado, em computadores. No Android, só as que usam Bluetooth (BLE).
+
+| Placa | O que fazer uma vez |
+|---|---|
+| Arduino | Na IDE do Arduino, abra **Arquivo > Exemplos > Firmata > StandardFirmata** e envie |
+| micro:bit, ESP32, Pico | Coloque o [MicroPython](https://micropython.org/download/) na placa. O jogo envia o resto sozinho |
+| LEGO SPIKE | Nada. Feche antes o aplicativo da LEGO |
+| LEGO EV3 | Ligue o Bluetooth do EV3 e pareie com o computador |
+| Raspberry Pi | Rode o [cordel-pi.velo](pi/cordel-pi.velo) nele, como explicado abaixo |
+| Makey Makey | Nada |
+| HC-05, HC-06 | Pareie com o computador e envie um programa seu que leia a porta serial |
+
+Só um programa usa a porta de cada vez: feche o monitor serial da IDE do Arduino.
+
+**Raspberry Pi.** Com a [Velo](https://iagolirapasssos.github.io/velo-lang/) instalada nele, rode:
+
+```text
+velo run cordel-pi.velo network
+```
+
+Ele mostra um endereço e um código. Coloque os dois no bloco **conectar ao Raspberry**. Sem a palavra `network`, só os jogos do próprio Raspberry se conectam. Uma página da internet só consegue falar com o mesmo computador: para controlar o Raspberry de outro, use o Studio instalado ou um jogo exportado.
+
+**Internet das Coisas.** Os aparelhos e jogos que escutam o mesmo tópico recebem o que é publicado nele. O servidor público é aberto a todos: escolha um tópico que ninguém adivinharia e nunca envie senhas nem dados pessoais.
+
+### Internet e dados
+
+[[extensions net]]
+
+A **IA da internet** precisa de uma chave sua da OpenAI, do Google Gemini, da Groq, da Anthropic ou de outro serviço que fale do mesmo jeito. O Studio pede na primeira vez e guarda só neste navegador. Ela não vai dentro do projeto, do jogo exportado nem dos blocos. Quem jogar o seu jogo usa a própria chave. O serviço cobra pelo uso, então veja os preços antes.
+
+As **Requisições web** só alcançam serviços que deixam páginas usá-los (CORS). A **Criptografia** tranca textos de verdade, mas uma senha escrita nos blocos pode ser lida por quem abrir o projeto.
+
+Os **Anúncios** usam o que já existe na página do CrazyGames ou do Poki, ou o aplicativo que mostra o jogo. No Studio, os anúncios são de mentira.
+
+### App Inventor e Kodular
+
+Exporte o jogo como página web, coloque no aplicativo e mostre em um **WebViewer**. O que o jogo envia chega no evento **WebViewStringChange**:
+
+| O jogo envia | O aplicativo recebe |
+|---|---|
+| Um texto | O texto |
+| Um evento com dados | `{"kind":"event","name":"...","data":...}` |
+| Vibrar, notificar, abrir... | `{"kind":"act","act":"...","value":"..."}` |
+| Uma pergunta | `{"kind":"ask","id":1,"name":"...","data":...}` |
+
+O aplicativo fala com o jogo pelo **WebViewer.RunJavaScript** ou mudando a **WebViewString**:
+
+```js
+cordelApp("pontos", 10)
+cordelApp.answer(1, "sim")
+```
+
+O primeiro acorda o bloco **quando o app mandar o evento [pontos]**. O segundo responde à pergunta com aquele número. Pela **WebViewString**, as mesmas coisas são `{"name":"pontos","data":10}` e `{"answer":1,"value":"sim"}`.
+
+### As suas extensões
+
+Você pode abrir um pacote de blocos feito no [Criador de blocos](maker.html) ou escrever um em Velo. O guia [Criar extensões](extensions.html) mostra como, com um exemplo completo.
 
 ## Ver o código
 

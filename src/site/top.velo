@@ -4,6 +4,7 @@ use "./logo" { logo }
 let LINKS = [
   ["studio.html", "studio", ["Studio", "Studio", "Studio"]],
   ["maker.html", "maker", ["Block maker", "Criador de blocos", "Creador de bloques"]],
+  ["extensions.html", "extend", ["Extensions", "Extensões", "Extensiones"]],
   ["garden.html", "garden", ["Example site", "Site de exemplo", "Sitio de ejemplo"]],
   ["docs.html", "guide", ["Guide", "Guia", "Guía"]],
   ["install.html", "install", ["Install", "Instalar", "Instalar"]],
