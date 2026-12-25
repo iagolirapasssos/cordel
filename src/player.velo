@@ -61,7 +61,7 @@ fn inside_studio() {
         send({kind: "picked", id: a?.def?.id})
       } else if what == "move" {
         s.canvas.style.cursor = state.held != nil or g.actor_at(x, y) != nil ? "grab" : ""
-        if state.held == nil { return nil }
+        if state.held == nil { return send({kind: "moving", x: clamp(round(x), -g.w / 2, g.w / 2), y: clamp(round(y), -g.h / 2, g.h / 2)}) }
         let h = state.held
         h.moved = true
         h.a.go(clamp(round(x + h.dx), -g.w / 2, g.w / 2), clamp(round(y + h.dy), -g.h / 2, g.h / 2))

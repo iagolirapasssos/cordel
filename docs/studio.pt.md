@@ -7,7 +7,7 @@ No Cordel Studio você faz jogos e histórias com blocos. Tudo fica no seu naveg
 1. Abra o [Studio](studio.html). O tatu Tito já está no palco, com alguns blocos.
 2. Aperte **Jogar**. Aperte **Parar** quando quiser mudar alguma coisa.
 3. Clique em uma gaveta à esquerda, por exemplo **Mover**, e arraste um bloco para a área de trabalho. Os cartões ficam pendurados um embaixo do outro, como num cordão.
-4. Clique em **Pôr um ator** e escolha alguém da biblioteca. Cada ator tem os próprios blocos.
+4. Clique no **+** redondo embaixo do palco e escolha alguém da biblioteca. Cada ator tem os próprios blocos.
 5. Dê um nome ao projeto, no alto. Ele é salvo neste navegador enquanto você trabalha.
 
 O botão **Exemplos** tem 45 jogos completos. Abra um, jogue e mude os números para ver o que acontece. É o jeito mais rápido de aprender.
@@ -17,6 +17,9 @@ O botão **Exemplos** tem 45 jogos completos. Abra um, jogue e mude os números 
 O meio do palco é x 0, y 0. No formato clássico, x vai de -240 a 240 e y de -180 a 180.
 
 - Arraste um ator no palco para mudar o lugar dele. O lugar, o tamanho e a direção estão nas caixas embaixo.
+- Aponte para um cartão para **duplicar** ou **apagar**, ou clique nele com o botão direito. Arraste um cartão sobre outro para mudar a ordem.
+- O **+** redondo põe um ator, **+ Cena** cria uma cena vazia, e o botão embaixo dela traz uma imagem ou uma cena da biblioteca. Você também pode soltar imagens do computador em cima dos atores ou das cenas.
+- Arraste a barra embaixo do palco para dar mais espaço ao palco ou aos atores. Dois cliques voltam ao normal.
 - O olho mostra ou esconde o ator quando o jogo começa.
 - **Todas as cenas** diz em que cenas o ator aparece.
 - Clique em uma cena para ver os blocos do próprio palco.
@@ -50,7 +53,7 @@ O exemplo **O cavaleiro e o dragão** tem menu de início, pausa, ajustes, ajuda
 
 ## Desenhos
 
-Cada ator tem fantasias, e cada cena é um desenho. Em **Desenhos** há ferramentas para desenhar à mão, linhas, retângulos, círculos, triângulos, estrelas e texto. Cada forma pode ser movida, girada, esticada e pintada de novo depois. Você também pode pôr uma imagem do computador. A cruzinha é o ponto em volta do qual o ator gira.
+Cada ator tem fantasias, e cada cena é um desenho. Em **Desenhos** há ferramentas para desenhar à mão, linhas, retângulos, círculos, triângulos, estrelas e texto. Cada forma pode ser movida, girada, esticada e pintada de novo depois. Você também pode pôr uma imagem do computador. A cruzinha é o ponto em volta do qual o ator gira. O zoom vai até 1600%: use o controle, `Ctrl` com a rodinha ou dois dedos, e segure a barra de espaço para mover o desenho.
 
 ## Animações
 

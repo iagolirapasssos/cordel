@@ -13,6 +13,7 @@ let W = {
   triangle: ["Triangle", "Triângulo", "Triángulo"], star: ["Star", "Estrela", "Estrella"], text: ["Text", "Texto", "Texto"], fill: ["Paint a shape", "Pintar uma forma", "Pintar una forma"], pick: ["Take a color from the drawing", "Pegar uma cor do desenho", "Tomar un color del dibujo"], eraser: ["Erase shapes", "Apagar formas", "Borrar formas"],
   fill_color: ["Inside", "Dentro", "Dentro"], line_color: ["Outline", "Contorno", "Contorno"], width: ["Thickness", "Espessura", "Grosor"], none: ["None", "Nenhuma", "Ninguno"], alpha: ["Opacity", "Opacidade", "Opacidad"], paper: ["Background", "Fundo", "Fondo"],
   front: ["Bring to front", "Trazer para a frente", "Traer al frente"], back: ["Send to back", "Enviar para trás", "Enviar atrás"], flip_h: ["Flip sideways", "Espelhar para o lado", "Reflejar a los lados"], flip_v: ["Flip upside down", "Virar de cabeça para baixo", "Voltear"], center: ["Center the drawing", "Centralizar o desenho", "Centrar el dibujo"],
+  zoom: ["Zoom", "Zoom", "Zoom"], real_size: ["Real size (100%)", "Tamanho real (100%)", "Tamaño real (100%)"],
   zoom_in: ["Closer", "Aproximar", "Acercar"], zoom_out: ["Farther", "Afastar", "Alejar"], add_costume: ["Add a costume", "Pôr uma fantasia", "Añadir un disfraz"], write: ["Write the text", "Escreva o texto", "Escribe el texto"], picture: ["Put a picture here", "Pôr uma imagem aqui", "Poner una imagen aquí"],
   costume: ["costume", "fantasia", "disfraz"], hint: ["Draw here", "Desenhe aqui", "Dibuja aquí"],
 }
@@ -31,7 +32,7 @@ let CSS = r"""
 .pt-canvas{position:relative;flex:1;min-width:0;overflow:hidden;background:color-mix(in srgb,var(--cd-ink) 9%,var(--cd-bg))}
 .pt-canvas>svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;outline:0}
 .pt-canvas[data-tool=select] .pt-s{cursor:move}.pt-canvas:not([data-tool=select]) svg{cursor:crosshair}
-.pt-zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:4px;background:var(--cd-panel);border-radius:11px;padding:3px;box-shadow:0 2px 8px var(--cd-shade)}
+.pt-hand>svg,.pt-hand .pt-s{cursor:grab!important}.pt-zoom input{width:110px;accent-color:var(--cd-accent)}.pt-size{border:0;background:none;color:var(--cd-ink);font:600 12px var(--cd-mono);min-width:50px;padding:4px 2px;border-radius:7px}.pt-size:hover{background:color-mix(in srgb,var(--cd-ink) 8%,transparent)}.cd--phone .pt-zoom input{display:none}.pt-zoom{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:4px;background:var(--cd-panel);border-radius:11px;padding:3px;box-shadow:0 2px 8px var(--cd-shade)}
 .pt-knob{fill:#fff;stroke:#1f6feb;stroke-width:1.6;vector-effect:non-scaling-stroke}
 .cd--phone .pt-list{width:78px}
 """
@@ -110,11 +111,47 @@ pub class Paint {
       self.use_tool("select")
       self.done()
     }, self.on_stage())))
-    let zoom = h("div", {class: "pt-zoom"}, icon_button("zoom_out", self.w("zoom_out"), () => self.zoom_by(0.8)), icon_button("fit_screen", self.w("center"), () => {
+    # - , slider, +, the size now (a click gives the real size) and everything in view
+    self.slider = h("input", {type: "range", min: "-3.32", max: "4", step: "0.01", "aria-label": self.w("zoom")})
+    self.slider.addEventListener("input", () => self.zoom_to(2 ** Number(self.slider.value)))
+    self.percent = h("button", {type: "button", class: "pt-size", title: self.w("real_size")})
+    self.percent.addEventListener("click", () => self.zoom_to(1))
+    let zoom = h("div", {class: "pt-zoom"}, icon_button("remove", self.w("zoom_out"), () => self.zoom_by(0.8)), self.slider, icon_button("add", self.w("zoom_in"), () => self.zoom_by(1.25)), self.percent, icon_button("fit_screen", self.w("center"), () => {
       self.fit()
       self.draw()
-    }), icon_button("zoom_in", self.w("zoom_in"), () => self.zoom_by(1.25)))
+    }))
     self.canvas.append(zoom)
+    # two fingers bring the drawing closer and move it
+    self.fingers = {}
+    self.svg.addEventListener("pointerdown", e => {
+      if e.pointerType != "touch" { return nil }
+      self.fingers[e.pointerId] = {x: e.clientX, y: e.clientY}
+      if keys(self.fingers).length == 2 {
+        self.pinch = self.two()
+        self.pinched = self.past().back.length
+        e.stopImmediatePropagation()
+      }
+    }, true)
+    window.addEventListener("pointermove", e => {
+      if self.fingers[e.pointerId] == nil { return nil }
+      self.fingers[e.pointerId] = {x: e.clientX, y: e.clientY}
+      if self.pinch == nil or keys(self.fingers).length != 2 { return nil }
+      let now = self.two()
+      let old = self.point({clientX: self.pinch.x, clientY: self.pinch.y})
+      self.zoom = self.within(self.zoom * now.d / self.pinch.d)
+      let k = self.scale()
+      let r = self.canvas.getBoundingClientRect()
+      self.pan = {x: old.x - (now.x - r.left - r.width / 2) / k, y: old.y - (now.y - r.top - r.height / 2) / k}
+      self.pinch = now
+      self.draw()
+    })
+    let lift = e => {
+      Reflect.deleteProperty(self.fingers, str(e.pointerId))
+      if keys(self.fingers).length < 2 { self.pinch = nil }
+    }
+    window.addEventListener("pointerup", lift)
+    window.addEventListener("pointercancel", lift)
+    window.addEventListener("keyup", e => { if e.key == " " { self.hand(false) } })
     self.root = h("div", {class: "pt"}, self.list, h("div", {class: "pt-main"}, self.bar, h("div", {class: "pt-body"}, self.tools, self.canvas)))
     self.svg.addEventListener("pointerdown", e => self.down(e))
     self.svg.addEventListener("dblclick", e => {
@@ -161,9 +198,21 @@ pub class Paint {
       self.pan = {x: b.x + b.w / 2, y: b.y + b.h / 2}
     }
   }
+  # from 10% to 1600% of the real size
+  fn within(z) = clamp(z, 0.1 / self.base_scale(), 16 / self.base_scale())
+  fn zoom_to(real) { self.zoom_by(real / self.scale()) }
+  fn two() {
+    let [a, b] = values(self.fingers)
+    return {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: max(8, Math.hypot(a.x - b.x, a.y - b.y))}
+  }
+  # the space bar held down: the pointer moves the view
+  fn hand(on) {
+    self.grab = on
+    self.canvas.classList.toggle("pt-hand", on)
+  }
   fn zoom_by(k, at = nil) {
     let old = self.zoom
-    self.zoom = clamp(self.zoom * k, 0.2, 20)
+    self.zoom = self.within(self.zoom * k)
     if at != nil {
       self.pan.x = at.x - (at.x - self.pan.x) * old / self.zoom
       self.pan.y = at.y - (at.y - self.pan.y) * old / self.zoom
@@ -212,6 +261,8 @@ pub class Paint {
     let r = self.canvas.getBoundingClientRect()
     if r.width < 10 { return nil }
     let k = self.scale()
+    self.percent.textContent = "{round(k * 100)}%"
+    self.slider.value = str(Math.log2(k))
     self.svg.setAttribute("viewBox", "{self.pan.x - r.width / 2 / k} {self.pan.y - r.height / 2 / k} {r.width / k} {r.height / k}")
     let [w, hh] = self.app.p.size
     let page = self.on_stage() ? el("rect", {x: -w / 2, y: -hh / 2, width: w, height: hh, fill: self.look().fill ?? "#ffffff"}) : el("rect", {x: -w / 2, y: -hh / 2, width: w, height: hh, fill: "#ffffff", rx: 4})
@@ -293,20 +344,29 @@ pub class Paint {
     e.preventDefault()
     e.stopPropagation()
     self.svg.focus({preventScroll: true})
-    let go = m => { if m.pointerId == e.pointerId { move(self.point(m), m) } }
+    let go = m => { if m.pointerId == e.pointerId and self.pinch == nil { move(self.point(m), m) } }
     let stop = m => {
       if m.pointerId != e.pointerId { return nil }
       window.removeEventListener("pointermove", go)
       window.removeEventListener("pointerup", stop)
       window.removeEventListener("pointercancel", stop)
       if end != nil { end(self.point(m), m) }
+      # the first finger had begun to draw when the second one came: take that away
+      if self.pinched != nil {
+        let was = self.pinched
+        self.pinched = nil
+        if self.past().back.length > was {
+          self.undo()
+          self.past().ahead = []
+        } else { self.draw() }
+      }
     }
     window.addEventListener("pointermove", go)
     window.addEventListener("pointerup", stop)
     window.addEventListener("pointercancel", stop)
   }
   fn down(e) {
-    if e.button == 1 or (e.button == 0 and e.shiftKey and self.tool != "select") {
+    if e.button == 1 or self.grab == true or (e.button == 0 and e.shiftKey and self.tool != "select") {
       let from = {x: e.clientX, y: e.clientY, px: self.pan.x, py: self.pan.y}
       return self.track(e, (p, m) => {
         let k = self.scale()
@@ -667,7 +727,11 @@ pub class Paint {
     self.done()
   }
   fn key(e) {
-    if e.target.closest?.("input, textarea, select, .cd-shade, .cd-pop") != nil { return nil }
+    if e.target.closest?.("input:not([type=range]), textarea, select, .cd-shade, .cd-pop") != nil { return nil }
+    if e.key == " " and e.target.closest?.("button, [role=button]") == nil {
+      e.preventDefault()
+      return self.hand(true)
+    }
     let ctrl = e.ctrlKey or e.metaKey
     let k = e.key.toLowerCase()
     var used = true

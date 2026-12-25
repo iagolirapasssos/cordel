@@ -7,7 +7,7 @@ En Cordel Studio haces juegos e historias con bloques. Todo queda en tu navegado
 1. Abre el [Studio](studio.html). El armadillo Tito ya está en el escenario, con algunos bloques.
 2. Pulsa **Jugar**. Pulsa **Parar** cuando quieras cambiar algo.
 3. Haz clic en un cajón de la izquierda, por ejemplo **Mover**, y arrastra un bloque al área de trabajo. Las tarjetas cuelgan una debajo de otra, como en un cordel.
-4. Haz clic en **Añadir un actor** y elige a alguien de la biblioteca. Cada actor tiene sus propios bloques.
+4. Haz clic en el **+** redondo debajo del escenario y elige a alguien de la biblioteca. Cada actor tiene sus propios bloques.
 5. Ponle nombre al proyecto, arriba. Se guarda en este navegador mientras trabajas.
 
 El botón **Ejemplos** tiene 45 juegos completos. Abre uno, juega y cambia los números para ver qué pasa. Es la forma más rápida de aprender.
@@ -17,6 +17,9 @@ El botón **Ejemplos** tiene 45 juegos completos. Abre uno, juega y cambia los n
 El centro del escenario es x 0, y 0. En la forma clásica, x va de -240 a 240 e y de -180 a 180.
 
 - Arrastra un actor en el escenario para cambiar su lugar. El lugar, el tamaño y la dirección están en las casillas de abajo.
+- Apunta a una tarjeta para **duplicar** o **borrar**, o haz clic en ella con el botón derecho. Arrastra una tarjeta sobre otra para cambiar el orden.
+- El **+** redondo añade un actor, **+ Escena** crea una escena vacía, y el botón de abajo trae una imagen o una escena de la biblioteca. También puedes soltar imágenes de la computadora sobre los actores o las escenas.
+- Arrastra la barra debajo del escenario para dar más espacio al escenario o a los actores. Dos clics la devuelven a su lugar.
 - El ojo muestra u oculta al actor cuando empieza el juego.
 - **Todas las escenas** dice en qué escenas aparece el actor.
 - Haz clic en una escena para ver los bloques del propio escenario.
@@ -50,7 +53,7 @@ El ejemplo **El caballero y el dragón** tiene menú de inicio, pausa, ajustes, 
 
 ## Dibujos
 
-Cada actor tiene disfraces, y cada escena es un dibujo. En **Dibujos** hay herramientas para dibujar a mano, líneas, rectángulos, círculos, triángulos, estrellas y texto. Cada forma se puede mover, girar, estirar y pintar de nuevo después. También puedes poner una imagen de tu computadora. La crucecita es el punto alrededor del cual gira el actor.
+Cada actor tiene disfraces, y cada escena es un dibujo. En **Dibujos** hay herramientas para dibujar a mano, líneas, rectángulos, círculos, triángulos, estrellas y texto. Cada forma se puede mover, girar, estirar y pintar de nuevo después. También puedes poner una imagen de tu computadora. La crucecita es el punto alrededor del cual gira el actor. El zoom llega a 1600%: usa el control, `Ctrl` con la rueda o dos dedos, y mantén la barra espaciadora para mover el dibujo.
 
 ## Animaciones
 

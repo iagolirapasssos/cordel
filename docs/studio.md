@@ -7,7 +7,7 @@ In Cordel Studio you make games and stories with blocks. Everything stays in you
 1. Open the [Studio](studio.html). Tito the armadillo is already on the stage, with a few blocks.
 2. Press **Play**. Press **Stop** when you want to change something.
 3. Click a drawer on the left, for example **Move**, and drag a block to the canvas. Cards hang one below the other, like on a string.
-4. Click **Add an actor** and choose somebody from the library. Each actor has its own blocks.
+4. Click the round **+** below the stage and choose somebody from the library. Each actor has its own blocks.
 5. Give the project a name at the top. It is saved in this browser while you work.
 
 The button **Examples** has 45 complete games. Open one, play it, and change the numbers to see what happens. It is the fastest way to learn.
@@ -17,6 +17,9 @@ The button **Examples** has 45 complete games. Open one, play it, and change the
 The middle of the stage is x 0, y 0. In the classic shape, x goes from -240 to 240 and y from -180 to 180.
 
 - Drag an actor on the stage to change its place. Its place, size and direction are in the boxes below.
+- Point at a card to **duplicate** or **delete** it, or click it with the right button. Drag a card over another to change the order.
+- The round **+** brings an actor, **+ Scene** makes an empty scene, and the button below it brings a picture or one from the library. You can also drop pictures from your computer on the actors or on the scenes.
+- Drag the bar below the stage to give more room to the stage or to the actors. Two clicks put it back.
 - The eye shows or hides the actor when the game starts.
 - **Every scene** says in which scenes the actor appears.
 - Click a scene to see the blocks of the stage itself.
@@ -50,7 +53,7 @@ The example **The knight and the dragon** has a start menu, pause, settings, hel
 
 ## Drawings
 
-Each actor has costumes, and each scene is a drawing. In **Drawings** there are tools to draw by hand, lines, rectangles, circles, triangles, stars and text. Every shape can be moved, turned, stretched and painted again later. You can also put a picture from your computer. The little cross is the point around which the actor turns.
+Each actor has costumes, and each scene is a drawing. In **Drawings** there are tools to draw by hand, lines, rectangles, circles, triangles, stars and text. Every shape can be moved, turned, stretched and painted again later. You can also put a picture from your computer. The little cross is the point around which the actor turns. Zoom goes up to 1600%: use the slider, `Ctrl` with the wheel or two fingers, and hold the space bar to move the drawing.
 
 ## Animations
 

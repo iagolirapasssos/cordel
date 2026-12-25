@@ -2,6 +2,7 @@
 use "../cordel/view/el" { h, icon, icon_button }
 use "./looks" { thumb }
 use "./dialogs" as dialogs
+use "../site/common" { remember, recall }
 use "./project" { blank_actor, unique, tidy_name }
 
 # Shows, with a soft edge, that a list goes on above or below.
@@ -9,6 +10,65 @@ fn edges(box) {
   let more = box.scrollHeight - box.clientHeight
   box.style.setProperty("--up", box.scrollTop > 3 ? "16px" : "0px")
   box.style.setProperty("--down", more - box.scrollTop > 3 ? "16px" : "0px")
+}
+
+# The bar between the stage and the cast. Dragging it gives more room to one or the other; two clicks put it back.
+let USUAL = 306
+fn split(el) {
+  let bar = h("div", {class: "sd-split", role: "separator", "aria-orientation": "horizontal", tabindex: "0"}, h("i"))
+  let kept = Number(recall("stage.cast") ?? "0")
+  var tall = kept > 0 ? kept : USUAL
+  let put = (v, keep) => {
+    tall = clamp(round(v), 190, max(190, el.clientHeight - 150))
+    el.style.setProperty("--cast", "{tall}px")
+    if keep { remember("stage.cast", str(tall)) }
+  }
+  if kept > 0 { el.style.setProperty("--cast", "{tall}px") }
+  bar.addEventListener("pointerdown", e => {
+    e.preventDefault()
+    bar.setPointerCapture(e.pointerId)
+    bar.classList.add("cd--on")
+    # a frame with a game would take the pointer away
+    el.classList.add("sd-splitting")
+    let y = e.clientY
+    let was = min(tall, max(190, el.clientHeight - 150))
+    let move = m => put(was + y - m.clientY, false)
+    let end = m => {
+      bar.removeEventListener("pointermove", move)
+      bar.classList.remove("cd--on")
+      el.classList.remove("sd-splitting")
+      if m.clientY != y { remember("stage.cast", str(tall)) }
+    }
+    bar.addEventListener("pointermove", move)
+    bar.addEventListener("pointerup", end, {once: true})
+    bar.addEventListener("pointercancel", end, {once: true})
+  })
+  bar.addEventListener("dblclick", () => put(USUAL, true))
+  bar.addEventListener("keydown", e => {
+    if e.key == "ArrowUp" { put(tall + 20, true) } else if e.key == "ArrowDown" { put(tall - 20, true) } else { return nil }
+    e.preventDefault()
+  })
+  return bar
+}
+# Pictures of the computer dropped here become actors or scenes.
+fn drops(app, box, make, fill) {
+  let files = e => [...e.dataTransfer.types].includes("Files")
+  box.addEventListener("dragover", e => {
+    if not files(e) { return nil }
+    e.preventDefault()
+    box.classList.add("sd-into")
+  })
+  box.addEventListener("dragleave", e => { if not box.contains(e.relatedTarget) { box.classList.remove("sd-into") } })
+  box.addEventListener("drop", async e => {
+    box.classList.remove("sd-into")
+    if not files(e) { return nil }
+    e.preventDefault()
+    e.stopPropagation()
+    for f in [...e.dataTransfer.files].slice(0, 20) {
+      let art = f.type.startsWith("image/") ? await dialogs.picture_art(app, f, fill) : nil
+      if art == nil { app.ed.toast(app.say("bad_file"), "bad") } else { make(art, tidy_name(f.name.replace(RegExp("\\.[a-zA-Z0-9]+$"), ""), "1")) }
+    }
+  })
 }
 
 pub fn stage_panel(app, el) {
@@ -54,7 +114,7 @@ pub fn stage_panel(app, el) {
     box.addEventListener("scroll", () => edges(box), {passive: true})
     new window.ResizeObserver(() => edges(box)).observe(box)
   }
-  let add_actor = h("button", {type: "button", class: "cd-btn small"}, icon("add", 16), h("span", {}, say("add_actor")))
+  let add_actor = h("button", {type: "button", class: "sd-round", "aria-label": say("add_actor")}, icon("add", 26))
   add_actor.title = say("add_actor")
   add_actor.addEventListener("click", () => app.ed.menu(add_actor, [
     {label: say("from_library"), icon: "smart_toy", run: () => dialogs.library(app, "actor")},
@@ -65,7 +125,11 @@ pub fn stage_panel(app, el) {
     {label: say("from_file"), icon: "image", run: () => dialogs.picture_file(app, (art, name) => app.add_actor(blank_actor(name, art)))},
     {label: say("surprise"), icon: "casino", run: () => dialogs.surprise(app)},
   ]))
-  let add_scene = h("button", {type: "button", class: "cd-btn small"}, icon("add", 16))
+  # an empty scene at once, and below the button that brings a picture or one from the library
+  let new_scene = h("button", {type: "button", class: "sd-new"}, icon("add", 15), h("span", {}, say("scene")))
+  new_scene.title = say("empty_scene")
+  new_scene.addEventListener("click", () => app.add_scene(dialogs.new_scene(app, "white")))
+  let add_scene = h("button", {type: "button", class: "sd-round sd-round2"}, icon("add_photo_alternate", 21))
   add_scene.title = say("add_scene")
   add_scene.setAttribute("aria-label", say("add_scene"))
   add_scene.addEventListener("click", () => app.ed.menu(add_scene, [
@@ -76,8 +140,13 @@ pub fn stage_panel(app, el) {
     }},
     {label: say("from_file"), icon: "image", run: () => dialogs.picture_file(app, (art, name) => app.add_scene({...dialogs.new_scene(app, "white"), name: name, art: art}), true)},
   ]))
-  el.append(h("div", {class: "sd-ctl"}, play, shape, h("span", {class: "cd-grow"}), xy, mute, sizes, full), err, screen, props,
-    h("div", {class: "sd-lists"}, h("section", {}, h("div", {class: "sd-h"}, h("span", {}, say("cast")), add_actor), cast), h("section", {}, h("div", {class: "sd-h"}, h("span", {}, say("scenes")), add_scene), scenes)))
+  screen.append(xy)
+  let actors_box = h("section", {class: "sd-who", "aria-label": say("cast")}, props, h("div", {class: "sd-area"}, cast, add_actor))
+  let scenes_box = h("section", {class: "sd-where", "aria-label": say("scenes"), title: say("drop_scenes")}, h("div", {class: "sd-h"}, say("scenes")), new_scene, scenes, add_scene)
+  let bar = split(el)
+  el.append(h("div", {class: "sd-ctl"}, play, shape, h("span", {class: "cd-grow"}), mute, sizes, full), err, screen, bar, h("div", {class: "sd-lists"}, actors_box, scenes_box))
+  drops(app, actors_box, (art, name) => app.add_actor(blank_actor(name, art)), false)
+  drops(app, scenes_box, (art, name) => app.add_scene({...dialogs.new_scene(app, "white"), name: name, art: art}), true)
 
   app.fresh_play = () => {
     play.replaceChildren(icon(app.running ? "stop" : "play_arrow", 21), h("span", {}, say(app.running ? "stop" : "play")))
@@ -100,7 +169,8 @@ pub fn stage_panel(app, el) {
     }
     err.replaceChildren(icon("error", 18), b, x)
   }
-  app.moving = (id, x, y) => { xy.textContent = "x {x}  y {y}" }
+  app.moving = (id, x, y) => { xy.textContent = "x: {x}  y: {y}" }
+  app.moving(nil, 0, 0)
 
   # a small box for a number of the actor
   let number = (label, value, set_, o = {}) => {
@@ -111,7 +181,7 @@ pub fn stage_panel(app, el) {
       set_(clamp(n, o.min ?? -10000, o.max ?? 10000))
       app.changed()
     })
-    return h("label", {}, label, i)
+    return h("label", {class: label.length > 2 ? "sd-long" : ""}, label, i)
   }
   let show_props = () => {
     # do not take the box away while somebody types in it
@@ -136,7 +206,7 @@ pub fn stage_panel(app, el) {
         s.moves = moves.value
         app.changed()
       })
-      props.replaceChildren(icon("theaters", 18), name, ...(app.p.ext.includes("camera") ? [moves] : []))
+      props.replaceChildren(h("label", {class: "sd-wname"}, say("scene"), name), ...(app.p.ext.includes("camera") ? [moves] : []))
       return nil
     }
     let name = h("input", {class: "sd-name", type: "text", value: a.name, maxlength: "40", "aria-label": say("name")})
@@ -145,10 +215,16 @@ pub fn stage_panel(app, el) {
       name.value = a.name
       app.changed({names: true})
     })
-    let eye = icon_button(a.visible == false ? "visibility_off" : "visibility", say("visible"), () => {
-      a.visible = a.visible == false
-      app.changed()
-    })
+    let see = (on, i, label) => {
+      let b = icon_button(i, label, () => {
+        a.visible = on
+        app.changed()
+      })
+      b.classList.toggle("cd--on", (a.visible != false) == on)
+      b.setAttribute("aria-pressed", (a.visible != false) == on ? "true" : "false")
+      return b
+    }
+    let eye = h("div", {class: "sd-eyes", role: "group", "aria-label": say("visible")}, see(true, "visibility", say("show")), see(false, "visibility_off", say("hide")))
     let in_ = h("button", {type: "button", class: "cd-btn small"}, icon("theaters", 15), a.scenes == nil or a.scenes.length == 0 ? say("every_scene") : a.scenes.map(id => app.p.scenes.find(s => s.id == id)?.name ?? "").filter(n => n != "").join(", ").slice(0, 26))
     in_.addEventListener("click", () => {
       let now = a.scenes ?? []
@@ -166,9 +242,10 @@ pub fn stage_panel(app, el) {
       ])
     })
     in_.title = say("appears_in")
-    props.replaceChildren(name, eye, number("x", a.x, v => { a.x = v }), number("y", a.y, v => { a.y = v }), number(say("size"), a.size, v => { a.size = v }, {min: 1, max: 2000}), number(say("direction"), a.dir, v => { a.dir = v }, {step: 15, min: -360, max: 360}), ...(app.p.scenes.length > 1 ? [in_] : []))
+    props.replaceChildren(h("label", {class: "sd-wname"}, say("an_actor"), name), number("x", a.x, v => { a.x = v }), number("y", a.y, v => { a.y = v }), eye, number(say("size"), a.size, v => { a.size = v }, {min: 1, max: 2000}), number(say("direction"), a.dir, v => { a.dir = v }, {step: 15, min: -360, max: 360}), ...(app.p.scenes.length > 1 ? [in_] : []))
   }
-  let card = (img, name, on, click, items, wide = false) => {
+  # o: {copy, drop, move: (from, to) -> nil, i, list}
+  let card = (img, name, on, click, items, wide, o) => {
     let b = h("div", {class: "sd-card" + (on ? " on" : "") + (wide ? " sd-wide" : ""), role: "button", tabindex: "0", "aria-pressed": on ? "true" : "false", title: name}, img, h("span", {}, name))
     b.addEventListener("click", click)
     b.addEventListener("keydown", e => {
@@ -177,15 +254,42 @@ pub fn stage_panel(app, el) {
         click()
       }
     })
-    let dots = h("button", {type: "button", class: "sd-dots", "aria-label": say("menu")}, icon("more_vert", 16))
-    let open = e => {
+    b.addEventListener("contextmenu", e => {
       e.stopPropagation()
       e.preventDefault()
-      app.ed.menu(dots, items())
+      app.ed.menu(b, items())
+    })
+    let badge = (i, cls, label, run) => {
+      let x = h("button", {type: "button", class: "sd-badge " + cls, title: label, "aria-label": label + ": " + name}, icon(i, 14))
+      x.addEventListener("click", e => {
+        e.stopPropagation()
+        run()
+      })
+      return x
     }
-    dots.addEventListener("click", open)
-    b.addEventListener("contextmenu", open)
-    b.append(dots)
+    b.append(badge("content_copy", "sd-dup", say("copy"), o.copy))
+    if o.drop != nil { b.append(badge("close", "sd-del", say("remove"), o.drop)) }
+    # drag a card over another one to change the order
+    b.draggable = true
+    b.addEventListener("dragstart", e => {
+      e.dataTransfer.setData("text/x-cordel-" + o.list, str(o.i))
+      e.dataTransfer.effectAllowed = "move"
+    })
+    let mine = e => [...e.dataTransfer.types].includes("text/x-cordel-" + o.list)
+    b.addEventListener("dragover", e => {
+      if not mine(e) { return nil }
+      e.preventDefault()
+      b.classList.add("sd-into")
+    })
+    b.addEventListener("dragleave", () => b.classList.remove("sd-into"))
+    b.addEventListener("drop", e => {
+      if not mine(e) { return nil }
+      e.preventDefault()
+      e.stopPropagation()
+      let from = Number(e.dataTransfer.getData("text/x-cordel-" + o.list))
+      if from != o.i { o.move(from, o.i) }
+      b.classList.remove("sd-into")
+    })
     return b
   }
   var shown = ""
@@ -195,7 +299,7 @@ pub fn stage_panel(app, el) {
     el.classList.toggle("sd-tall", ratio < 1)
     shape.replaceChildren(dialogs.shape_name(app.p.size), icon("arrow_drop_down", 16))
     show_props()
-    cast.replaceChildren(...app.p.actors.map(a => {
+    cast.replaceChildren(...app.p.actors.map((a, i) => {
       let c = card(thumb(a.costumes.at(a.costume) ?? a.costumes[0]), a.name, app.at == a.id, () => app.show_actor(a.id), () => [
         {label: say("copy"), icon: "content_copy", run: () => app.copy_actor(a)},
         {label: say("save_actor"), icon: "download", run: () => {
@@ -204,7 +308,11 @@ pub fn stage_panel(app, el) {
         }},
         {line: true},
         {label: say("remove"), icon: "delete", danger: true, run: () => app.drop_actor(a)},
-      ])
+      ], false, {i: i, list: "actor", copy: () => app.copy_actor(a), drop: () => app.drop_actor(a), move: (from, to) => {
+        let [x] = app.p.actors.splice(from, 1)
+        app.p.actors.splice(to, 0, x)
+        app.changed({names: true})
+      }})
       if a.visible == false { c.classList.add("cd--off") }
       return c
     }))
@@ -213,7 +321,13 @@ pub fn stage_panel(app, el) {
       {label: say("copy"), icon: "content_copy", run: () => app.add_scene(dialogs.copy_scene(s))},
       {line: true},
       {label: say("remove"), icon: "delete", danger: true, off: app.p.scenes.length < 2, run: () => app.drop_scene(s)},
-    ], true)))
+    ], true, {i: i, list: "scene", copy: () => app.add_scene(dialogs.copy_scene(s)), drop: app.p.scenes.length < 2 ? nil : () => app.drop_scene(s), move: (from, to) => {
+      let open = app.p.scenes[app.p.scene]
+      let [x] = app.p.scenes.splice(from, 1)
+      app.p.scenes.splice(to, 0, x)
+      app.p.scene = app.p.scenes.findIndex(x => Object.is(x, open))
+      app.changed({names: true})
+    }})))
     # many cards get smaller, so more of them fit before anybody has to scroll
     cast.dataset.many = app.p.actors.length > 18 ? "2" : (app.p.actors.length > 8 ? "1" : "0")
     let now = "{app.at}/{app.p.scene}/{app.p.actors.length}/{app.p.scenes.length}"
