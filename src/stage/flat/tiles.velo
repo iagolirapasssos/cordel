@@ -1,0 +1,675 @@
+# The flat world of a scene: a map of tiles in layers, walls of any shape, things that move by
+# themselves, texts and backgrounds with depth. It is much bigger than the screen when you want.
+#   scene.map = {size, w, h, ox, oy, layers: [{name, cells, shown, px, py, front}], own: [{id, name, kind, n, pix}],
+#                walls: [{form, x, y, w, h, a, seen}], things: [{name, pic, x, y, size, dir, acts: [{kind, v, w}], solid, kind, who}],
+#                texts: [{name, text, x, y, size, color, font, fixed}], backs: [{scene, speed}], endless}
+# The first row of cells is the bottom one. The left bottom corner of the map is the one of the stage.
+use "../art" { FONTS, new_canvas }
+use "./pieces" { PIECES, PIECE, KINDS, FORMS2, piece_pic, form_pic }
+use "./drive" { motion_of }
+let D = 180 / Math.PI
+let num = v => { let n = Number(str(v ?? "").trim().replace(",", ".")); return Number.isFinite(n) ? n : 0 }
+let r2 = v => round(v, 2)
+let low = s => str(s ?? "").trim().toLowerCase()
+pub let OWN = 1000
+pub let ACTS = [
+  ["move", 100, "go on always|andar sempre|andar siempre"], ["arrows", 140, "move with the arrows|andar com as setas|moverse con las flechas"], ["hero", 140, "run and jump with the arrows|correr e pular com as setas|correr y saltar con las flechas"], ["bounce", 160, "bounce on the walls|quicar nas paredes|rebotar en las paredes"], ["follow", 80, "go after somebody|seguir alguém|seguir a alguien"], ["path", 80, "find the way to somebody|achar o caminho até alguém|encontrar el camino hasta alguien"], ["watch", 90, "go after who it sees|perseguir quem ele vê|perseguir a quien ve"], ["flee", 80, "flee from somebody|fugir de alguém|huir de alguien"], ["spin", 120, "spin|girar|girar"],
+  ["body", 30, "fall and bounce (%)|cair e quicar (%)|caer y rebotar (%)"], ["push", 100, "can be pushed|pode ser empurrado|se puede empujar"], ["pin", 0, "stay with somebody|grudar em alguém|pegarse a alguien"], ["swing_y", 40, "swing up and down|balançar para cima e para baixo|balancearse arriba y abajo"], ["swing_x", 60, "swing to the sides|balançar para os lados|balancearse a los lados"], ["patrol", 120, "go and come back|ir e voltar|ir y volver"], ["patrol_y", 100, "go up and down|subir e descer|subir y bajar"], ["float", 10, "float|flutuar|flotar"], ["orbit", 90, "go around|dar voltas|dar vueltas"],
+  ["drag", 0, "can be dragged|pode ser arrastado|se puede arrastrar"], ["blink", 1, "blink|piscar|parpadear"], ["round", 0, "go out on one side and come in on the other|sair de um lado e entrar do outro|salir por un lado y entrar por el otro"], ["crumble", 0.5, "fall after somebody steps on it|cair depois que alguém pisa|caer después de que alguien lo pisa"], ["fade", 3, "vanish after some seconds|sumir depois de segundos|desaparecer después de unos segundos"],
+]
+pub let READY = {
+  lift_x: ["moving platform to the sides|plataforma que vai para os lados|plataforma que va a los lados", "lift", "patrol", {solid: true}], lift_y: ["lift|elevador|elevador", "lift", "patrol_y", {solid: true}], lift_fall: ["platform that falls|plataforma que cai|plataforma que cae", "lift", "crumble", {solid: true}],
+  saw: ["spinning saw|serra girando|sierra giratoria", "saw", "spin", {kind: "danger"}], saw_x: ["saw that goes and comes|serra que vai e volta|sierra que va y vuelve", "saw", "patrol", {kind: "danger"}], bar: ["spinning bar|barra girando|barra giratoria", "bar", "spin", {kind: "danger"}],
+  spring: ["spring|mola|resorte", "spring", "", {kind: "spring"}], boost: ["turbo|turbo|turbo", "boost", "", {kind: "boost"}], coin: ["coin|moeda|moneda", "coin", "float", {kind: "item"}], ball: ["ball that bounces|bola que quica|pelota que rebota", "ball", "body", {solid: false}], crate: ["crate to push|caixote para empurrar|caja para empujar", "crate", "push", {solid: true}], portal: ["portal|portal|portal", "portal", "", {kind: "end"}],
+}
+let ROUND = ["saw", "ball", "bomb", "meteor", "bubble", "coin", "tires"]
+
+pub class Tiles {
+  fn init(game) {
+    self.game = game
+    self.rev = 0
+    self.things = []
+    self.texts = []
+    self.backs = []
+    self.walls = []
+    self.fresh = 0
+    self.showing = true
+    self.memo = {}
+    self.load(nil)
+  }
+  # ---------- the map ----------
+  fn load(def) {
+    let g = self.game
+    self.def = def
+    let d = def ?? {}
+    self.S = clamp(d.size ?? 32, 8, 200)
+    self.w = d.w ?? Math.ceil(g.w / self.S)
+    self.h = d.h ?? Math.ceil(g.h / self.S)
+    self.ox = d.ox ?? 0
+    self.oy = d.oy ?? 0
+    self.endless = d.endless == true
+    self.on = def != nil
+    self.own = {}
+    for p in d.own ?? [] { self.own[str(p.id)] = {key: low(p.name), id: p.id, kind: p.kind ?? "solid", names: [p.name, p.name, p.name], pix: p.pix, n: p.n ?? 16, rev: "o{p.id}/{p.rev ?? 0}/{(p.pix ?? "").length}", belt: 0} }
+    self.layers = (d.layers ?? [{name: "1", cells: []}]).map(l => ({name: str(l.name), shown: l.shown != false, px: l.px ?? 100, py: l.py ?? 100, front: l.front == true, cells: self.full(l.cells, self.w * self.h)}))
+    self.walls = (d.walls ?? []).map(q => ({...q}))
+    self.things = []
+    for t in d.things ?? [] { self.put({...t}) }
+    self.texts = (d.texts ?? []).map(t => ({...t}))
+    self.backs = (d.backs ?? []).map(b => ({...b}))
+    self.changed()
+  }
+  fn full(l, n) { let out = (l ?? []).slice(0, n); while out.length < n { out.push(0) }; return out }
+  fn changed() {
+    self.rev += 1
+    self.solids = nil
+    self.game.dirty = true
+  }
+  fn piece(i) = i == 0 or i == nil ? nil : (i >= OWN ? self.own[str(i)] : PIECES.at(i))
+  # the piece with this name, in any language
+  fn named(name) {
+    let n = low(name)
+    if self.memo[n] != nil { return self.memo[n] }
+    let p = PIECE[n] ?? values(self.own).find(q => q.key == n) ?? PIECES.find(q => q != nil and q.names.includes(n))
+    if p != nil { self.memo[n] = p }
+    return p
+  }
+  fn x0() = 0 - self.game.w / 2 - self.ox * self.S
+  fn y0() = 0 - self.game.h / 2 - self.oy * self.S
+  # the borders of the world
+  fn bounds() = {l: self.x0(), b: self.y0(), r: Math.max(self.x0() + self.w * self.S, self.game.w / 2), t: Math.max(self.y0() + self.h * self.S, self.game.h / 2)}
+  # the size of a box around the middle of the stage that holds the whole map
+  fn wide() { let b = self.bounds(); return 2 * Math.max(0 - b.l, b.r) }
+  fn tall() { let b = self.bounds(); return 2 * Math.max(0 - b.b, b.t) }
+  fn col(x) = Math.floor((x - self.x0()) / self.S)
+  fn row(y) = Math.floor((y - self.y0()) / self.S)
+  fn cell(l, i, j) {
+    if self.endless {
+      # the map goes on to the sides, and the ground goes on down
+      return j >= self.h ? 0 : l.cells[Math.max(0, j) * self.w + ((i % self.w) + self.w) % self.w]
+    }
+    return i < 0 or j < 0 or i >= self.w or j >= self.h ? 0 : l.cells[j * self.w + i]
+  }
+  fn top(i, j) {
+    var n = self.layers.length - 1
+    while n >= 0 { let l = self.layers[n]; if l.shown { let c = self.cell(l, i, j); if c != 0 { return self.piece(c) } }; n -= 1 }
+    return nil
+  }
+  # only the layers that go with the world can be touched
+  fn kind_at(i, j, f) {
+    for l in self.layers { if l.shown and l.px == 100 and l.py == 100 { let c = self.cell(l, i, j); if c != 0 { let p = self.piece(c); if p != nil and f(p) { return p } } } }
+    return nil
+  }
+  fn solid_any() {
+    if not self.on and self.walls.length == 0 and self.things.length == 0 { return false }
+    if self.solids == nil { self.solids = self.walls.length > 0 or self.layers.some(l => l.cells.some(c => c != 0 and self.piece(c)?.kind == "solid")) }
+    return self.solids or self.things.some(o => o.solid)
+  }
+  fn wall_at(x, y) = (self.showing and self.kind_at(self.col(x), self.row(y), p => p.kind == "solid") != nil) or self.walls.some(q => in_wall(q, x, y)) or self.things.some(o => o.solid and self.over(o, x, y))
+  # ---------- bodies ----------
+  fn body(a) {
+    let e = a.edges()
+    let k = Math.min((e.r - e.l) * 0.16, 7)
+    return {l: e.l + k, r: e.r - k, b: e.b + 0.02, t: e.t - k * 0.6}
+  }
+  # Is this actor inside something solid? falling: also the platforms that hold only from above.
+  fn hits(a, falling = false) {
+    if not self.showing { return false }
+    let e = self.body(a)
+    if self.on {
+      let [i0, i1, j0, j1] = [self.col(e.l), self.col(e.r), self.row(e.b), self.row(e.t)]
+      for j in j0..j1 + 1 { for i in i0..i1 + 1 {
+        let p = self.kind_at(i, j, q => q.kind == "solid" or falling and q.kind == "platform")
+        if p == nil { continue }
+        if p.kind == "solid" { return true }
+        # the floor of the platform: only the feet, and only going down
+        if a.vy <= 0 and self.y0() + (j + 1) * self.S - e.b <= 7 { return true }
+      } }
+    }
+    for q in self.walls { if box_wall(e, q) { return true } }
+    for o in self.things { if o.solid and not Object.is(o.rider_now, a) and self.box_thing(e, o) { return true } }
+    return false
+  }
+  fn half(o) = [o.bw * o.size / 200, o.bh * o.size / 200]
+  fn edges_of(o) {
+    let [w, hh] = self.half(o)
+    if o.round { return {l: o.x - w, r: o.x + w, b: o.y - hh, t: o.y + hh} }
+    let a = o.angle / D
+    let [c, s] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))]
+    return {l: o.x - w * c - hh * s, r: o.x + w * c + hh * s, b: o.y - w * s - hh * c, t: o.y + w * s + hh * c}
+  }
+  fn over(o, x, y) {
+    let [w, hh] = self.half(o)
+    let [dx, dy] = [x - o.x, y - o.y]
+    if o.round { return dx * dx / (w * w) + dy * dy / (hh * hh) <= 1 }
+    let a = o.angle / D
+    let [u, v] = [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)]
+    return Math.abs(u) <= w and Math.abs(v) <= hh
+  }
+  fn box_thing(e, o) {
+    let q = self.edges_of(o)
+    if e.l >= q.r or e.r <= q.l or e.b >= q.t or e.t <= q.b { return false }
+    if not o.round and Math.abs(o.angle % 180) < 0.5 { return true }
+    return points_of(e).some(p => self.over(o, p[0], p[1])) or (o.x > e.l and o.x < e.r and o.y > e.b and o.y < e.t)
+  }
+  # does the drawing of the actor touch this thing?
+  fn meets(a, o, room = 0) {
+    let e = a.edges()
+    let q = self.edges_of(o)
+    let [l, r, b, t] = [Math.max(e.l - room, q.l), Math.min(e.r + room, q.r), Math.max(e.b - room, q.b), Math.min(e.t + room, q.t)]
+    if l > r or b > t { return false }
+    if room > 0 { return self.box_thing({l: e.l - room, r: e.r + room, b: e.b - room, t: e.t + room}, o) }
+    let mine = a.probe(true)
+    let step = Math.max(1, Math.min(4, Math.min(r - l, t - b) / 4))
+    var y = b
+    while y <= t { var x = l; while x <= r { if mine(x, y) and self.over(o, x, y) { return true }; x += step }; y += step }
+    return false
+  }
+  # every tile that this actor touches: f(piece, i, j, layer)
+  fn touched(a, f) {
+    if not self.on or not self.showing { return nil }
+    let e = a.edges()
+    let [i0, i1, j0, j1] = [self.col(e.l - 1.5), self.col(e.r + 1.5), self.row(e.b - 1.5), self.row(e.t + 1.5)]
+    let k = Math.min((e.r - e.l) * 0.14, 6)
+    for j in j0..j1 + 1 { for i in i0..i1 + 1 {
+      # what lets the actor in has to be reached by the body; the solid ones, only touched
+      let [x, y] = [self.x0() + i * self.S, self.y0() + j * self.S]
+      let inside = e.r - k > x + 1 and e.l + k < x + self.S - 1 and e.t - k > y + 1 and e.b + 1 < y + self.S - 1
+      let side = (e.r - k > x and e.l + k < x + self.S) or (e.t - k > y and e.b + 1 < y + self.S)
+      for l in self.layers { if l.shown and l.px == 100 and l.py == 100 { let c = self.cell(l, i, j); if c != 0 { let p = self.piece(c); if p != nil and (["solid", "platform"].includes(p.kind) ? side : inside) { f(p, i, j, l) } } } }
+    } }
+  }
+  fn all_of(name) { let n = low(name); return self.things.filter(o => n == "*" or low(o.name) == n) }
+  # what: "tile:grass", "kind:water" or "thing:box"
+  fn touching(a, what) {
+    let k = what.indexOf(":")
+    let [way, name] = [what.slice(0, k), what.slice(k + 1)]
+    if way == "thing" { return self.all_of(name).some(o => o.seen and self.meets(a, o, o.solid ? 1.5 : 0)) }
+    var yes = false
+    let wanted = way == "tile" ? self.named(name) : nil
+    self.touched(a, p => { if way == "tile" ? wanted != nil and Object.is(p, wanted) : is_kind(p, name) { yes = true } })
+    if way == "kind" and not yes { yes = self.things.some(o => o.seen and is_kind(o, name) and self.meets(a, o, 1)) }
+    return yes
+  }
+  # ---------- changing the map ----------
+  fn make() { if not self.on { self.load({size: 32, w: Math.ceil(self.game.w / 32), h: Math.ceil(self.game.h / 32), layers: [{name: "1", cells: []}]}) } }
+  fn place(name, x, y) {
+    self.make()
+    let [i, j] = [self.col(x), self.row(y)]
+    if i < 0 or j < 0 or i >= self.w or j >= self.h { return nil }
+    let p = self.named(name)
+    if p == nil { for l in self.layers { l.cells[j * self.w + i] = 0 } } else {
+      let l = self.layers.find(q => q.px == 100 and q.py == 100 and q.shown) ?? self.layers[0]
+      for q in self.layers { if q.px == 100 and not Object.is(q, l) and self.piece(q.cells[j * self.w + i])?.kind == "solid" { q.cells[j * self.w + i] = 0 } }
+      l.cells[j * self.w + i] = p.id
+    }
+    self.changed()
+  }
+  fn grow(n, side) {
+    self.make()
+    let [w, hh] = [self.w, self.h]
+    let l = ["left", "all"].includes(side) ? n : 0
+    let r = ["right", "all"].includes(side) ? n : 0
+    let b = ["down", "all"].includes(side) ? n : 0
+    let t = ["up", "all"].includes(side) ? n : 0
+    if (w + l + r) * (hh + b + t) > 400000 { return nil }
+    for q in self.layers {
+      let out = []
+      for j in 0 - b..hh + t { for i in 0 - l..w + r { out.push(j >= hh ? 0 : q.cells[Math.max(j, 0) * w + clamp(i, 0, w - 1)]) } }
+      q.cells = out
+    }
+    self.w = w + l + r
+    self.h = hh + b + t
+    self.ox += l
+    self.oy += b
+    self.changed()
+  }
+  # ---------- things ----------
+  fn put(o) {
+    let g = self.game
+    let form = FORMS2[o.pic]
+    let p = form == nil ? self.named(o.pic) : nil
+    let one = form == nil and p == nil ? (g.find(o.pic) ?? g.everyone().find(a => a.def.name == o.pic)) : nil
+    let look = one == nil ? nil : g.costume((one.def.costumes ?? []).at(o.costume ?? one.costume))
+    let art = look == nil ? nil : look.box
+    let t = {name: str(o.name ?? o.pic), pic: o.pic, form: form, tile: form == nil and one == nil ? (p ?? PIECE.crate) : nil, look: look, x: num(o.x), y: num(o.y), size: o.size ?? 100, angle: o.dir ?? 0, alpha: o.alpha ?? 100, vx: 0.0, vy: 0.0, solid: o.solid == true, kind: o.kind ?? (p != nil and p.kind != "solid" ? p.kind : "plain"), who: o.who ?? "", seen: o.seen != false, data: {}, home: {x: num(o.x), y: num(o.y)}, age: 0.0, mem: [], acts: (o.acts ?? []).map(q => ({...q})), front: o.front == true}
+    t.bw = form != nil ? form[0] : (art != nil ? art.w : 32)
+    t.bh = form != nil ? form[1] : (art != nil ? art.h : 32)
+    t.round = ROUND.includes(o.pic)
+    if self.things.length < 600 { self.things.push(t); self.game.dirty = true }
+    return t
+  }
+  fn drop(l) { if l.length > 0 { self.things = self.things.filter(o => not l.includes(o)); self.game.dirty = true } }
+  fn aim(o) {
+    let g = self.game
+    if o.who == "mouse" { return g.mouse }
+    let a = o.who == "" ? nil : g.find(o.who) ?? g.actors.find(q => q.def.name == o.who and q.seen())
+    if a != nil { return a }
+    let t = o.who == "" ? nil : self.things.find(q => q.name == o.who and not Object.is(q, o))
+    if t != nil { return t }
+    var best = nil
+    for q in g.actors { if q.seen() { let d = Math.hypot(q.x - o.x, q.y - o.y); if best == nil or d < best[0] { best = [d, q] } } }
+    return best?.at(1)
+  }
+  # may a thing be here? only the tiles, the walls and the other solid things stop it
+  fn free(o) {
+    let e = self.edges_of(o)
+    let q = {l: e.l + 0.5, r: e.r - 0.5, b: e.b + 0.5, t: e.t - 0.5}
+    for j in self.row(q.b)..self.row(q.t) + 1 { for i in self.col(q.l)..self.col(q.r) + 1 { if self.kind_at(i, j, p => p.kind == "solid") != nil { return false } } }
+    return not self.walls.some(w => box_wall(q, w)) and not self.things.some(t => t.solid and not Object.is(t, o) and self.box_thing(q, t))
+  }
+  fn shift(o, dx, dy) {
+    let n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 8))
+    let hit = {x: false, y: false}
+    for _ in 0..n {
+      if dx != 0 and not hit.x { o.x += dx / n; if not self.free(o) { o.x -= dx / n; hit.x = true } }
+      if dy != 0 and not hit.y { o.y += dy / n; if not self.free(o) { o.y -= dy / n; hit.y = true } }
+    }
+    return hit
+  }
+  fn act(o, q, i, dt) {
+    let g = self.game
+    let m = o.mem.at(i) ?? {}
+    while o.mem.length <= i { o.mem.push({}) }
+    o.mem[i] = m
+    let v = num(q.v)
+    let key = k => g.key_down(k) ? 1 : 0
+    let toward = (p, way) => { let d = Math.hypot(p.x - o.x, p.y - o.y); if d > 6 { self.shift(o, (p.x - o.x) / d * Math.min(v * dt, d) * way, (p.y - o.y) / d * Math.min(v * dt, d) * way) } }
+    match q.kind {
+      "move" => { let a = (q.w ?? 90) / D; let h = self.shift(o, Math.sin(a) * v * dt, Math.cos(a) * v * dt) }
+      "arrows" => { let [x, y] = [key("right") - key("left"), key("up") - key("down")]; let l = Math.max(1, Math.hypot(x, y)); self.shift(o, x / l * v * dt, y / l * v * dt) }
+      "hero" => {
+        self.shift(o, (key("right") - key("left")) * v * dt, 0)
+        o.vy = Math.max(-900, o.vy - 1100 * dt)
+        let h = self.shift(o, 0, o.vy * dt)
+        let ground = h.y and o.vy <= 0
+        if h.y { o.vy = 0.0 }
+        if ground and (key("up") == 1 or key("space") == 1) { o.vy = num(q.w ?? 430) }
+      }
+      "bounce" => {
+        if m.a == nil { m.a = (q.w ?? 45) / D; m.x = Math.sin(m.a); m.y = Math.cos(m.a) }
+        let h = self.shift(o, m.x * v * dt, m.y * v * dt)
+        let b = self.bounds()
+        let e = self.edges_of(o)
+        if h.x or e.l < b.l and m.x < 0 or e.r > b.r and m.x > 0 { m.x = 0 - m.x }
+        if h.y or e.b < b.b and m.y < 0 or e.t > b.t and m.y > 0 { m.y = 0 - m.y }
+      }
+      "follow" => { let p = self.aim(o); if p != nil { toward(p, 1) } }
+      "flee" => { let p = self.aim(o); if p != nil and Math.hypot(p.x - o.x, p.y - o.y) < 170 { toward(p, -1) } }
+      "watch" => { let p = self.aim(o); if p != nil and Math.hypot(p.x - o.x, p.y - o.y) < num(q.w ?? 200) and not motion_of(g).hidden(nil, o.x, o.y, p.x, p.y, p) { toward(p, 1) } }
+      "path" => {
+        let p = self.aim(o)
+        if p != nil {
+          if m.t == nil or o.age - m.t > 0.5 { m.t = o.age; m.list = self.way(o, p) ?? [] }
+          var left = v * dt
+          while m.list.length > 0 and left > 0.01 { let d = Math.hypot(m.list[0][0] - o.x, m.list[0][1] - o.y); let k = d < 0.01 ? 1 : Math.min(1, left / d); o.x += (m.list[0][0] - o.x) * k; o.y += (m.list[0][1] - o.y) * k; left -= d; if k == 1 { m.list.shift() } }
+        }
+      }
+      "spin" => { o.angle = (o.angle + v * dt) % 360 }
+      "body" => {
+        o.vy = Math.max(-900, o.vy - 1100 * dt)
+        let h = self.shift(o, o.vx * dt, o.vy * dt)
+        if h.y { o.vy = Math.abs(o.vy) < 60 ? 0.0 : 0 - o.vy * v / 100; o.vx *= 0.94 }
+        if h.x { o.vx = 0 - o.vx * v / 100 }
+        if o.round { o.angle = (o.angle + o.vx * dt / Math.max(4, self.half(o)[0]) * D) % 360 }
+        for a in g.actors { if a.seen() and (a.speed_x ?? 0) != 0 and self.meets(a, o) { o.vx = clamp(a.speed_x * 1.25, -420, 420); if (a.speed_y ?? 0) > 30 { o.vy = Math.max(o.vy, a.speed_y) } } }
+      }
+      "push" => {
+        let e = self.edges_of(o)
+        for a in g.actors { if a.seen() {
+          let b = self.body(a)
+          let near = b.b < e.t - 3 and b.t > e.b + 3
+          let want = a.asked_x ?? 0
+          if near and want > 0 and Math.abs(b.r - e.l) < 5 + Math.abs(want) { self.shift(o, want * v / 100, 0) }
+          if near and want < 0 and Math.abs(b.l - e.r) < 5 + Math.abs(want) { self.shift(o, want * v / 100, 0) }
+          if b.l < e.r - 3 and b.r > e.l + 3 and a.body != "falls" { let wy = a.asked_y ?? 0; if wy > 0 and Math.abs(b.t - e.b) < 6 or wy < 0 and Math.abs(b.b - e.t) < 6 { self.shift(o, 0, wy * v / 100) } }
+        } }
+      }
+      "pin" => { let p = self.aim(o); if p != nil { if m.x == nil { m.x = o.x - p.x; m.y = o.y - p.y }; o.x = p.x + m.x; o.y = p.y + m.y } }
+      "swing_x" => { let s = Math.sin(o.age * Math.PI * 2 / Math.max(0.2, q.w ?? 2.5)) * v; o.x += s - (m.s ?? 0); m.s = s }
+      "swing_y" => { let s = Math.sin(o.age * Math.PI * 2 / Math.max(0.2, q.w ?? 2.5)) * v; o.y += s - (m.s ?? 0); m.s = s }
+      "float" => { let s = Math.sin(o.age * 3.1) * v * 0.5; o.y += s - (m.s ?? 0); m.s = s }
+      "patrol" => { m.d = m.d ?? 1; let n = Math.min(num(q.w ?? 60) * dt, 30); let s = (m.s ?? 0) + n * m.d; if s >= Math.abs(v) { m.d = -1 } else if s <= 0 { m.d = 1 }; o.x += (clamp(s, 0, Math.abs(v)) - (m.s ?? 0)) * Math.sign(v); m.s = clamp(s, 0, Math.abs(v)) }
+      "patrol_y" => { m.d = m.d ?? 1; let n = Math.min(num(q.w ?? 60) * dt, 30); let s = (m.s ?? 0) + n * m.d; if s >= Math.abs(v) { m.d = -1 } else if s <= 0 { m.d = 1 }; o.y += (clamp(s, 0, Math.abs(v)) - (m.s ?? 0)) * Math.sign(v); m.s = clamp(s, 0, Math.abs(v)) }
+      "orbit" => { let p = o.who == "" ? o.home : (self.aim(o) ?? o.home); let a = o.age * num(q.w ?? 90) / D; o.x = p.x + Math.cos(a) * v; o.y = p.y + Math.sin(a) * v }
+      "drag" => { let p = g.mouse; if p.down == true { if m.on == nil { m.on = self.over(o, p.x, p.y) and not self.things.some(t => t.held == true); m.x = o.x - p.x; m.y = o.y - p.y; o.held = m.on }; if m.on { o.x = p.x + m.x; o.y = p.y + m.y; o.vx = 0.0; o.vy = 0.0 } } else { m.on = nil; o.held = false } }
+      "blink" => { o.alpha = 57 + 43 * Math.cos(o.age * Math.PI * 2 / Math.max(0.1, v)) }
+      "round" => { let b = self.bounds(); let e = self.edges_of(o); let [w, hh] = [b.r - b.l + e.r - e.l, b.t - b.b + e.t - e.b]; if e.l > b.r { o.x -= w } else if e.r < b.l { o.x += w }; if e.b > b.t { o.y -= hh } else if e.t < b.b { o.y += hh } }
+      "crumble" => {
+        if m.t == nil and self.riders(o).length > 0 { m.t = o.age }
+        if m.t != nil {
+          let n = o.age - m.t
+          if n < v { o.x += Math.sin(n * 60) * 0.8 } else if n < v + 2.5 { m.v = (m.v ?? 0) + 900 * dt; o.y -= m.v * dt; o.solid = n < v + 0.35 } else { o.x = o.home.x; o.y = o.home.y; o.solid = true; m.t = nil; m.v = 0 }
+        }
+      }
+      "fade" => { if o.age >= v { o.gone = true } else if o.age > v - 0.4 { o.alpha = 100 * (v - o.age) / 0.4 } }
+      _ => { }
+    }
+  }
+  fn way(o, p) {
+    let fake = {x: o.x, y: o.y, size: o.size, def: {id: "thing" + o.pic}, edges: () => self.edges_of(o)}
+    return motion_of(self.game).way(fake, p.x, p.y)
+  }
+  # who stands on a thing
+  fn riders(o) {
+    let e = self.edges_of(o)
+    return self.game.actors.filter(a => { if not a.seen() or a.body != "falls" or a.vy > 1.5 { return false }; let b = self.body(a); return b.r > e.l and b.l < e.r and Math.abs(b.b - e.t) <= 4 })
+  }
+  # ---------- each step ----------
+  fn step(dt) {
+    let g = self.game
+    for o in self.things.slice() {
+      if not o.seen and o.acts.length == 0 { continue }
+      o.age += dt
+      if o.acts.length == 0 { continue }
+      let [x, y, a, z] = [o.x, o.y, o.angle, o.alpha]
+      let on = o.solid ? self.riders(o) : []
+      o.acts.forEach((q, i) => self.act(o, q, i, dt))
+      if o.x == x and o.y == y { if o.angle != a or o.alpha != z { g.dirty = true }; continue }
+      g.dirty = true
+      # the ones on top go with it, and nobody stays inside
+      for r in on { o.rider_now = r; r.walk(o.x - x, o.y - y); o.rider_now = nil }
+      if o.solid { for r in g.actors { if r.seen() and r.body == "falls" and not on.includes(r) and self.box_thing(self.body(r), o) { r.walk(o.x - x, o.y - y) } } }
+    }
+    if self.things.some(o => o.gone == true) { self.drop(self.things.filter(o => o.gone == true)) }
+    for a in g.actors { if a.here { self.ground(a, dt); self.tell(a) } }
+  }
+  # ice, belts, mud, turbo, springs, water and ladders
+  fn ground(a, dt) {
+    let l = a.tile_at ?? [a.x, a.y]
+    let [dx, dy] = [a.x - l[0], a.y - l[1]]
+    a.asked_x = dx
+    a.asked_y = dy
+    let falls = a.body == "falls"
+    if a.seen() and (falls or Math.abs(dx) + Math.abs(dy) > 0 or a.ice_x != nil) and Math.abs(dx) + Math.abs(dy) < 60 {
+      let k = {}
+      self.touched(a, (p, i, j) => {
+        let foot = self.y0() + (j + 1) * self.S <= a.edges().b + 3
+        if p.kind != "solid" and p.kind != "platform" { k[p.kind] = true } else if foot or not falls { if p.ice == true { k.ice = true }; if p.belt != 0 and foot { k.belt = p.belt } }
+      })
+      for o in self.things { if o.seen and ["spring", "boost", "water", "mud", "ladder"].includes(o.kind) and self.meets(a, o) { k[o.kind] = true } }
+      if k.belt != nil and (a.grounded or not falls) { a.walk(k.belt, 0) }
+      if k.mud == true and Math.abs(dx) > 0.1 { a.walk(0 - dx * 0.55, falls ? 0 : 0 - dy * 0.55) }
+      if k.boost == true and (Math.abs(dx) > 0.1 or not falls and Math.abs(dy) > 0.1) { a.walk(dx * 0.9, falls ? 0 : dy * 0.9) }
+      if k.ice == true {
+        if Math.abs(dx) > 0.6 { a.ice_x = dx } else if Math.abs(a.ice_x ?? 0) > 0.2 { a.ice_x *= 0.95; a.walk(a.ice_x, 0) }
+      } else { a.ice_x = nil }
+      if k.spring == true and falls and a.vy <= 0 { a.vy = a.spring ?? 17; a.grounded = false; self.game.tell(a, "kind:spring") }
+      a.wet = k.water == true
+      if falls and a.wet and a.swims != false {
+        let g = self.game
+        a.vy = clamp(a.vy * 0.86 - g.gravity * 0.62, -4.5, 9)
+        if g.key_down("up") { a.vy = Math.min(a.vy + 1.1, 5) } else if g.key_down("down") { a.vy = Math.max(a.vy - 0.9, -5) }
+        a.grounded = true
+      }
+      if falls and k.ladder == true {
+        let g = self.game
+        let up = (g.key_down("up") ? 1 : 0) - (g.key_down("down") ? 1 : 0)
+        if up != 0 or a.climbs == true and a.vy < 2 { a.climbs = true; a.vy = 0 - g.gravity; if up != 0 { a.walk(0, up * 3.4) }; a.grounded = true }
+      } else { a.climbs = false }
+    }
+    a.tile_at = [a.x, a.y]
+  }
+  # the scripts "when I touch..."
+  fn tell(a) {
+    let role = a.role
+    if role.tile_scripts == nil { role.tile_scripts = [...set(role.scripts.filter(s => s.kind == "on" and ["tile", "kind", "thing"].includes(str(s.arg).split(":")[0])).map(s => s.arg))] }
+    if role.tile_scripts.length == 0 or not a.seen() { return nil }
+    if a.on_tiles == nil { a.on_tiles = set() }
+    for w in role.tile_scripts {
+      let yes = self.touching(a, w)
+      if yes and not a.on_tiles.has(w) { a.on_tiles.add(w); self.game.tell(a, w) } else if not yes { a.on_tiles.delete(w) }
+    }
+  }
+  # ---------- drawing ----------
+  fn back(c, k, cam) {
+    let g = self.game
+    for b in self.backs { self.far_back(c, k, cam, b) }
+    if self.on and self.showing { for l in self.layers { if l.shown and not l.front { self.layer(c, l, cam) } } }
+    if self.showing { for q in self.walls { if q.seen != false { draw_wall(c, q) } } }
+    for o in self.things { if o.seen and not o.front { self.thing(c, k, o) } }
+  }
+  fn front(c, k, cam) {
+    for o in self.things { if o.seen and o.front { self.thing(c, k, o) } }
+    if self.on and self.showing { for l in self.layers { if l.shown and l.front { self.layer(c, l, cam) } } }
+    for t in self.texts { if t.fixed != true { draw_text(c, t) } }
+  }
+  fn screen(c, k) { for t in self.texts { if t.fixed == true { draw_text(c, t) } } }
+  fn far_back(c, k, cam, b) {
+    let g = self.game
+    let s = g.scenes.find(q => q.name == b.scene or q.id == b.scene)
+    if s == nil { return nil }
+    let key = "{s.id}/{s.rev ?? 0}"
+    if b.key != key { b.key = key; b.cv = g.picture_of(s, Object.is(b, self.backs[0])) }
+    let [w, hh] = [g.w, g.h]
+    let z = cam.z
+    let off = (((cam.x * b.speed / 100) % w) + w) % w
+    c.save()
+    # in points of the screen, wherever the camera is
+    c.translate(cam.x, 0 - cam.y)
+    c.scale(1 / z, 1 / z)
+    c.drawImage(b.cv, 0 - w / 2 - off, 0 - hh / 2, w + 1, hh)
+    if off > 0 { c.drawImage(b.cv, w / 2 - off, 0 - hh / 2, w, hh) }
+    c.restore()
+  }
+  fn layer(c, l, cam) {
+    let g = self.game
+    let m = c.getTransform()
+    let [cw, ch] = [c.canvas.width, c.canvas.height]
+    let S = self.S
+    # a layer with depth goes slower (or faster) than the camera
+    let [px, py] = [cam.x * (1 - l.px / 100), cam.y * (1 - l.py / 100)]
+    let x0 = m.a * (self.x0() + px) + m.e
+    let y0 = m.f - m.d * (self.y0() + py)
+    let [sx, sy] = [m.a * S, m.d * S]
+    if sx < 0.5 { return nil }
+    let i0 = Math.floor(0 - x0 / sx)
+    let i1 = Math.floor((cw - x0) / sx)
+    let j0 = Math.floor((y0 - ch) / sy)
+    let j1 = Math.floor(y0 / sy)
+    let size = Math.max(4, Math.ceil(sx))
+    let from_j = self.endless ? j0 : Math.max(0, j0)
+    let from_i = self.endless ? i0 : Math.max(0, i0)
+    let to_i = self.endless ? i1 : Math.min(self.w - 1, i1)
+    let to_j = Math.min(self.h - 1, j1)
+    c.save()
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    for j in from_j..to_j + 1 {
+      let b = Math.round(y0 - j * sy)
+      let t = Math.round(y0 - (j + 1) * sy)
+      for i in from_i..to_i + 1 {
+        let q = self.cell(l, i, j)
+        if q == 0 { continue }
+        let p = self.piece(q)
+        if p == nil { continue }
+        let x = Math.round(x0 + i * sx)
+        c.drawImage(piece_pic(p, size), x, t, Math.round(x0 + (i + 1) * sx) - x, b - t)
+      }
+    }
+    c.restore()
+  }
+  fn thing(c, k, o) {
+    let z = o.size / 100
+    c.save()
+    c.translate(o.x, 0 - o.y)
+    if o.angle != 0 { c.rotate(o.angle / D) }
+    if o.alpha < 100 { c.globalAlpha = Math.max(0, o.alpha / 100) }
+    if o.look != nil {
+      let p = o.look.pic(k * z)
+      c.scale(z, z)
+      # the middle of the box is the middle of the thing
+      c.drawImage(p.cv, 0 - o.bw / 2 - 1 / p.z, 0 - o.bh / 2 - 1 / p.z, p.cv.width / p.z, p.cv.height / p.z)
+    } else {
+      let [w, hh] = [o.bw * z, o.bh * z]
+      c.drawImage(o.form != nil ? form_pic(o.pic, k * z) : piece_pic(o.tile, Math.max(8, Math.ceil(32 * z * k))), 0 - w / 2, 0 - hh / 2, w, hh)
+    }
+    c.restore()
+  }
+  # ---------- camera ----------
+  fn hold(x, y) {
+    if self.endless or not self.on { return [x, y] }
+    let g = self.game
+    let b = self.bounds()
+    let [w, hh] = [g.w / 2 / g.cam.z, g.h / 2 / g.cam.z]
+    let fit = (v, a, z) => a > z ? (a + z) / 2 : clamp(v, a, z)
+    return [fit(x, b.l + w, b.r - w), fit(y, b.b + hh, b.t - hh)]
+  }
+}
+
+pub let is_kind = (p, name) => p.kind == name or name == "lava" and p.lava == true or name == "ice" and p.ice == true
+let points_of = e => {
+  let out = []
+  let [nx, ny] = [Math.max(2, Math.ceil((e.r - e.l) / 5)), Math.max(2, Math.ceil((e.t - e.b) / 5))]
+  for i in 0..nx + 1 { let x = e.l + (e.r - e.l) * i / nx; out.push([x, e.b], [x, e.t]) }
+  for j in 0..ny + 1 { let y = e.b + (e.t - e.b) * j / ny; out.push([e.l, y], [e.r, y]) }
+  return out
+}
+# ---------- walls: rect and round (x, y, w, h, a), and line (points) ----------
+pub fn in_wall(q, x, y) {
+  if q.form == "line" { return line_far(q, x, y) <= (q.w ?? 8) / 2 }
+  let a = (q.a ?? 0) / D
+  let [dx, dy] = [x - q.x, y - q.y]
+  let [u, v] = [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)]
+  return q.form == "round" ? Math.pow(u / (q.w / 2), 2) + Math.pow(v / (q.h / 2), 2) <= 1 : Math.abs(u) <= q.w / 2 and Math.abs(v) <= q.h / 2
+}
+fn line_far(q, x, y) {
+  var best = 1e9
+  for i in 1..q.pts.length {
+    let [a, b] = [q.pts[i - 1], q.pts[i]]
+    let [dx, dy] = [b[0] - a[0], b[1] - a[1]]
+    let t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / Math.max(0.001, dx * dx + dy * dy), 0, 1)
+    best = Math.min(best, Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y))
+  }
+  return best
+}
+pub fn wall_box(q) {
+  if q.form == "line" { let r = (q.w ?? 8) / 2; let [xs, ys] = [q.pts.map(p => p[0]), q.pts.map(p => p[1])]; return {l: min(...xs) - r, r: max(...xs) + r, b: min(...ys) - r, t: max(...ys) + r} }
+  let a = (q.a ?? 0) / D
+  let [c, s] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))]
+  let [w, hh] = [(q.w * c + q.h * s) / 2, (q.w * s + q.h * c) / 2]
+  return {l: q.x - w, r: q.x + w, b: q.y - hh, t: q.y + hh}
+}
+fn box_wall(e, q) {
+  let b = wall_box(q)
+  if e.l >= b.r or e.r <= b.l or e.b >= b.t or e.t <= b.b { return false }
+  if q.form == "rect" and (q.a ?? 0) % 180 == 0 { return true }
+  if points_of(e).some(p => in_wall(q, p[0], p[1])) { return true }
+  # something thin or small, all inside the body
+  let l = q.form == "line" ? q.pts : [[q.x, q.y]]
+  return l.some(p => p[0] > e.l and p[0] < e.r and p[1] > e.b and p[1] < e.t)
+}
+pub fn draw_wall(c, q, color = nil) {
+  c.save()
+  c.fillStyle = color ?? q.color ?? "#59637a"
+  c.strokeStyle = c.fillStyle
+  if q.form == "line" {
+    c.lineWidth = q.w ?? 8
+    c.lineCap = "round"
+    c.lineJoin = "round"
+    c.beginPath()
+    q.pts.forEach((p, i) => i == 0 ? c.moveTo(p[0], 0 - p[1]) : c.lineTo(p[0], 0 - p[1]))
+    c.stroke()
+  } else {
+    c.translate(q.x, 0 - q.y)
+    c.rotate((q.a ?? 0) / D)
+    c.beginPath()
+    if q.form == "round" { c.ellipse(0, 0, q.w / 2, q.h / 2, 0, 0, 7) } else { c.roundRect(0 - q.w / 2, 0 - q.h / 2, q.w, q.h, Math.min(4, q.w / 4, q.h / 4)) }
+    c.fill()
+  }
+  c.restore()
+}
+pub fn draw_text(c, t) {
+  let size = t.size ?? 24
+  c.save()
+  c.font = "700 {size}px {FONTS[t.font] ?? t.font ?? FONTS.round}"
+  c.textAlign = "center"
+  c.textBaseline = "middle"
+  c.lineJoin = "round"
+  c.lineWidth = Math.max(2, size * 0.16)
+  c.strokeStyle = t.edge ?? "rgba(15,20,32,.75)"
+  c.fillStyle = t.color ?? "#ffffff"
+  str(t.text ?? "").split("\n").forEach((l, i) => { if t.edge != "" { c.strokeText(l, t.x, 0 - t.y + i * size * 1.15) }; c.fillText(l, t.x, 0 - t.y + i * size * 1.15) })
+  c.restore()
+}
+
+# ---------- the blocks: me.tiles ----------
+let tiles_of = g => g.extra("tiles", () => Tiles(g))
+pub class TileTalk {
+  fn init(me) { self.me = me; if me != nil { self.g = me.game; self.a = me.a; motion_of(me.game); self.t = tiles_of(me.game) } }
+  # camera
+  fn camera(x, y) { let [a, b] = self.t.hold(num(x), num(y)); self.g.follow = nil; self.g.set_camera(a, b) }
+  fn camera_by(x, y) { self.camera(self.g.cam.x + num(x), self.g.cam.y + num(y)) }
+  fn follow(who) { self.g.follow = who == "none" ? nil : (who == "me" ? self.a.def.id : who); self.g.hold_camera = true; let a = self.g.find(self.g.follow); if a != nil { let [x, y] = self.t.hold(a.x, a.y); self.g.set_camera(x, y) } }
+  fn shake(n, s) { self.me.shake(n, s) }
+  fn get_camera_x() = r2(self.g.cam.x)
+  fn get_camera_y() = r2(self.g.cam.y)
+  fn scrolls(on) { self.me.pin(on != true) }
+  # tiles
+  fn touching(name) = self.t.touching(self.a, "tile:" + str(name))
+  fn on_kind(kind) = self.t.touching(self.a, "kind:" + str(kind))
+  fn take(name) {
+    let p = self.t.named(name)
+    var n = 0
+    self.t.touched(self.a, (q, i, j, l) => { if name == "*" and q.kind == "item" or p != nil and Object.is(p, q) { l.cells[Math.max(0, j) * self.t.w + ((i % self.t.w) + self.t.w) % self.t.w] = 0; n += 1 } })
+    if n > 0 { self.t.changed(); self.a.on_tiles?.clear() }
+  }
+  fn at(x, y) { let p = self.t.top(self.t.col(num(x)), self.t.row(num(y))); return p == nil ? "" : p.names[max(0, ["en", "pt", "es"].indexOf(self.g.project.lang))] }
+  fn place(name, x, y) { self.t.place(name, num(x), num(y)) }
+  fn reset() { self.t.load(self.t.def) }
+  fn show(on) { self.t.showing = on == true; self.g.dirty = true }
+  fn get_width() = self.t.w * self.t.S
+  fn get_height() = self.t.h * self.t.S
+  fn grow(n, side) { self.t.grow(clamp(round(num(n)), 0, 500), str(side)) }
+  fn endless(on) { self.t.endless = on == true; self.g.dirty = true }
+  fn layer_(name) = self.t.layers.find(l => low(l.name) == low(name)) ?? self.t.layers.at(round(num(name)) - 1)
+  fn layer(name, on) { let l = self.layer_(name); if l != nil { l.shown = on == true; self.t.changed() } }
+  fn depth(name, x, y) { let l = self.layer_(name); if l != nil { l.px = num(x); l.py = num(y); self.t.changed() } }
+  fn far_scene(scene, speed) { let l = self.t.backs.filter(b => b.scene != str(scene)); self.t.backs = [...l, {scene: str(scene), speed: num(speed)}].sort((a, b) => a.speed - b.speed); self.g.dirty = true }
+  fn no_far_scenes() { self.t.backs = []; self.g.dirty = true }
+  # things
+  fn ready(kind, x, y, far, speed) {
+    let r = READY[str(kind)]
+    if r == nil { return nil }
+    let turning = ["spin"].includes(r[2])
+    self.t.put({name: r[0].split("|")[max(0, ["en", "pt", "es"].indexOf(self.g.project.lang))], pic: r[1], x: num(x), y: num(y), ...r[3], acts: r[2] == "" ? [] : [{kind: r[2], v: turning ? num(speed) : num(far), w: num(speed)}]})
+  }
+  fn wall(form, x, y, w, hh) { self.t.walls.push(form == "line" ? {form: "line", pts: [[num(x) - num(w) / 2, num(y) - num(hh) / 2], [num(x) + num(w) / 2, num(y) + num(hh) / 2]], w: 8} : {form: str(form), x: num(x), y: num(y), w: Math.max(2, Math.abs(num(w))), h: Math.max(2, Math.abs(num(hh)))}); self.t.changed() }
+  fn thing(pic, name, x, y) { self.t.put({pic: str(pic), name: str(name) == "" ? str(pic) : str(name), x: num(x), y: num(y)}) }
+  fn of(name) = self.t.all_of(name)
+  fn move(name, x, y) { for o in self.of(name) { o.x = num(x); o.y = num(y); o.home = {x: o.x, y: o.y}; o.mem = [] }; self.g.dirty = true }
+  fn move_by(name, x, y) { for o in self.of(name) { o.x += num(x); o.y += num(y) }; self.g.dirty = true }
+  fn get_(o, p) = match str(p) { "x" => r2(o.x), "y" => r2(o.y), "size" => r2(o.size), "dir" => r2(o.angle), "alpha" => r2(100 - o.alpha), "vx" => r2(o.vx), "vy" => r2(o.vy), "name" => o.name, "solid" => o.solid, "seen" => o.seen, "who" => o.who, "kind" => o.kind, _ => o.data[str(p)] ?? 0 }
+  fn get(prop, name) { let o = self.of(name).at(0); return o == nil ? 0 : self.get_(o, prop) }
+  fn x(name) = self.get("x", name)
+  fn y(name) = self.get("y", name)
+  fn set(name, prop, v) {
+    let yes = v == true or v == "true" or v == 1
+    for o in self.of(name) { match str(prop) { "x" => { o.x = num(v) } "y" => { o.y = num(v) } "size" => { o.size = clamp(num(v), 1, 3000) } "dir" => { o.angle = num(v) } "alpha" => { o.alpha = 100 - clamp(num(v), 0, 100) } "vx" => { o.vx = num(v) } "vy" => { o.vy = num(v) } "name" => { o.name = str(v) } "solid" => { o.solid = yes } "seen" => { o.seen = yes } "who" => { o.who = str(v) } "kind" => { o.kind = str(v) } _ => { o.data[str(prop)] = v } } }
+    self.g.dirty = true
+  }
+  fn does(name, kind, v) { for o in self.of(name) { if o.acts.length < 12 { o.acts.push({kind: str(kind), v: num(v)}) } } }
+  fn rest(name) { for o in self.of(name) { o.acts = []; o.mem = []; o.vx = 0.0; o.vy = 0.0 } }
+  fn remove(name) { self.t.drop(self.of(name)) }
+  fn remove_touched(name) { self.t.drop(self.of(name).filter(o => o.seen and self.t.meets(self.a, o, o.solid ? 1.5 : 0))) }
+  fn count(name) = self.of(name).length
+  fn names(name) = self.of(name).map(o => o.name)
+  fn meets(name) = self.t.touching(self.a, "thing:" + str(name))
+  fn touch_each(a, b) = self.of(a).some(o => self.of(b).some(q => { if Object.is(o, q) { return false }; let [e, w] = [self.t.edges_of(o), self.t.edges_of(q)]; return e.l <= w.r and e.r >= w.l and e.b <= w.t and e.t >= w.b }))
+  # texts
+  fn text_(name) = self.t.texts.find(q => low(q.name) == low(name))
+  fn text(name, text, x, y, font, color, size) { let q = self.text_(name); let n = {name: str(name), text: str(text), x: num(x), y: num(y), font: str(font), color: str(color), size: clamp(num(size), 4, 400)}; if q == nil { if self.t.texts.length < 200 { self.t.texts.push(n) } } else { for k, v in n { q[k] = v } }; self.g.dirty = true }
+  fn write(name, text) { let q = self.text_(name); if q != nil { q.text = str(text); self.g.dirty = true } }
+  fn text_to(name, x, y) { let q = self.text_(name); if q != nil { q.x = num(x); q.y = num(y); self.g.dirty = true } }
+  fn text_stays(name, on) { let q = self.text_(name); if q != nil { q.fixed = on == true; self.g.dirty = true } }
+  fn no_text(name) { self.t.texts = self.t.texts.filter(q => low(q.name) != low(name)); self.g.dirty = true }
+  # jumping and swimming
+  fn gravity(n) { self.g.gravity = 0 - num(n); self.me.body(num(n) == 0 ? "none" : "falls") }
+  fn jump(n) { if self.a.grounded or self.a.wet == true { self.me.jump(n) } }
+  fn springs(n) { self.a.spring = num(n) }
+  fn swims(on) { self.a.swims = on == true }
+  fn get_on_ground() = self.a.grounded == true
+  fn get_fall() = r2(0 - self.a.vy)
+  fn life_bar(v, most, color) { self.a.hp = {bar: true, v: clamp(num(v), 0, Math.max(1, num(most))), most: Math.max(1, num(most)), color: str(color)}; self.a.touched() }
+  fn far(who) { let b = who == "mouse" ? self.g.mouse : self.g.find(who); return b == nil ? 10000 : r2(Math.hypot(b.x - self.a.x, b.y - self.a.y)) }
+  fn point(who) { let b = who == "mouse" ? self.g.mouse : self.g.find(who); if b != nil { self.a.face(Math.atan2(b.x - self.a.x, b.y - self.a.y) * D) } }
+}

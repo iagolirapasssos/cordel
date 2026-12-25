@@ -1,0 +1,397 @@
+# The room of the flat world: paint the map of a scene with tiles, in layers, and put walls, things
+# that move and texts in it.
+use "../../cordel/view/el" { h, icon, icon_button }
+use "../../cordel/core/util" { clone }
+use "./fields" { row, number_field, range_field, text_field, color_field, choice_field, check_field, button, tool, press, once_style }
+use "../../stage/art" { FONTS, Costume, new_canvas, draw_art }
+use "../../stage/flat/pieces" { PIECES, KINDS, FORMS2, piece_pic, form_pic, points_in, points_out }
+use "../../stage/flat/tiles" { Tiles, ACTS, OWN, wall_box, in_wall, draw_text }
+
+let W = {
+  title: ["2D world", "Mundo 2D", "Mundo 2D"], pencil: ["Brush", "Pincel", "Pincel"], eraser: ["Eraser", "Borracha", "Borrador"], rect: ["Box", "Caixa", "Caja"], fill: ["Fill", "Preencher", "Rellenar"], pick: ["Take a piece", "Pegar peça", "Tomar pieza"], select: ["Select", "Selecionar", "Seleccionar"], hand: ["Move the view", "Mover a vista", "Mover la vista"], wall: ["Walls", "Barreiras", "Barreras"], thing: ["Objects", "Objetos", "Objetos"], text: ["Text", "Texto", "Texto"],
+  pieces: ["Pieces", "Peças", "Piezas"], layers: ["Layers", "Camadas", "Capas"], world: ["World", "Mundo", "Mundo"], chosen: ["Selected", "Selecionado", "Seleccionado"], undo: ["Undo", "Desfazer", "Deshacer"], redo: ["Redo", "Refazer", "Rehacer"], all: ["See all", "Ver tudo", "Ver todo"], grid: ["Lines", "Linhas", "Líneas"], remove: ["Delete", "Apagar", "Borrar"], twin: ["Duplicate", "Duplicar", "Duplicar"], remove_map: ["Remove this map", "Remover este mapa", "Quitar este mapa"], sure: ["Remove the map of this scene?", "Remover o mapa desta cena?", "¿Quitar el mapa de esta escena?"],
+  own: ["Draw a piece", "Desenhar uma peça", "Dibujar una pieza"], from_pic: ["Pieces from a picture", "Peças de uma imagem", "Piezas de una imagen"], cut: ["Size of each piece in the picture", "Tamanho de cada peça na imagem", "Tamaño de cada pieza en la imagen"], name: ["Name", "Nome", "Nombre"], kind: ["It is", "É", "Es"], plain: ["only a drawing", "só um desenho", "solo un dibujo"], color: ["Color", "Cor", "Color"], rubber: ["Erase points", "Apagar pontos", "Borrar puntos"], piece: ["piece", "peça", "pieza"], change: ["Change this piece", "Mudar esta peça", "Cambiar esta pieza"],
+  new_layer: ["New layer", "Nova camada", "Nueva capa"], depth: ["Moves with the camera %", "Anda com a câmera %", "Se mueve con la cámara %"], depth_y: ["Up and down %", "Para cima e baixo %", "Arriba y abajo %"], front: ["In front of the actors", "Na frente dos atores", "Delante de los actores"], shown: ["Visible", "Visível", "Visible"], up: ["Forward", "Para a frente", "Hacia adelante"], down: ["Back", "Para trás", "Hacia atrás"], depth_tip: ["100 goes with the world. Less looks far away. Only layers at 100 can be touched.", "100 anda com o mundo. Menos parece longe. Só dá para tocar nas camadas em 100.", "100 va con el mundo. Menos parece lejos. Solo se pueden tocar las capas en 100."],
+  size: ["Size of the tiles", "Tamanho dos blocos", "Tamaño de los bloques"], cols: ["Columns", "Colunas", "Columnas"], rows: ["Rows", "Linhas", "Filas"], left_more: ["More to the left", "Mais à esquerda", "Más a la izquierda"], endless: ["Repeats without end", "Repete sem fim", "Se repite sin fin"], backs: ["Far backgrounds", "Fundos ao longe", "Fondos lejanos"], back_tip: ["Another scene of the project, behind the map, moving slower.", "Outra cena do projeto, atrás do mapa, andando mais devagar.", "Otra escena del proyecto, detrás del mapa, moviéndose más lento."], speed: ["Speed %", "Velocidade %", "Velocidad %"], add: ["Add", "Adicionar", "Añadir"],
+  form: ["Shape", "Forma", "Forma"], box: ["rectangle", "retângulo", "rectángulo"], round: ["round", "redonda", "redonda"], line: ["ramp or line", "rampa ou linha", "rampa o línea"], free: ["free drawing", "desenho livre", "dibujo libre"], seen: ["It shows", "Aparece", "Se ve"], width: ["Width", "Largura", "Ancho"], height: ["Height", "Altura", "Alto"], turn: ["Turn", "Giro", "Giro"], pic: ["Drawing", "Desenho", "Dibujo"], big: ["Size %", "Tamanho %", "Tamaño %"], solid: ["Solid", "Sólido", "Sólido"], who: ["Looks for", "Procura por", "Busca a"], closest: ["who is closest", "quem estiver mais perto", "quien esté más cerca"], pointer: ["the pointer", "o ponteiro", "el puntero"], acts: ["What it does", "O que ele faz", "Lo que hace"], add_act: ["Add a behavior...", "Pôr um comportamento...", "Añadir un comportamiento..."], v: ["How much", "Quanto", "Cuánto"], w: ["Speed, or time", "Velocidade, ou tempo", "Velocidad, o tiempo"],
+  says: ["It says", "Diz", "Dice"], font: ["Font", "Fonte", "Fuente"], fixed: ["Stays on the screen", "Fica parado na tela", "Se queda en la pantalla"], hello: ["Hello!", "Olá!", "¡Hola!"], actors: ["Actors", "Atores", "Actores"], forms: ["Things", "Coisas", "Cosas"], nothing: ["Choose Select and click something in the map.", "Escolha Selecionar e clique em algo do mapa.", "Elige Seleccionar y haz clic en algo del mapa."],
+  help: ["Wheel: closer. Right button or space: move the view.", "Roda: aproxima. Botão direito ou espaço: move a vista.", "Rueda: acerca. Botón derecho o espacio: mueve la vista."],
+}
+
+pub fn map_room(app, scene) {
+  once_style()
+  let L = max(0, ["en", "pt", "es"].indexOf(app.lang))
+  let say = k => W[k][L]
+  let part = text => { let l = text.split("|"); return l.at(L) ?? l[0] }
+  let [SW, SH] = app.p.size
+  var fresh = scene.map == nil
+  var def = clone(scene.map ?? {size: 32, w: Math.ceil(SW / 32) * 2, h: Math.ceil(SH / 32), layers: [{name: "1", cells: []}], walls: [], things: [], texts: [], own: [], backs: []})
+  for k in ["layers", "walls", "things", "texts", "own", "backs"] { if not is_list(def[k]) { def[k] = [] } }
+  if def.layers.length == 0 { def.layers.push({name: "1", cells: []}) }
+  var dirty = false
+  var now_tool = "pencil"
+  var brush = 1
+  var at_layer = def.layers.length - 1
+  var tab = "pieces"
+  var chosen = nil           # {list: "walls" | "things" | "texts", i}
+  var form = "rect"
+  var pic = "crate"
+  var lines = true
+  var drag = nil
+  var hover = nil
+  let past = []
+  let next = []
+  # a game that does not play: only what the map needs to draw itself
+  let looks = new Map()
+  let stub = {
+    w: SW, h: SH, project: app.p, scenes: app.p.scenes, actors: [], cam: {x: 0, y: 0, z: 1}, dirty: false, mouse: {x: 0, y: 0}, extras: {}, time: 0, key_down: k => false, extra: (n, make) => make(), tell: (a, w) => nil,
+    find: n => app.p.actors.filter(a => a.id == n or a.name == n).map(a => ({def: a, costume: a.costume ?? 0})).at(0), everyone: () => [],
+    costume: d => { if d == nil { return nil }; if not looks.has(d.id) { looks.set(d.id, Costume(d.art)) }; return looks.get(d.id) },
+    picture_of: (s, filled) => { let cv = new_canvas(SW, SH); let c = cv.getContext("2d"); if filled { c.fillStyle = s.fill ?? "#ffffff"; c.fillRect(0, 0, SW, SH) }; c.translate(SW / 2, SH / 2); draw_art(c, s.art); return cv },
+  }
+  let tiles = Tiles(stub)
+  let view = {x: 0, y: 0, k: 1}
+  let cv = h("canvas", {tabindex: "0", "aria-label": say("title")})
+  let where = h("div", {class: "d3-where"})
+  let box = h("div", {class: "d3-view"}, cv, where, h("div", {class: "d3-help"}, say("help")))
+  let side = h("div", {class: "d3-side"})
+  let tools = h("div", {class: "d3-tools"})
+  var waiting = false
+  let draw = () => { if not waiting { waiting = true; requestAnimationFrame(() => { waiting = false; paint() }) } }
+  let load = () => { tiles.load(def); draw() }
+  let keep_step = () => { past.push(JSON.stringify(def)); if past.length > 60 { past.shift() }; next.splice(0); dirty = true; fresh = false }
+  let turn_back = (from, to) => { if from.length > 0 { to.push(JSON.stringify(def)); def = JSON.parse(from.pop()); chosen = nil; at_layer = Math.min(at_layer, def.layers.length - 1); dirty = true; load(); draw_side() } }
+  let cells = () => { let l = def.layers[at_layer]; while l.cells.length < def.w * def.h { l.cells.push(0) }; return l.cells }
+  let ghost = a => { let q = stub.costume((a.costumes ?? []).at(a.costume ?? 0)); return q }
+
+  # ---------- drawing ----------
+  fn paint() {
+    let r = box.getBoundingClientRect()
+    let k = Math.min(2, window.devicePixelRatio ?? 1)
+    let [w, hh] = [Math.max(10, Math.round(r.width * k)), Math.max(10, Math.round(r.height * k))]
+    if cv.width != w or cv.height != hh { cv.width = w; cv.height = hh }
+    let c = cv.getContext("2d")
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.fillStyle = scene.fill ?? "#ffffff"
+    c.fillRect(0, 0, w, hh)
+    let z = view.k * k
+    let world = () => c.setTransform(z, 0, 0, z, w / 2 - view.x * z, hh / 2 + view.y * z)
+    world()
+    c.save()
+    c.beginPath()
+    c.rect(-SW / 2, -SH / 2, SW, SH)
+    c.clip()
+    draw_art(c, scene.art)
+    c.restore()
+    tiles.back(c, z, {x: 0, y: 0, z: 1})
+    c.globalAlpha = 0.75
+    for a in app.p.actors { if a.visible != false and (a.scenes == nil or a.scenes.length == 0 or a.scenes.includes(scene.id)) {
+      let q = ghost(a)
+      if q != nil { let s = (a.size ?? 100) / 100; let p = q.pic(z * s); c.save(); c.translate(a.x ?? 0, 0 - (a.y ?? 0)); c.scale(s, s); c.drawImage(p.cv, q.box.x - 1 / p.z, q.box.y - 1 / p.z, p.cv.width / p.z, p.cv.height / p.z); c.restore() }
+    } }
+    c.globalAlpha = 1
+    tiles.front(c, z, {x: 0, y: 0, z: 1})
+    tiles.screen(c, z)
+    let [x0, y0, S] = [tiles.x0(), tiles.y0(), def.size]
+    let line = (color, wide, list) => { c.strokeStyle = color; c.lineWidth = wide / z; c.beginPath(); for p in list { c.moveTo(p[0], 0 - p[1]); c.lineTo(p[2], 0 - p[3]) }; c.stroke() }
+    let frame = (color, wide, l, b, r, t) => line(color, wide, [[l, b, r, b], [r, b, r, t], [r, t, l, t], [l, t, l, b]])
+    if lines and S * view.k > 6 { line("rgba(40,50,80,.16)", 1, [...[...range(def.w + 1)].map(i => [x0 + i * S, y0, x0 + i * S, y0 + def.h * S]), ...[...range(def.h + 1)].map(j => [x0, y0 + j * S, x0 + def.w * S, y0 + j * S])]) }
+    frame("#6d56d0", 2.5, x0, y0, x0 + def.w * S, y0 + def.h * S)
+    # what the screen shows when the game begins
+    c.setLineDash([8 / z * k, 6 / z * k])
+    frame("#e8590c", 2, -SW / 2, -SH / 2, SW / 2, SH / 2)
+    c.setLineDash([])
+    for i, q in def.walls { if q.seen == false or chosen?.list == "walls" and chosen.i == i { let b = wall_box(q); c.setLineDash([5 / z, 4 / z]); frame(chosen?.list == "walls" and chosen.i == i ? "#e8590c" : "#59637a", 2, b.l, b.b, b.r, b.t); c.setLineDash([]) } }
+    if chosen?.list == "things" { let o = tiles.things.at(chosen.i); if o != nil { let b = tiles.edges_of(o); frame("#e8590c", 2.5, b.l - 3, b.b - 3, b.r + 3, b.t + 3) } }
+    if chosen?.list == "texts" { let t = def.texts.at(chosen.i); if t != nil { let b = text_box(t); frame("#e8590c", 2, b.l, b.b, b.r, b.t) } }
+    if drag?.kind == "box" { frame("#e8590c", 2.5, x0 + Math.min(drag.i, drag.i2) * S, y0 + Math.min(drag.j, drag.j2) * S, x0 + (Math.max(drag.i, drag.i2) + 1) * S, y0 + (Math.max(drag.j, drag.j2) + 1) * S) }
+    if drag?.kind == "wall" { let q = drag.q; if q.form == "line" { line("#e8590c", 4, [...range(q.pts.length - 1)].map(i => [...q.pts[i], ...q.pts[i + 1]])) } else { let b = wall_box(q); frame("#e8590c", 2.5, b.l, b.b, b.r, b.t) } }
+    if hover != nil and drag == nil and ["pencil", "eraser", "rect", "fill", "pick"].includes(now_tool) { let [i, j] = hover; if i >= 0 and j >= 0 and i < def.w and j < def.h { frame("#1f2432", 2, x0 + i * S, y0 + j * S, x0 + (i + 1) * S, y0 + (j + 1) * S) } }
+  }
+  let text_box = t => { let l = str(t.text ?? "").split("\n"); let w = Math.max(...l.map(q => q.length)) * (t.size ?? 24) * 0.58 + 10; let hh = (t.size ?? 24) * 1.2; return {l: t.x - w / 2, r: t.x + w / 2, t: t.y + hh / 2, b: t.y - hh / 2 - (l.length - 1) * hh} }
+
+  # ---------- the pointer ----------
+  let point = e => { let r = cv.getBoundingClientRect(); return [(e.clientX - r.left - r.width / 2) / view.k + view.x, 0 - (e.clientY - r.top - r.height / 2) / view.k + view.y] }
+  let cell = p => [tiles.col(p[0]), tiles.row(p[1])]
+  let set_cell = (i, j, v) => { if i >= 0 and j >= 0 and i < def.w and j < def.h { cells()[j * def.w + i] = v } }
+  let stroke = (a, b, v) => { let n = Math.max(1, Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); for q in 0..n + 1 { set_cell(Math.round(a[0] + (b[0] - a[0]) * q / n), Math.round(a[1] + (b[1] - a[1]) * q / n), v) } }
+  let pour = (i, j, v) => {
+    let l = cells()
+    if i < 0 or j < 0 or i >= def.w or j >= def.h { return nil }
+    let was = l[j * def.w + i]
+    if was == v { return nil }
+    let list = [[i, j]]
+    while list.length > 0 { let [x, y] = list.pop(); if x < 0 or y < 0 or x >= def.w or y >= def.h or l[y * def.w + x] != was { continue }; l[y * def.w + x] = v; list.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]) }
+  }
+  let find_at = p => {
+    let t = def.texts.findLastIndex(q => { let b = text_box(q); return p[0] >= b.l and p[0] <= b.r and p[1] >= b.b and p[1] <= b.t })
+    if t >= 0 { return {list: "texts", i: t} }
+    let o = tiles.things.findLastIndex(q => tiles.over(q, p[0], p[1]))
+    if o >= 0 { return {list: "things", i: o} }
+    let w = def.walls.findLastIndex(q => in_wall(q.form == "line" ? {...q, w: Math.max(14 / view.k, q.w ?? 8)} : q, p[0], p[1]))
+    return w >= 0 ? {list: "walls", i: w} : nil
+  }
+  let choose = q => { chosen = q; if q != nil { tab = "chosen" } else if tab == "chosen" { tab = "pieces" }; draw_side(); draw() }
+  let half = v => Math.round(v / (def.size / 2)) * (def.size / 2)
+  cv.addEventListener("contextmenu", e => e.preventDefault())
+  cv.addEventListener("pointerdown", e => {
+    e.preventDefault()
+    cv.focus()
+    try { cv.setPointerCapture(e.pointerId) } catch x { x }
+    let p = point(e)
+    let q = cell(p)
+    if e.button > 0 or now_tool == "hand" or held_space { drag = {kind: "pan", x: e.clientX, y: e.clientY}; return nil }
+    match now_tool {
+      "pencil" => { keep_step(); drag = {kind: "paint", v: brush, at: q}; set_cell(q[0], q[1], brush) }
+      "eraser" => { keep_step(); drag = {kind: "paint", v: 0, at: q}; set_cell(q[0], q[1], 0) }
+      "rect" => { drag = {kind: "box", i: q[0], j: q[1], i2: q[0], j2: q[1]} }
+      "fill" => { keep_step(); pour(q[0], q[1], brush) }
+      "pick" => { for l in def.layers { let c = l.cells.at(q[1] * def.w + q[0]) ?? 0; if q[0] >= 0 and q[0] < def.w and q[1] >= 0 and c != 0 { brush = c } }; use_tool("pencil"); tab = "pieces"; draw_side() }
+      "thing" => { keep_step(); def.things.push({name: names_of(pic), pic: pic, x: half(p[0]), y: half(p[1]), solid: pic == "lift", kind: ["saw", "bar", "bomb"].includes(pic) ? "danger" : nil, acts: []}); load(); use_tool("select"); choose({list: "things", i: def.things.length - 1}) }
+      "text" => { keep_step(); def.texts.push({name: "{say("text")} {def.texts.length + 1}", text: say("hello"), x: Math.round(p[0]), y: Math.round(p[1]), size: 32, color: "#ffffff", font: "round"}); load(); use_tool("select"); choose({list: "texts", i: def.texts.length - 1}) }
+      "wall" => { drag = {kind: "wall", from: p, q: form == "line" or form == "free" ? {form: "line", pts: [p.map(Math.round), p.map(Math.round)], w: 8} : {form: form, x: p[0], y: p[1], w: 1, h: 1}} }
+      _ => {
+        let f = find_at(p)
+        choose(f)
+        if f != nil { let o = def[f.list][f.i]; drag = {kind: "move", o: o, x: p[0], y: p[1], was: clone(o), kept: false} }
+      }
+    }
+    if ["pencil", "eraser", "fill"].includes(now_tool) { load() }
+    draw()
+  })
+  cv.addEventListener("pointermove", e => {
+    let p = point(e)
+    let q = cell(p)
+    hover = q
+    where.textContent = "x {Math.round(p[0])}  y {Math.round(p[1])}"
+    if drag == nil { draw(); return nil }
+    match drag.kind {
+      "pan" => { view.x -= (e.clientX - drag.x) / view.k; view.y += (e.clientY - drag.y) / view.k; drag.x = e.clientX; drag.y = e.clientY }
+      "paint" => { if q[0] != drag.at[0] or q[1] != drag.at[1] { stroke(drag.at, q, drag.v); drag.at = q; load() } }
+      "box" => { drag.i2 = q[0]; drag.j2 = q[1] }
+      "wall" => {
+        let f = drag.from
+        if drag.q.form == "line" { if form == "free" { let last = drag.q.pts.at(-1); if Math.hypot(last[0] - p[0], last[1] - p[1]) > 7 { drag.q.pts.push(p.map(Math.round)) } } else { drag.q.pts[1] = p.map(Math.round) } } else { drag.q.x = (f[0] + p[0]) / 2; drag.q.y = (f[1] + p[1]) / 2; drag.q.w = Math.abs(p[0] - f[0]); drag.q.h = Math.abs(p[1] - f[1]) }
+      }
+      "move" => {
+        if not drag.kept { drag.kept = true; keep_step(); drag.o = def[chosen.list][chosen.i] }
+        let [dx, dy] = [p[0] - drag.x, p[1] - drag.y]
+        let near = v => e.altKey ? Math.round(v) : Math.round(v / 4) * 4
+        if drag.o.pts != nil { drag.o.pts = drag.was.pts.map(t => [near(t[0] + dx), near(t[1] + dy)]) } else { drag.o.x = near(drag.was.x + dx); drag.o.y = near(drag.was.y + dy) }
+        load()
+      }
+      _ => { }
+    }
+    draw()
+  })
+  let let_go = () => {
+    let d = drag
+    drag = nil
+    if d?.kind == "box" { keep_step(); for j in Math.min(d.j, d.j2)..Math.max(d.j, d.j2) + 1 { for i in Math.min(d.i, d.i2)..Math.max(d.i, d.i2) + 1 { set_cell(i, j, brush) } }; load() }
+    if d?.kind == "wall" {
+      let b = wall_box(d.q)
+      if Math.max(b.r - b.l, b.t - b.b) > 10 { keep_step(); for k in ["x", "y", "w", "h"] { if d.q[k] != nil { d.q[k] = Math.max(k == "w" or k == "h" ? 4 : -1e6, Math.round(d.q[k])) } }; def.walls.push(d.q); load(); use_tool("select"); choose({list: "walls", i: def.walls.length - 1}) }
+    }
+    if d?.kind == "move" and d.kept { draw_side() }
+    draw()
+  }
+  cv.addEventListener("pointerup", let_go)
+  cv.addEventListener("pointercancel", let_go)
+  cv.addEventListener("pointerleave", () => { hover = nil; draw() })
+  let zoom_at = (by, p) => { let k = clamp(view.k * by, 0.05, 8); view.x = p[0] - (p[0] - view.x) * view.k / k; view.y = p[1] - (p[1] - view.y) * view.k / k; view.k = k; draw() }
+  cv.addEventListener("wheel", e => { e.preventDefault(); zoom_at(Math.exp(0 - e.deltaY * 0.0014), point(e)) }, {passive: false})
+  var held_space = false
+  let erase = () => { if chosen != nil { keep_step(); def[chosen.list].splice(chosen.i, 1); load(); choose(nil) } }
+  let twin = () => { if chosen != nil { keep_step(); let o = clone(def[chosen.list][chosen.i]); if o.pts != nil { o.pts = o.pts.map(p => [p[0] + 20, p[1] - 20]) } else { o.x += 24; o.y -= 24 }; def[chosen.list].push(o); load(); choose({list: chosen.list, i: def[chosen.list].length - 1}) } }
+  cv.addEventListener("keydown", e => {
+    let k = e.key.toLowerCase()
+    if k == " " { held_space = true; e.preventDefault(); return nil }
+    if (e.ctrlKey or e.metaKey) and k == "z" { e.preventDefault(); e.stopPropagation(); if e.shiftKey { turn_back(next, past) } else { turn_back(past, next) }; return nil }
+    if (e.ctrlKey or e.metaKey) and k == "y" { e.preventDefault(); e.stopPropagation(); turn_back(next, past); return nil }
+    if (e.ctrlKey or e.metaKey) and k == "d" { e.preventDefault(); twin(); return nil }
+    if k == "delete" or k == "backspace" { e.preventDefault(); e.stopPropagation(); erase(); return nil }
+    let step = {arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1]}[k]
+    if step != nil {
+      e.preventDefault()
+      let o = chosen == nil ? nil : def[chosen.list][chosen.i]
+      if o == nil { view.x += step[0] * 40 / view.k; view.y += step[1] * 40 / view.k; draw() } else { keep_step(); let q = def[chosen.list][chosen.i]; if q.pts != nil { q.pts = q.pts.map(p => [p[0] + step[0], p[1] + step[1]]) } else { q.x += step[0]; q.y += step[1] }; load() }
+    }
+  })
+  cv.addEventListener("keyup", e => { if e.key == " " { held_space = false } })
+  let see_all = () => { let r = box.getBoundingClientRect(); let b = tiles.bounds(); view.k = clamp(Math.min(r.width / (b.r - b.l + 40), r.height / (b.t - b.b + 40)), 0.05, 4); view.x = (b.l + b.r) / 2; view.y = (b.b + b.t) / 2; draw() }
+
+  # ---------- tools ----------
+  let TOOLS = [["pencil", "brush"], ["eraser", "ink_eraser"], ["rect", "rectangle"], ["fill", "format_color_fill"], ["pick", "colorize"], ["select", "arrow_selector_tool"], ["thing", "category"], ["wall", "fence"], ["text", "title"], ["hand", "pan_tool"]]
+  let use_tool = t => {
+    now_tool = t
+    if t != "select" and chosen != nil { chosen = nil; if tab == "chosen" { tab = "pieces" } }
+    for b in tools.children { press(b, b.dataset.tool == t) }
+    cv.style.cursor = {hand: "grab", select: "default"}[t] ?? "crosshair"
+    if ["thing", "wall"].includes(t) { tab = t } else if ["pencil", "rect", "fill"].includes(t) { tab = "pieces" }
+    draw_side()
+    draw()
+  }
+  for t in TOOLS { let b = tool(say(t[0]), t[1], () => use_tool(t[0])); b.dataset.tool = t[0]; tools.append(b) }
+
+  # ---------- the side ----------
+  let names_of = p => { let f = FORMS2[p]; if f != nil { return part(f[2]) }; let q = tiles.named(p); return q != nil ? q.names[L] : str(app.p.actors.find(a => a.id == p)?.name ?? p) }
+  let chip = (p, on, run) => {
+    let c = new_canvas(40, 40)
+    let g = c.getContext("2d")
+    if is_int(p) or is_float(p) { let q = tiles.piece(p); if q != nil { g.drawImage(piece_pic(q, 40), 0, 0) } }
+    else if FORMS2[p] != nil { let f = FORMS2[p]; let k = 38 / Math.max(f[0], f[1]); g.drawImage(form_pic(p, k), 20 - f[0] * k / 2, 20 - f[1] * k / 2, f[0] * k, f[1] * k) }
+    else { let a = app.p.actors.find(q => q.name == p); let q = a == nil ? nil : ghost(a); if q != nil { let k = 36 / Math.max(q.box.w, q.box.h); let o = q.pic(k); g.drawImage(o.cv, 20 - q.box.w * k / 2, 20 - q.box.h * k / 2, o.cv.width / o.z * k, o.cv.height / o.z * k) } else { let t = tiles.named(p); if t != nil { g.drawImage(piece_pic(t, 40), 0, 0) } } }
+    let label = is_str(p) ? names_of(p) : tiles.piece(p)?.names[L] ?? ""
+    let b = h("button", {type: "button", title: label, "aria-label": label}, c)
+    press(b, on)
+    b.addEventListener("click", () => { for x in b.parentElement.children { press(x, false) }; press(b, true); run() })
+    return b
+  }
+  let set_piece = i => { brush = i; if not ["pencil", "rect", "fill"].includes(now_tool) { use_tool("pencil") } else { draw_side() } }
+  let kind_list = () => [["plain", say("plain")], ...KINDS.filter(k => not ["lava", "ice"].includes(k[0])).map(k => [k[0], part(k[1])])]
+  let own_id = () => Math.max(OWN - 1, ...def.own.map(p => p.id)) + 1
+  let pixel_box = p => {
+    let n = p.n ?? 16
+    let c = h("canvas", {class: "d3-dots", width: str(n), height: str(n), style: "image-rendering:pixelated"})
+    let g = c.getContext("2d")
+    g.putImageData(points_in(p.pix, n), 0, 0)
+    let color = h("input", {type: "color", value: "#5bb648", "aria-label": say("color")})
+    let rub = h("input", {type: "checkbox"})
+    let dot = e => { let r = c.getBoundingClientRect(); let [x, y] = [Math.floor((e.clientX - r.left) / r.width * n), Math.floor((e.clientY - r.top) / r.height * n)]; if rub.checked { g.clearRect(x, y, 1, 1) } else { g.fillStyle = color.value; g.fillRect(x, y, 1, 1) } }
+    let kept = {on: false}
+    c.addEventListener("pointerdown", e => { e.preventDefault(); if not kept.on { kept.on = true; keep_step(); }; try { c.setPointerCapture(e.pointerId) } catch x { x }; dot(e) })
+    c.addEventListener("pointermove", e => { if e.buttons > 0 { dot(e) } })
+    c.addEventListener("pointerup", () => { let q = def.own.find(o => o.id == p.id); q.pix = points_out(g.getImageData(0, 0, n, n).data); q.rev = (q.rev ?? 0) + 1; kept.on = false; load() })
+    return [c, row(say("color"), color), h("label", {class: "d3-row d3-check"}, h("span", {}, say("rubber")), rub)]
+  }
+  let new_piece = () => {
+    keep_step()
+    let c = new_canvas(16, 16).getContext("2d")
+    let from = tiles.piece(brush)
+    if from != nil { c.drawImage(piece_pic(from, 16), 0, 0) }
+    let id = own_id()
+    def.own.push({id: id, name: "{say("piece")} {def.own.length + 1}", kind: from?.kind ?? "solid", n: 16, pix: points_out(c.getImageData(0, 0, 16, 16).data), rev: 1})
+    load()
+    set_piece(id)
+  }
+  var cut = 16
+  let from_picture = () => {
+    let f = h("input", {type: "file", accept: "image/png,image/jpeg,image/webp,image/gif", hidden: ""})
+    f.addEventListener("change", async fn() {
+      let file = f.files.at?.(0) ?? f.files[0]
+      if file == nil { return nil }
+      let bit = await window.createImageBitmap(file)
+      keep_step()
+      let n = Math.min(32, cut)
+      var many = 0
+      for y in 0..Math.floor(bit.height / cut) { for x in 0..Math.floor(bit.width / cut) {
+        if many >= 120 { break }
+        let c = new_canvas(n, n).getContext("2d")
+        c.imageSmoothingEnabled = cut > n
+        c.drawImage(bit, x * cut, y * cut, cut, cut, 0, 0, n, n)
+        let d = c.getImageData(0, 0, n, n).data
+        var full = 0
+        for i in 0..n * n { if d[i * 4 + 3] > 20 { full += 1 } }
+        if full == 0 { continue }
+        many += 1
+        def.own.push({id: own_id(), name: "{file.name.replace(RegExp("\\.[a-z]+$", "i"), "").slice(0, 20)} {many}", kind: "solid", n: n, pix: points_out(d), rev: 1})
+      } }
+      load()
+      if many > 0 { set_piece(def.own.at(-1).id) }
+    })
+    f.click()
+  }
+  let pieces_tab = () => {
+    let mine = def.own.find(p => p.id == brush)
+    return [
+      h("div", {class: "d3-pal"}, ...PIECES.filter(p => p != nil).map(p => chip(p.id, brush == p.id, () => set_piece(p.id))), ...def.own.map(p => chip(p.id, brush == p.id, () => set_piece(p.id)))),
+      h("p", {}, h("b", {}, tiles.piece(brush)?.names[L] ?? "")),
+      h("div", {class: "d3-bar"}, button(say("own"), "edit", new_piece), button(say("from_pic"), "add_photo_alternate", from_picture)), choice_field(say("cut"), cut, [8, 16, 24, 32, 48, 64, 128].map(n => [n, str(n)]), v => { cut = Number(v) }),
+      ...(mine == nil ? [] : [h("h3", {}, say("change")), text_field(say("name"), mine.name, v => { dirty = true; mine.name = v; tiles.memo = {} }), choice_field(say("kind"), mine.kind, kind_list(), v => { keep_step(); def.own.find(p => p.id == mine.id).kind = v; load() }), ...pixel_box(mine), button(say("remove"), "delete", () => { keep_step(); def.own = def.own.filter(p => p.id != mine.id); for l in def.layers { l.cells = l.cells.map(c => c == mine.id ? 0 : c) }; brush = 1; load(); draw_side() })]),
+    ]
+  }
+  let layers_tab = () => {
+    let l = def.layers[at_layer]
+    let set_ = (k, v) => { keep_step(); def.layers[at_layer][k] = v; load() }
+    let move = by => { let to = at_layer + by; if to >= 0 and to < def.layers.length { keep_step(); let q = def.layers.splice(at_layer, 1)[0]; def.layers.splice(to, 0, q); at_layer = to; load(); draw_side() } }
+    return [
+      h("div", {class: "d3-list"}, ...def.layers.map((q, i) => { let b = h("button", {type: "button"}, h("span", {}, q.name), icon(q.shown == false ? "visibility_off" : "visibility", 17)); press(b, i == at_layer); b.addEventListener("click", () => { at_layer = i; draw_side() }); return b }).reverse()),
+      h("div", {class: "d3-bar"}, button(say("new_layer"), "add", () => { if def.layers.length < 12 { keep_step(); var n = def.layers.length + 1; while def.layers.some(q => q.name == str(n)) { n += 1 }; def.layers.push({name: str(n), cells: []}); at_layer = def.layers.length - 1; load(); draw_side() } }), icon_button("arrow_upward", say("up"), () => move(1)), icon_button("arrow_downward", say("down"), () => move(-1)), ...(def.layers.length > 1 ? [icon_button("delete", say("remove"), () => { keep_step(); def.layers.splice(at_layer, 1); at_layer = Math.max(0, at_layer - 1); load(); draw_side() })] : [])),
+      text_field(say("name"), l.name, v => { dirty = true; def.layers[at_layer].name = v }), check_field(say("shown"), l.shown != false, v => { set_("shown", v); draw_side() }), check_field(say("front"), l.front == true, v => set_("front", v)),
+      range_field(say("depth"), l.px ?? 100, 0, 200, v => { dirty = true; def.layers[at_layer].px = v; load() }, {step: 5}), range_field(say("depth_y"), l.py ?? 100, 0, 200, v => { dirty = true; def.layers[at_layer].py = v; load() }, {step: 5}), h("p", {}, say("depth_tip")),
+    ]
+  }
+  let resize = (w, hh) => {
+    keep_step()
+    let old = def.w
+    for l in def.layers { let was = l.cells; l.cells = [...range(w * hh)].map(q => { let [i, j] = [q % w, Math.floor(q / w)]; return i < old and j < def.h ? was.at(j * old + i) ?? 0 : 0 }) }
+    def.w = w
+    def.h = hh
+    load()
+  }
+  let world_tab = () => [
+    number_field(say("cols"), def.w, v => resize(round(v), def.h), {min: 4, max: 600}), number_field(say("rows"), def.h, v => resize(def.w, round(v)), {min: 4, max: 200}), number_field(say("size"), def.size, v => { keep_step(); def.size = round(v); load() }, {min: 12, max: 128}),
+    button(say("left_more"), "keyboard_double_arrow_left", () => { keep_step(); for l in def.layers { let was = l.cells; let w = def.w; l.cells = [...range((w + 10) * def.h)].map(q => { let [i, j] = [q % (w + 10) - 10, Math.floor(q / (w + 10))]; return i < 0 ? 0 : was.at(j * w + i) ?? 0 }) }; def.w += 10; def.ox = (def.ox ?? 0) + 10; load(); see_all(); draw_side() }),
+    check_field(say("endless"), def.endless == true, v => { keep_step(); def.endless = v; load() }),
+    h("h3", {}, say("backs")), h("p", {}, say("back_tip")),
+    ...def.backs.flatMap((b, i) => [choice_field("{i + 1}", b.scene, app.p.scenes.filter(s => s.id != scene.id).map(s => [s.name, s.name]), v => { keep_step(); def.backs[i].scene = v; load() }), range_field(say("speed"), b.speed, 0, 100, v => { dirty = true; def.backs[i].speed = v; load() }, {step: 5}), button(say("remove"), "delete", () => { keep_step(); def.backs.splice(i, 1); load(); draw_side() })]),
+    ...(app.p.scenes.length > 1 and def.backs.length < 4 ? [button(say("add"), "add", () => { keep_step(); def.backs.push({scene: app.p.scenes.find(s => s.id != scene.id).name, speed: 30}); load(); draw_side() })] : []),
+    ...(scene.map != nil ? [button(say("remove_map"), "delete", () => app.ed.ask_yes(say("sure"), say("remove"), () => { scene.map = nil; dirty = false; fresh = true; app.changed({names: true}); win.close() }))] : []),
+  ]
+  let thing_tab = () => {
+    let choice = p => chip(p, pic == p, () => { pic = p; if now_tool != "thing" { use_tool("thing") } })
+    return [h("h3", {}, say("forms")), h("div", {class: "d3-pal"}, ...keys(FORMS2).map(choice), ...["crate", "coin", "gem", "star", "heart", "key", "spring", "tires"].map(choice)), ...(app.p.actors.length > 0 ? [h("h3", {}, say("actors")), h("div", {class: "d3-pal"}, ...app.p.actors.map(a => choice(a.name)))] : [])]
+  }
+  let wall_tab = () => [h("div", {class: "d3-forms"}, ...[["rect", "box"], ["round", "round"], ["line", "line"], ["free", "free"]].map(f => { let b = h("button", {type: "button"}, say(f[1])); press(b, form == f[0]); b.addEventListener("click", () => { form = f[0]; use_tool("wall") }); return b }))]
+  let chosen_tab = () => {
+    let o = chosen == nil ? nil : def[chosen.list].at(chosen.i)
+    if o == nil { return [h("p", {}, say("nothing"))] }
+    # each change is kept as one step when the field loses the focus; the drawing changes at once
+    let put = (k, v) => { dirty = true; def[chosen.list][chosen.i][k] = v; load() }
+    let ends = [h("div", {class: "d3-bar"}, button(say("twin"), "content_copy", twin), button(say("remove"), "delete", erase))]
+    let xy = o.pts != nil ? [] : [h("div", {class: "d3-three", style: "grid-template-columns:1fr 1fr"}, number_field("x", o.x, v => put("x", v)), number_field("y", o.y, v => put("y", v)))]
+    if chosen.list == "walls" { return [...xy, ...(o.form == "line" ? [range_field(say("width"), o.w ?? 8, 2, 60, v => put("w", v))] : [number_field(say("width"), o.w, v => put("w", v), {min: 2}), number_field(say("height"), o.h, v => put("h", v), {min: 2}), range_field(say("turn"), o.a ?? 0, -180, 180, v => put("a", v), {step: 5})]), color_field(say("color"), o.color ?? "#59637a", v => put("color", v)), check_field(say("seen"), o.seen != false, v => put("seen", v)), ...ends] }
+    if chosen.list == "texts" {
+      let area = h("textarea", {rows: "3", maxlength: "400", "aria-label": say("says")})
+      area.value = str(o.text ?? "")
+      area.addEventListener("input", () => put("text", area.value))
+      return [text_field(say("name"), o.name, v => put("name", v)), row(say("says"), area), ...xy, range_field(say("big"), o.size ?? 24, 8, 160, v => put("size", v)), choice_field(say("font"), o.font ?? "round", keys(FONTS).map(f => [f, f]), v => put("font", v)), color_field(say("color"), o.color ?? "#ffffff", v => put("color", v)), check_field(say("fixed"), o.fixed == true, v => put("fixed", v)), ...ends]
+    }
+    let people = [["", say("closest")], ["mouse", say("pointer")], ...app.p.actors.map(a => [a.id, a.name])]
+    let act = i => {
+      let q = o.acts[i]
+      let a = ACTS.find(x => x[0] == q.kind)
+      let off = icon_button("close", say("remove"), () => { keep_step(); def.things[chosen.i].acts.splice(i, 1); load(); draw_side() })
+      let change = (k, v) => { dirty = true; def.things[chosen.i].acts[i][k] = v }
+      return h("div", {class: "d3-way"}, h("header", {}, a == nil ? q.kind : part(a[2]), off), number_field(say("v"), q.v, v => change("v", v)), ...(["move", "hero", "bounce", "watch", "swing_x", "swing_y", "patrol", "patrol_y", "orbit"].includes(q.kind) ? [number_field(say("w"), q.w ?? {move: 90, hero: 430, bounce: 45, watch: 200, swing_x: 2.5, swing_y: 2.5, orbit: 90}[q.kind] ?? 60, v => change("w", v))] : []))
+    }
+    let more = h("select", {class: "cd-line", "aria-label": say("add_act")}, h("option", {value: ""}, say("add_act")), ...ACTS.map(a => h("option", {value: a[0]}, part(a[2]))))
+    more.addEventListener("change", () => { let a = ACTS.find(x => x[0] == more.value); if a != nil { keep_step(); let t = def.things[chosen.i]; t.acts = [...(t.acts ?? []), {kind: a[0], v: a[1]}]; load(); draw_side() } })
+    return [text_field(say("name"), o.name, v => put("name", v)), ...xy, range_field(say("big"), o.size ?? 100, 10, 400, v => put("size", v), {step: 5}), range_field(say("turn"), o.dir ?? 0, -180, 180, v => put("dir", v), {step: 5}), check_field(say("solid"), o.solid == true, v => put("solid", v)), choice_field(say("kind"), o.kind ?? "plain", kind_list(), v => put("kind", v)), choice_field(say("who"), o.who ?? "", people, v => put("who", v)), check_field(say("front"), o.front == true, v => put("front", v)), h("h3", {}, say("acts")), ...[...range((o.acts ?? []).length)].map(act), more, ...ends]
+  }
+  fn draw_side() {
+    let names = {pieces: pieces_tab, thing: thing_tab, wall: wall_tab, layers: layers_tab, world: world_tab, chosen: chosen_tab}
+    let tabs = h("div", {class: "d3-tabs", role: "tablist"}, ...["pieces", "layers", "thing", "wall", "world", "chosen"].map(k => { let b = h("button", {type: "button", role: "tab", "aria-selected": tab == k ? "true" : "false", class: tab == k ? "cd--on" : ""}, say(k)); b.addEventListener("click", () => { tab = k; draw_side() }); return b }))
+    let at = side.dataset.tab == tab ? side.scrollTop : 0
+    side.dataset.tab = tab
+    side.replaceChildren(tabs, ...names[tab]())
+    side.scrollTop = at
+  }
+  let keep = () => {
+    if not dirty or fresh { return nil }
+    dirty = false
+    for l in def.layers { while l.cells.length < def.w * def.h { l.cells.push(0) } }
+    scene.map = clone(def)
+    if not app.p.ext.includes("flat") { app.p.ext.push("flat") }
+    app.changed({names: true})
+  }
+  let bar = h("div", {class: "d3-bar"}, h("b", {}, scene.name), icon_button("undo", say("undo"), () => turn_back(past, next)), icon_button("redo", say("redo"), () => turn_back(next, past)), icon_button("fit_screen", say("all"), () => see_all()), (() => { let b = icon_button("grid_on", say("grid"), () => { lines = not lines; press(b, lines); draw() }); press(b, true); return b })(), h("span", {class: "d3-grow"}))
+  let el = h("div", {class: "d3"}, bar, tools, box, side)
+  load()
+  let watch = new window.ResizeObserver(() => draw())
+  let win = app.ed.dialog(say("title"), el, [], {class: "sd-max d3-win", closed: () => { watch.disconnect(); keep() }})
+  watch.observe(box)
+  use_tool("pencil")
+  requestAnimationFrame(see_all)
+  window.room = {view: view, def: () => def, tiles: tiles, win: win}
+}

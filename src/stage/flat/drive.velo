@@ -1,0 +1,439 @@
+# How actors aim, drive, carry others, look for a way and move in 8 directions.
+let D = 180 / Math.PI
+let norm = d => { let a = (d % 360 + 360) % 360; return a > 180 ? a - 360 : a }
+let num = v => { let n = Number(str(v ?? "").trim().replace(",", ".")); return Number.isFinite(n) ? n : 0 }
+let r2 = v => round(v, 2)
+let way_to = (a, x, y) => Math.atan2(x - a.x, y - a.y) * D
+# every copy of an actor that somebody can see
+let all_of = (g, who, me = nil) => { let m = g.find(who); return m == nil or m.is_stage ? [] : g.actors.filter(a => a.def.id == m.def.id and a.seen() and not Object.is(a, me)) }
+let closest = (g, who, me) => {
+  let l = who == "any" ? g.actors.filter(a => a.seen() and not Object.is(a, me)) : all_of(g, who, me)
+  var best = nil
+  for a in l { let d = Math.hypot(a.x - me.x, a.y - me.y); if best == nil or d < best.d { best = {a: a, d: d} } }
+  return best
+}
+let there = (g, who, me) => who == "mouse" ? g.mouse : (closest(g, who, me)?.a ?? g.find(who))
+pub fn turn_soft(a, to, most) { let d = norm(to - a.dir); a.face(a.dir + clamp(d, 0 - Math.abs(most), Math.abs(most))) }
+
+# What moves by itself between the scripts: actors fixed to others, 8 directions, speeds.
+pub class Motion {
+  fn init(game) {
+    self.game = game
+    self.grid = nil
+  }
+  fn step(dt) {
+    let g = self.game
+    for a in g.actors {
+      if a.eight?.on == true and a.here { a.eight.step(dt) }
+      if a.rover != nil and a.here { a.rover.step(dt) }
+    }
+    # who is fixed goes after the ones that move, and the ones fixed to them after that
+    let hung = g.actors.filter(a => a.tie != nil)
+    let deep = a => { var n = 0; var b = a; while b?.tie != nil and n < 12 { b = b.tie.to; n += 1 }; return n }
+    for a in hung.sort((a, b) => deep(a) - deep(b)) {
+      let t = a.tie
+      if not t.to.here or g.actors.indexOf(t.to) < 0 { a.tie = nil; continue }
+      let p = t.spot == "" ? {x: t.to.x, y: t.to.y} : t.to.spot(t.spot) ?? {x: t.to.x, y: t.to.y}
+      if t.turn { a.face(t.to.dir + t.by) }
+      if a.x != p.x or a.y != p.y { a.go(p.x, p.y) }
+    }
+    for a in g.actors {
+      let l = a.last_at ?? [a.x, a.y]
+      let [vx, vy] = [(a.x - l[0]) / dt, (a.y - l[1]) / dt]
+      a.speed_x = (a.speed_x ?? 0) * 0.4 + vx * 0.6
+      a.speed_y = (a.speed_y ?? 0) * 0.4 + vy * 0.6
+      a.last_at = [a.x, a.y]
+    }
+  }
+  # a copy takes the parts that are fixed to the first one
+  fn copied(from, b) {
+    if from.eight != nil { b.eight = from.eight.twin(b) }
+    if from.hp != nil { b.hp = {...from.hp} }
+    if from.with_parts != true { return nil }
+    b.with_parts = true
+    for p in self.game.actors.filter(q => q.tie != nil and Object.is(q.tie.to, from)) {
+      let q = self.game.copy(p)
+      if q != nil { q.tie = {...p.tie, to: b} }
+    }
+  }
+  fn front(c) {
+    # the bars of life
+    for a in self.game.actors { if a.hp?.bar == true and a.seen() {
+      let e = a.edges()
+      let w = clamp((e.r - e.l) * 0.8, 26, 120)
+      let [x, y] = [(e.l + e.r) / 2 - w / 2, 0 - e.t - 11]
+      let k = clamp(a.hp.v / Math.max(1, a.hp.most), 0, 1)
+      c.fillStyle = "#1c2130"
+      c.beginPath()
+      c.roundRect(x - 1.5, y - 1.5, w + 3, 8, 4)
+      c.fill()
+      if k > 0 {
+        c.fillStyle = a.hp.color != nil ? a.hp.color : k > 0.55 ? "#34c26b" : (k > 0.25 ? "#f2b632" : "#ea4b43")
+        c.beginPath()
+        c.roundRect(x, y, Math.max(4, w * k), 5, 2.5)
+        c.fill()
+      }
+    } }
+  }
+
+  # ---------- looking for a way ----------
+  # A plan of the stage in small squares: which ones have a wall. The plan is made again now and then.
+  fn plan(me) {
+    let g = self.game
+    let S = 12
+    let tiles = g.extras?.tiles
+    let size = tiles != nil and tiles.solid_any() ? [Math.max(g.w, tiles.wide() + 60), Math.max(g.h, tiles.tall() + 60)] : [g.w, g.h]
+    let [W, H] = [Math.ceil(size[0] / S), Math.ceil(size[1] / S)]
+    let walls = g.actors.filter(b => (b.barrier or b.body == "solid") and b.seen() and not Object.is(b, me))
+    let key = "{W}/{H}/{me.def.id}/{Math.round(me.size)}/{tiles?.rev ?? 0}/" + walls.map(b => "{b.def.id}{Math.round(b.x)},{Math.round(b.y)},{Math.round(b.dir)},{b.size}").join(";")
+    if self.grid?.key == key { return self.grid }
+    let full = new Uint8Array(W * H)
+    let [ox, oy] = [0 - W * S / 2, 0 - H * S / 2]
+    for b in walls {
+      let e = b.edges()
+      let touch = b.probe(true)
+      for j in Math.max(0, Math.floor((e.b - oy) / S))..Math.min(H, Math.ceil((e.t - oy) / S)) { for i in Math.max(0, Math.floor((e.l - ox) / S))..Math.min(W, Math.ceil((e.r - ox) / S)) {
+        let [x, y] = [ox + (i + 0.5) * S, oy + (j + 0.5) * S]
+        if touch(x, y) or touch(x - 4, y - 4) or touch(x + 4, y + 4) or touch(x - 4, y + 4) or touch(x + 4, y - 4) { full[j * W + i] = 1 }
+      } }
+    }
+    if tiles != nil and tiles.solid_any() { for j in 0..H { for i in 0..W { if tiles.wall_at(ox + (i + 0.5) * S, oy + (j + 0.5) * S) { full[j * W + i] = 1 } } } }
+    # the body needs room: walls grow by half of it
+    let q = me.edges()
+    let fat = Math.min(5, Math.ceil(Math.max(0, Math.min(q.r - q.l, q.t - q.b) / 2 - S / 2) / S))
+    let out = new Uint8Array(full)
+    if fat > 0 { for j in 0..H { for i in 0..W { if full[j * W + i] == 1 { for b in 0 - fat..fat + 1 { for a in 0 - fat..fat + 1 { let [x, y] = [i + a, j + b]; if x >= 0 and y >= 0 and x < W and y < H and a * a + b * b <= fat * fat + 1 { out[y * W + x] = 1 } } } } } } }
+    self.grid = {key: key, full: out, W: W, H: H, S: S, ox: ox, oy: oy}
+    return self.grid
+  }
+  fn free_near(p, i, j) {
+    if i >= 0 and j >= 0 and i < p.W and j < p.H and p.full[j * p.W + i] == 0 { return [i, j] }
+    for r in 1..7 { for b in 0 - r..r + 1 { for a in 0 - r..r + 1 {
+      let [x, y] = [i + a, j + b]
+      if Math.max(Math.abs(a), Math.abs(b)) == r and x >= 0 and y >= 0 and x < p.W and y < p.H and p.full[y * p.W + x] == 0 { return [x, y] }
+    } } }
+    return nil
+  }
+  # Points from here to there, around the walls. nil when there is no way.
+  fn way(me, x, y) {
+    let p = self.plan(me)
+    let at = (x, y) => self.free_near(p, clamp(Math.floor((x - p.ox) / p.S), 0, p.W - 1), clamp(Math.floor((y - p.oy) / p.S), 0, p.H - 1))
+    let [a, b] = [at(me.x, me.y), at(x, y)]
+    if a == nil or b == nil { return nil }
+    let n = p.W * p.H
+    let cost = new Float32Array(n).fill(1e9)
+    let from = new Int32(n).fill(-1)
+    let [s, e] = [a[1] * p.W + a[0], b[1] * p.W + b[0]]
+    cost[s] = 0
+    # squares by how far they are in all, the closest first
+    let heap = [[0, s]]
+    let up = v => { heap.push(v); var i = heap.length - 1; while i > 0 { let q = (i - 1) >> 1; if heap[q][0] <= heap[i][0] { break }; let t = heap[q]; heap[q] = heap[i]; heap[i] = t; i = q } }
+    let down = () => {
+      let top = heap[0]
+      let last = heap.pop()
+      if heap.length > 0 {
+        heap[0] = last
+        var i = 0
+        loop {
+          var m = i
+          for c in [2 * i + 1, 2 * i + 2] { if c < heap.length and heap[c][0] < heap[m][0] { m = c } }
+          if m == i { break }
+          let t = heap[m]
+          heap[m] = heap[i]
+          heap[i] = t
+          i = m
+        }
+      }
+      return top
+    }
+    let ex = b[0]
+    let ey = b[1]
+    while heap.length > 0 {
+      let [f, k] = down()
+      if k == e { break }
+      let [i, j] = [k % p.W, Math.floor(k / p.W)]
+      if f > cost[k] + Math.hypot(i - ex, j - ey) + 0.001 { continue }
+      for m in [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] {
+        let [x2, y2] = [i + m[0], j + m[1]]
+        if x2 < 0 or y2 < 0 or x2 >= p.W or y2 >= p.H { continue }
+        let q = y2 * p.W + x2
+        if p.full[q] == 1 or m[0] != 0 and m[1] != 0 and (p.full[j * p.W + x2] == 1 or p.full[y2 * p.W + i] == 1) { continue }
+        let c = cost[k] + (m[0] != 0 and m[1] != 0 ? 1.4142 : 1)
+        if c < cost[q] - 0.001 { cost[q] = c; from[q] = k; up([c + Math.hypot(x2 - ex, y2 - ey), q]) }
+      }
+    }
+    if s != e and from[e] < 0 { return nil }
+    let out = [[x, y]]
+    var k = from[e]
+    while k >= 0 and k != s { out.unshift([p.ox + (k % p.W + 0.5) * p.S, p.oy + (Math.floor(k / p.W) + 0.5) * p.S]); k = from[k] }
+    # corners that can be cut go away
+    let clear = (a, b) => {
+      let n2 = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5)
+      for i in 0..n2 + 1 { let t = i / Math.max(1, n2); let c = [Math.floor((a[0] + (b[0] - a[0]) * t - p.ox) / p.S), Math.floor((a[1] + (b[1] - a[1]) * t - p.oy) / p.S)]; if c[0] < 0 or c[1] < 0 or c[0] >= p.W or c[1] >= p.H or p.full[c[1] * p.W + c[0]] == 1 { return false } }
+      return true
+    }
+    let line = [[me.x, me.y]]
+    var i = 0
+    while i < out.length {
+      var far = i
+      while far + 1 < out.length and far - i < 40 and clear(line.at(-1), out[far + 1]) { far += 1 }
+      line.push(out[far])
+      i = far + 1
+    }
+    return line.slice(1)
+  }
+  # Is there a wall between two places?
+  fn hidden(me, x0, y0, x1, y1, but) {
+    let g = self.game
+    let walls = g.actors.filter(b => (b.barrier or b.body == "solid") and b.seen() and not Object.is(b, me) and not Object.is(b, but)).map(b => ({e: b.edges(), p: b.probe(true)}))
+    let tiles = g.extras?.tiles
+    let n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4)
+    for i in 1..n {
+      let [x, y] = [x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]
+      if walls.some(w => x >= w.e.l and x <= w.e.r and y >= w.e.b and y <= w.e.t and w.p(x, y)) or tiles?.wall_at(x, y) == true { return true }
+    }
+    return false
+  }
+}
+let Int32 = globalThis.Int32Array
+pub let motion_of = g => g.extra("motion", () => Motion(g))
+
+# Walks n steps to a place, without passing it.
+fn step_to(a, x, y, n) {
+  let d = Math.hypot(x - a.x, y - a.y)
+  if d < 0.01 or n == 0 { return d }
+  let k = Math.min(1, n / d)
+  a.walk((x - a.x) * k, (y - a.y) * k)
+  return d
+}
+
+# ---------- vehicles, towers and parts: me.ride ----------
+pub class RideTalk {
+  fn init(me) { self.me = me; if me != nil { self.g = me.game; self.a = me.a; self.m = motion_of(me.game) } }
+  fn aim(who, most) { let p = there(self.g, who, self.a); if p != nil { turn_soft(self.a, way_to(self.a, p.x, p.y), num(most)) } }
+  fn aim_at(x, y, most) { turn_soft(self.a, way_to(self.a, num(x), num(y)), num(most)) }
+  fn aim_dir(d, most) { turn_soft(self.a, num(d), num(most)) }
+  fn dir_to(who) { let p = there(self.g, who, self.a); return p == nil ? 0 : r2(way_to(self.a, p.x, p.y)) }
+  fn left(who) { let p = there(self.g, who, self.a); return p == nil ? 0 : r2(norm(way_to(self.a, p.x, p.y) - self.a.dir)) }
+  fn aimed(who, slack) = there(self.g, who, self.a) != nil and Math.abs(self.left(who)) <= num(slack)
+  fn drive(steps, turn) {
+    let a = self.a
+    if num(turn) != 0 { a.face(a.dir + num(turn) * (num(steps) < 0 ? -1 : 1)) }
+    a.walk(Math.sin(a.dir / D) * num(steps), Math.cos(a.dir / D) * num(steps))
+  }
+  fn spot(axis, name, who = "me") { let p = (who == "me" ? self.a : self.g.find(who))?.spot(str(name)); return p == nil ? 0 : r2(p[axis]) }
+  fn has_spot(name) = self.a.spot(str(name)) != nil
+  fn go_spot(name, who) { let p = self.g.find(who)?.spot(str(name)); if p != nil { self.a.go(p.x, p.y) } }
+  # a copy of an actor leaves from my point, looking where I look
+  fn shoot(who, name) {
+    let b = self.g.find(who)
+    if b == nil { return nil }
+    let p = self.a.spot(str(name)) ?? {x: self.a.x, y: self.a.y}
+    let q = self.g.copy(b)
+    if q == nil { return nil }
+    q.x = p.x
+    q.y = p.y
+    q.last_at = nil
+    q.face(self.a.dir)
+    q.by = self.a
+  }
+  fn fix(name, who, turn) { self.tie(self.a, self.g.find(who), str(name), turn == true) }
+  fn fix_other(b, name, who, turn) { let q = self.g.find(b); self.tie(q, who == "me" ? self.a : self.g.find(who), str(name), turn == true) }
+  fn tie(a, to, spot, turn) {
+    if a == nil or to == nil or Object.is(a, to) or a.is_stage or to.is_stage { return nil }
+    # nobody is fixed to somebody that hangs from them
+    var b = to
+    var n = 0
+    while b != nil and n < 30 { if Object.is(b, a) { return nil }; b = b.tie?.to; n += 1 }
+    a.tie = {to: to, spot: spot, turn: turn, by: a.tie != nil and Object.is(a.tie.to, to) ? a.tie.by : norm(a.dir - to.dir)}
+  }
+  fn free(who = "me") { let a = who == "me" ? self.a : self.g.find(who); if a != nil { a.tie = nil } }
+  fn get_fixed() = self.a.tie != nil
+  fn with_parts(on) { self.a.with_parts = on == true }
+  fn near(what, who) {
+    let c = closest(self.g, who, self.a)
+    if c == nil { return what == "far" ? 10000 : 0 }
+    return r2(match str(what) { "x" => c.a.x, "y" => c.a.y, "dir" => way_to(self.a, c.a.x, c.a.y), _ => c.d })
+  }
+  fn count(who) = all_of(self.g, who).length
+  fn radar(who, far, wide) = all_of(self.g, who, self.a).some(b => Math.hypot(b.x - self.a.x, b.y - self.a.y) <= num(far) and Math.abs(norm(way_to(self.a, b.x, b.y) - self.a.dir)) <= num(wide) / 2)
+  # ---------- life ----------
+  fn life(v, most) { self.a.hp = {bar: self.a.hp?.bar ?? false, v: clamp(num(v), 0, max(1, num(most))), most: max(1, num(most))}; self.a.touched() }
+  fn harm(a, n) {
+    if a.hp == nil { a.hp = {v: 100, most: 100, bar: false} }
+    if a.hp.v <= 0 or n <= 0 { return nil }
+    a.hp.v = Math.max(0, a.hp.v - n)
+    a.touched()
+    self.g.tell(a, "hurt")
+    if a.hp.v == 0 { self.g.tell(a, "no_life") }
+  }
+  fn hurt(n) { self.harm(self.a, num(n)) }
+  fn hurt_touched(n, who) { for b in (who == "any" ? self.g.actors.filter(q => q.seen() and not Object.is(q, self.a) and q.hp != nil) : all_of(self.g, who, self.a)) { if self.a.meets(b) { self.harm(b, num(n)) } } }
+  fn heal(n) { let a = self.a; if a.hp == nil { a.hp = {v: 100, most: 100, bar: false} }; a.hp.v = Math.min(a.hp.most, a.hp.v + Math.max(0, num(n))); a.touched() }
+  fn get_hp() = r2(self.a.hp?.v ?? 100)
+  fn bar(on) { let a = self.a; if a.hp == nil { a.hp = {v: 100, most: 100, bar: false} }; a.hp.bar = on == true; a.touched() }
+}
+
+# ---------- actors that think: me.smart ----------
+pub class SmartTalk {
+  fn init(me) { self.me = me; if me != nil { self.g = me.game; self.a = me.a; self.m = motion_of(me.game) } }
+  fn who(w) = w == "me" ? self.a : there(self.g, w, self.a)
+  fn speed(what, who) {
+    let b = self.who(who)
+    if b == nil { return 0 }
+    let [x, y] = [b.speed_x ?? 0, b.speed_y ?? 0]
+    return r2(match str(what) { "x" => x, "y" => y, _ => Math.hypot(x, y) })
+  }
+  fn moving(who) = self.speed("all", who) > 4
+  fn way(who) { let b = self.who(who); return b == nil or Math.hypot(b.speed_x ?? 0, b.speed_y ?? 0) < 1 ? b?.dir ?? 0 : r2(Math.atan2(b.speed_x, b.speed_y) * D) }
+  # where somebody will be after some seconds, if they go on like this
+  fn ahead(what, who, secs) { let b = self.who(who); return b == nil ? 0 : r2(what == "x" ? b.x + (b.speed_x ?? 0) * num(secs) : b.y + (b.speed_y ?? 0) * num(secs)) }
+  fn go_to(who, n) { let p = self.who(who); if p != nil { self.a.face(way_to(self.a, p.x, p.y)); step_to(self.a, p.x, p.y, num(n)) } }
+  fn flee(who, n) {
+    let p = self.who(who)
+    if p == nil { return nil }
+    let a = self.a
+    let w = self.g.w / 2 - 12
+    let hh = self.g.h / 2 - 12
+    # the best way out: away from who comes, but not into the edge or into a wall
+    var best = nil
+    for d in [0, 25, -25, 50, -50, 80, -80, 115, -115] {
+      let to = way_to(p, a.x, a.y) + d
+      let [x, y] = [a.x + Math.sin(to / D) * 46, a.y + Math.cos(to / D) * 46]
+      let out = Math.max(0, Math.abs(x) - w) + Math.max(0, Math.abs(y) - hh) + (self.m.hidden(a, a.x, a.y, x, y, nil) ? 60 : 0)
+      let score = Math.hypot(clamp(x, -w, w) - p.x, clamp(y, -hh, hh) - p.y) - out * 2 - Math.abs(d) * 0.05
+      if best == nil or score > best[0] { best = [score, to] }
+    }
+    a.face(best[1])
+    a.walk(clamp(a.x + Math.sin(best[1] / D) * num(n), -w, w) - a.x, clamp(a.y + Math.cos(best[1] / D) * num(n), -hh, hh) - a.y)
+  }
+  fn dir_to(who) { let p = self.who(who); return p == nil ? 0 : r2(way_to(self.a, p.x, p.y)) }
+  fn get_nearest() = closest(self.g, "any", self.a)?.a.def.name ?? ""
+  fn path_to(x, y, n) {
+    let a = self.a
+    let [tx, ty] = [num(x), num(y)]
+    let t = a.trail
+    if t == nil or Math.hypot(t.x - tx, t.y - ty) > 14 or self.g.time - t.at > 0.6 or t.list.length == 0 {
+      a.trail = {x: tx, y: ty, at: self.g.time, list: self.m.way(a, tx, ty) ?? []}
+    }
+    let list = a.trail.list
+    var left = num(n)
+    while list.length > 0 and left > 0.01 {
+      let d = Math.hypot(list[0][0] - a.x, list[0][1] - a.y)
+      if d > 0.5 { a.face(way_to(a, list[0][0], list[0][1])) }
+      let [x0, y0] = [a.x, a.y]
+      step_to(a, list[0][0], list[0][1], left)
+      let gone = Math.hypot(a.x - x0, a.y - y0)
+      left -= Math.max(gone, 0.01)
+      if Math.hypot(list[0][0] - a.x, list[0][1] - a.y) < 1 { list.shift() } else if gone < 0.05 { a.trail = nil; break }
+    }
+  }
+  fn path(who, n) { let p = self.who(who); if p != nil { self.path_to(p.x, p.y, n) } }
+  fn has_path(who) { let p = self.who(who); return p != nil and self.m.way(self.a, p.x, p.y) != nil }
+  fn sees(who, far, wide) {
+    let a = self.a
+    let l = who == "mouse" ? [self.g.mouse] : all_of(self.g, who, a)
+    return l.some(b => Math.hypot(b.x - a.x, b.y - a.y) <= num(far) and Math.abs(norm(way_to(a, b.x, b.y) - a.dir)) <= num(wide) / 2 and not self.m.hidden(a, a.x, a.y, b.x, b.y, b))
+  }
+  fn wander(n) {
+    let a = self.a
+    let w = a.wild ?? {end: 0, turn: 0}
+    if self.g.time > w.end { a.wild = {end: self.g.time + 0.5 + Math.random() * 1.4, turn: (Math.random() - 0.5) * 9} }
+    a.face(a.dir + (a.wild?.turn ?? 0))
+    let [x0, y0] = [a.x, a.y]
+    a.walk(Math.sin(a.dir / D) * num(n), Math.cos(a.dir / D) * num(n))
+    let e = a.edges()
+    let out = e.l < -self.g.w / 2 or e.r > self.g.w / 2 or e.b < -self.g.h / 2 or e.t > self.g.h / 2
+    if out or Math.hypot(a.x - x0, a.y - y0) < Math.abs(num(n)) * 0.5 or self.g.extras?.tiles?.wall_at(a.x, a.y) == true { a.go(x0, y0); a.face(a.dir + 90 + Math.random() * 100) }
+  }
+  fn patrol(x1, y1, x2, y2, n) {
+    let a = self.a
+    let [x, y] = a.back_way == true ? [num(x1), num(y1)] : [num(x2), num(y2)]
+    a.face(way_to(a, x, y))
+    if step_to(a, x, y, num(n)) <= num(n) + 0.5 { a.back_way = a.back_way != true }
+  }
+}
+
+# ---------- 8 directions: me.eight ----------
+let SIDES = [["up", 0, 1], ["down", 0, -1], ["left", -1, 0], ["right", 1, 0]]
+let LETTERS = {up: "w", down: "s", left: "a", right: "d"}
+class Eight {
+  fn init(a, game) {
+    self.a = a
+    self.game = game
+    self.on = false
+    self.top = 200.0
+    self.push = 900.0
+    self.slow = 1000.0
+    self.ways = "8"
+    self.turns = "no"
+    self.keys = "both"
+    self.edge = true
+    self.deaf = false
+    self.vx = 0.0
+    self.vy = 0.0
+    self.asked = set()
+  }
+  fn twin(b) { let e = Eight(b, self.game); for k in ["on", "top", "push", "slow", "ways", "turns", "keys", "edge", "deaf"] { e[k] = self[k] }; return e }
+  fn step(dt) {
+    let g = self.game
+    let a = self.a
+    var [x, y] = [0, 0]
+    for s in SIDES {
+      let hit = self.asked.has(s[0]) or not self.deaf and (self.keys != "letters" and self.keys != "none" and g.key_down(s[0]) or self.keys != "arrows" and self.keys != "none" and g.key_down(LETTERS[s[0]]))
+      if hit { x += s[1]; y += s[2] }
+    }
+    self.asked.clear()
+    if self.ways == "side" { y = 0 } else if self.ways == "up" { x = 0 } else if self.ways == "4" and x != 0 and y != 0 { if Math.abs(self.vx) > Math.abs(self.vy) { y = 0 } else { x = 0 } }
+    let l = Math.hypot(x, y)
+    if l > 0 { x /= l; y /= l }
+    let near = (v, to, by) => v + clamp(to - v, 0 - by, by)
+    let v0 = Math.hypot(self.vx, self.vy)
+    let by = (l > 0 ? self.push : self.slow) * dt
+    if l > 0 {
+      # turning to the other side brakes and pushes at the same time
+      self.vx = near(self.vx, x * self.top, by * (x == 0 or self.vx * x < 0 ? 1 + self.slow / Math.max(1, self.push) : 1))
+      self.vy = near(self.vy, y * self.top, by * (y == 0 or self.vy * y < 0 ? 1 + self.slow / Math.max(1, self.push) : 1))
+    } else if v0 > 0 {
+      let k = Math.max(0, v0 - by) / v0
+      self.vx *= k
+      self.vy *= k
+    }
+    let v = Math.hypot(self.vx, self.vy)
+    if v > self.top { self.vx *= self.top / v; self.vy *= self.top / v }
+    if v < 0.01 { return nil }
+    let [x0, y0] = [a.x, a.y]
+    let [dx, dy] = [self.vx * dt, self.vy * dt]
+    let tiles = g.extras?.tiles
+    a.walk(dx, dy)
+    if self.edge { a.keep_inside() }
+    let bump = Math.abs(a.x - x0) < Math.abs(dx) * 0.4 and Math.abs(dx) > 0.3 or Math.abs(a.y - y0) < Math.abs(dy) * 0.4 and Math.abs(dy) > 0.3
+    if Math.abs(a.x - x0) < Math.abs(dx) * 0.4 { self.vx = 0.0 }
+    if Math.abs(a.y - y0) < Math.abs(dy) * 0.4 { self.vy = 0.0 }
+    if bump and self.bumped != true { g.tell(a, "bump") }
+    self.bumped = bump
+    if self.turns == "no" or l == 0 { return nil }
+    let to = Math.atan2(self.vx, self.vy) * D
+    if self.turns == "soft" { turn_soft(a, to, 540 * dt) } else if self.turns == "45" { a.face(Math.round(to / 45) * 45) } else if self.turns == "flip" { if x != 0 { a.spin = "flip"; a.face(x > 0 ? 90 : -90) } }
+  }
+}
+pub class EightTalk {
+  fn init(me) { self.me = me }
+  fn get_e() { let a = self.me.a; if a.eight == nil { a.eight = Eight(a, self.me.game); motion_of(self.me.game) }; return a.eight }
+  fn start(on) { self.e.on = on == true; if on != true { self.stop() } }
+  fn speeds(top, push, slow) { let e = self.e; e.top = Math.max(0, num(top)); e.push = Math.max(1, num(push)); e.slow = Math.max(1, num(slow)); e.on = true }
+  fn set(what, v) { let e = self.e; if ["top", "push", "slow"].includes(what) { e[what] = Math.max(what == "top" ? 0 : 1, num(v)) } }
+  fn ways(w) { self.e.ways = str(w) }
+  fn turns(w) { self.e.turns = str(w) }
+  fn keys(w) { self.e.keys = str(w) }
+  fn press(w) { self.e.asked.add(str(w)); self.e.on = true }
+  fn ignore(on) { self.e.deaf = on == true }
+  fn stop() { self.e.vx = 0.0; self.e.vy = 0.0 }
+  fn back() { self.e.vx *= -1; self.e.vy *= -1 }
+  fn vector(axis, v) { self.e[axis == "x" ? "vx" : "vy"] = num(v) }
+  fn edge(on) { self.e.edge = on == true }
+  fn get_speed() = r2(Math.hypot(self.e.vx, self.e.vy))
+  fn get_way() = r2(Math.atan2(self.e.vx, self.e.vy) * D)
+  fn get(what) = r2(self.e[{x: "vx", y: "vy"}[what] ?? what] ?? 0)
+  fn get_moving() = Math.hypot(self.e.vx, self.e.vy) > 1
+}

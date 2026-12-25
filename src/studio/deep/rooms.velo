@@ -1,10 +1,12 @@
-# The rooms of three dimensions, by the drawer that opens each one.
+# The rooms of the worlds, by the drawer that opens each one.
 use "./world_room" { world_room }
+use "./map_room" { map_room }
 use "./model_room" { model_room }
 use "./robot_room" { robot_room }
 use "./city_room" { city_room }
 
 pub fn open_room(app, kind) {
+  if kind == "flat" { return map_room(app, app.scene()) }
   if kind == "folk" { return model_room(app, app.now().model) }
   if kind == "bot" { return robot_room(app, app.now().model) }
   if kind == "town" { return city_room(app, app.scene().world?.city?.id) }

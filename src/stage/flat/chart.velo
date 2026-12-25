@@ -1,0 +1,451 @@
+# Charts: an actor becomes a drawing of numbers. It is a costume that is painted again when the numbers change.
+let D = Math.PI / 180
+pub let CHARTS = [["bars", "columns|colunas|columnas"], ["lying", "bars|barras deitadas|barras acostadas"], ["stacked", "stacked columns|colunas empilhadas|columnas apiladas"], ["lines", "lines|linhas|líneas"], ["soft", "soft line|linha suave|línea suave"], ["area", "area|área|área"], ["pie", "pie|pizza|pastel"], ["ring", "ring|rosca|anillo"], ["polar", "polar area|área polar|área polar"], ["radar", "radar|radar|radar"], ["dots", "dots|dispersão (pontos)|puntos"], ["gauge", "gauge|medidor (velocímetro)|medidor"], ["funnel", "funnel|funil|embudo"]]
+let COLORS = ["#4f63d2", "#e8890c", "#12966f", "#d8413a", "#0891b2", "#c23a86", "#7c4fd0", "#6a9a12"]
+let NIGHT = ["#8b9bff", "#ffc14d", "#3ddba0", "#ff7d73", "#3bd3ee", "#ff86c3", "#b49bff", "#b2e34c"]
+pub let THEMES = {
+  light: {names: "light|claro|claro", back: "#ffffff", line: "#dfe3ea", text: "#1f2937", soft: "#667085", colors: COLORS}, dark: {names: "dark|escuro|oscuro", back: "#151b28", line: "#354055", text: "#f4f6fb", soft: "#9aa6bb", colors: NIGHT},
+  neon: {names: "neon|neon|neón", back: "#0a0a1c", line: "#2b2560", text: "#f3f0ff", soft: "#a7b0ff", colors: ["#22d3ee", "#f58bff", "#a8ef3a", "#ffe14d", "#ff6f86", "#62a8ff", "#c58bff", "#2fe0c4"], glow: true}, pastel: {names: "pastel|pastel|pastel", back: "#fffaf2", line: "#efe3d2", text: "#4b443c", soft: "#978d80", colors: ["#94a6f5", "#f6c25e", "#7fd8a0", "#f29a98", "#6fd3e2", "#eda0cc", "#baa5f2", "#b4dd74"]},
+  sea: {names: "ocean|oceano|océano", back: "#0b2b3c", line: "#1b556b", text: "#eafcff", soft: "#74d6ea", colors: ["#41bff5", "#36d6bd", "#fbe08a", "#fb9a4b", "#a996fb", "#5fe08a", "#f285bd", "#dfe7ef"]}, clear: {names: "without a background|transparente|transparente", back: nil, line: "#cbd2dc", text: "#1f2937", soft: "#667085", colors: COLORS},
+}
+let number = v => { let n = Number(str(v ?? "").trim().replace(",", ".")); return Number.isFinite(n) ? n : 0 }
+# a list, or a text as "3, 5, 8"
+pub fn many(v) = is_list(v) ? v.slice() : (is_map(v) ? values(v) : (str(v ?? "").trim() == "" ? [] : str(v).split(str(v).includes(";") ? ";" : ",").map(x => x.trim())))
+
+pub class Chart {
+  fn init(actor) {
+    self.a = actor
+    self.kind = "bars"
+    self.title = ""
+    self.names = []
+    self.rows = []            # {name, list, color}
+    self.theme = "light"
+    self.unit = ""
+    self.range = nil
+    self.last = 0             # show only the last ones
+    self.on = {legend: true, values: true, grid: true, moving: true, points: true}
+    self.pics = new Map()
+    self.shown = []           # the numbers on their way to the new ones
+    self.size(260, 180)
+  }
+  fn size(w, hh) {
+    self.w = clamp(w, 40, 1600)
+    self.h = clamp(hh, 30, 1200)
+    self.box = {x: -self.w / 2, y: -self.h / 2, w: self.w, h: self.h}
+    self.outline = [[-self.w / 2, -self.h / 2], [self.w / 2, -self.h / 2], [self.w / 2, self.h / 2], [-self.w / 2, self.h / 2]]
+    self.fresh()
+  }
+  fn fresh() {
+    self.pics.clear()
+    self.a.changed(true)
+  }
+  fn touches(x, y) = self.solid(x, y)
+  fn solid(x, y) = Math.abs(x) <= self.w / 2 and Math.abs(y) <= self.h / 2
+  fn row(name) {
+    let n = str(name ?? "").trim()
+    if n == "" and self.rows.length > 0 { return self.rows[0] }
+    let had = self.rows.find(r => r.name == n)
+    if had != nil { return had }
+    if self.rows.length >= 24 { return self.rows[0] }
+    let r = {name: n, list: [], color: nil}
+    self.rows.push(r)
+    return r
+  }
+  fn cut(l) = self.last > 0 ? l.slice(-self.last) : l
+  fn add(v, name, series) {
+    let r = self.row(series)
+    r.list.push(number(v))
+    let n = str(name ?? "")
+    if n != "" or self.names.length < r.list.length { while self.names.length < r.list.length - 1 { self.names.push("") }; self.names[r.list.length - 1] = n }
+    # a chart that keeps growing (sensors) forgets the oldest ones
+    if r.list.length > 2000 { for q in self.rows { q.list.shift() }; self.names.shift() }
+    self.fresh()
+  }
+  fn sum(what, series) {
+    let l = self.row(series).list
+    if l.length == 0 { return 0 }
+    let s = l.reduce((a, b) => a + b, 0)
+    return round(match what { "sum" => s, "mean" => s / l.length, "max" => l.reduce((a, b) => Math.max(a, b)), "min" => l.reduce((a, b) => Math.min(a, b)), "last" => l.at(-1), _ => l.length }, 6)
+  }
+  # one step of the movement; true while something moves
+  fn step() {
+    if not self.on.moving { return false }
+    var moves = false
+    self.rows.forEach((r, i) => {
+      if self.shown.length <= i { self.shown.push([]) }
+      let to = self.shown[i]
+      for n in 0..r.list.length {
+        if to.length <= n { to.push(0) }
+        let d = r.list[n] - to[n]
+        if Math.abs(d) > Math.abs(r.list[n]) * 0.002 + 0.0001 { to[n] += d * 0.2; moves = true } else { to[n] = r.list[n] }
+      }
+      to.length = r.list.length
+    })
+    if moves { self.fresh() }
+    return moves
+  }
+  fn data() = self.rows.map((r, i) => self.cut(self.on.moving and self.shown.length > i and self.shown[i].length == r.list.length ? self.shown[i] : r.list))
+  fn pic(zoom, soft = false) {
+    let side = Math.max(self.w, self.h)
+    let z = clamp(Math.ceil(zoom * 2) / 2, 1, Math.max(1, 2400 / side))
+    if self.pics.has(z) { return self.pics.get(z) }
+    let cv = document.createElement("canvas")
+    cv.width = Math.ceil(self.w * z) + 2
+    cv.height = Math.ceil(self.h * z) + 2
+    let c = cv.getContext("2d", {willReadFrequently: soft})
+    c.translate(1, 1)
+    c.scale(z, z)
+    self.paint(c)
+    let out = {cv: cv, z: z}
+    self.pics.set(z, out)
+    return out
+  }
+  fn pic_fx(zoom, fx) = self.pic(zoom, true)
+  fn paint(c) {
+    let T = THEMES[self.theme] ?? THEMES.light
+    let [W, H] = [self.w, self.h]
+    let s = clamp(Math.min(W / 260, H / 180), 0.6, 2.4)
+    let say = (text, x, y, o = {}) => {
+      c.font = "{o.bold == true ? 700 : 500} {(o.size ?? 11) * s}px \"Atkinson Hyperlegible\", system-ui, sans-serif"
+      c.fillStyle = o.color ?? T.soft
+      c.textAlign = o.at ?? "center"
+      c.textBaseline = o.base ?? "middle"
+      if o.most != nil { c.fillText(text, x, y, o.most) } else { c.fillText(text, x, y) }
+    }
+    let nice = v => str(round(v, Math.abs(v) < 10 ? 2 : (Math.abs(v) < 1000 ? 1 : 0))) + self.unit
+    # while the columns move, whole numbers stay whole
+    let whole = self.rows.every(r => r.list.every(v => v == Math.round(v)))
+    let label = v => whole ? str(Math.round(v)) + self.unit : nice(v)
+    if T.back != nil {
+      c.beginPath()
+      c.roundRect(0.75, 0.75, W - 1.5, H - 1.5, 10 * s)
+      c.fillStyle = T.back
+      c.fill()
+      c.lineWidth = 1.5
+      c.strokeStyle = T.line
+      c.stroke()
+    }
+    let rows = self.data()
+    let names = self.cut(self.names)
+    let n = rows.reduce((a, l) => Math.max(a, l.length), 0)
+    let col = i => self.rows.at(i)?.color ?? T.colors[i % T.colors.length]
+    let round_ = ["pie", "ring", "polar", "funnel"].includes(self.kind)
+    var [x0, y0, x1, y1] = [10 * s, 10 * s, W - 10 * s, H - 10 * s]
+    if self.title != "" { say(self.title, W / 2, y0 + 6 * s, {bold: true, size: 13, color: T.text, most: W - 16 * s}); y0 += 18 * s }
+    # who is who
+    let tags = round_ ? names.slice(0, n).map((q, i) => [q == "" ? str(i + 1) : q, T.colors[i % T.colors.length]]) : self.rows.map((r, i) => [r.name, col(i)]).filter(q => q[0] != "")
+    if self.on.legend and tags.length > (round_ ? 0 : 0) and self.kind != "gauge" {
+      c.font = "500 {10.5 * s}px \"Atkinson Hyperlegible\", system-ui, sans-serif"
+      var lines = [[]]
+      var wide = 0
+      for q in tags.slice(0, 14) {
+        let w = c.measureText(q[0]).width + 17 * s
+        if wide + w > x1 - x0 and lines.at(-1).length > 0 { lines.push([]); wide = 0 }
+        lines.at(-1).push([q, w])
+        wide += w
+      }
+      lines = lines.slice(0, 3)
+      lines.forEach((l, k) => {
+        var x = W / 2 - l.reduce((a, q) => a + q[1], 0) / 2
+        let y = y1 - (lines.length - 1 - k) * 14 * s - 4 * s
+        for q in l {
+          c.beginPath()
+          c.roundRect(x, y - 4.5 * s, 9 * s, 9 * s, 2.5 * s)
+          c.fillStyle = q[0][1]
+          c.fill()
+          say(q[0][0], x + 12.5 * s, y, {at: "left", size: 10.5, color: T.text})
+          x += q[1]
+        }
+      })
+      y1 -= lines.length * 14 * s + 3 * s
+    }
+    if n == 0 { say("...", W / 2, (y0 + y1) / 2, {size: 20}); return nil }
+    let flat = rows.flat()
+    c.lineJoin = "round"
+    c.lineCap = "round"
+    if T.glow == true { c.shadowBlur = 0 }
+    let shine = color => { if T.glow == true { c.shadowColor = color; c.shadowBlur = 9 * s } }
+    let dull = () => { c.shadowBlur = 0 }
+    let [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2]
+    let R = Math.max(5, Math.min(x1 - x0, y1 - y0) / 2)
+    if self.kind == "pie" or self.kind == "ring" {
+      let l = rows[0].map(v => Math.max(0, v))
+      let all = l.reduce((a, b) => a + b, 0)
+      var a = -Math.PI / 2
+      l.forEach((v, i) => {
+        let b = a + (all == 0 ? 0 : v / all * Math.PI * 2)
+        shine(T.colors[i % T.colors.length])
+        c.beginPath()
+        if self.kind == "pie" { c.moveTo(mx, my) }
+        c.arc(mx, my, R, a, b)
+        if self.kind == "ring" { c.arc(mx, my, R * 0.58, b, a, true) }
+        c.closePath()
+        c.fillStyle = T.colors[i % T.colors.length]
+        c.fill()
+        dull()
+        c.lineWidth = 1.6 * s
+        c.strokeStyle = T.back ?? "#ffffff"
+        c.stroke()
+        if self.on.values and b - a > 0.28 { let m = (a + b) / 2; let k = R * (self.kind == "ring" ? 0.79 : 0.66); say("{round(v / all * 100)}%", mx + Math.cos(m) * k, my + Math.sin(m) * k, {bold: true, color: ink_on(T.colors[i % T.colors.length])}) }
+        a = b
+      })
+      if self.kind == "ring" { say(label(all), mx, my, {bold: true, size: 15, color: T.text, most: R}) }
+      return nil
+    }
+    if self.kind == "polar" {
+      let l = rows[0].map(v => Math.max(0, v))
+      let most = Math.max(0.0001, ...l)
+      l.forEach((v, i) => {
+        let [a, b] = [i / l.length * Math.PI * 2 - Math.PI / 2, (i + 1) / l.length * Math.PI * 2 - Math.PI / 2]
+        c.beginPath()
+        c.moveTo(mx, my)
+        c.arc(mx, my, R * Math.sqrt(v / most), a, b)
+        c.closePath()
+        c.fillStyle = T.colors[i % T.colors.length]
+        c.globalAlpha = 0.82
+        c.fill()
+        c.globalAlpha = 1
+        c.lineWidth = 1.5 * s
+        c.strokeStyle = T.back ?? "#ffffff"
+        c.stroke()
+        if self.on.values { say(label(v), mx + Math.cos((a + b) / 2) * R * Math.sqrt(v / most) * 0.7, my + Math.sin((a + b) / 2) * R * Math.sqrt(v / most) * 0.7, {bold: true, color: ink_on(T.colors[i % T.colors.length])}) }
+      })
+      return nil
+    }
+    if self.kind == "funnel" {
+      let l = rows[0].map(v => Math.max(0, v))
+      let most = Math.max(0.0001, ...l)
+      let high = (y1 - y0) / l.length
+      l.forEach((v, i) => {
+        let [a, b] = [v / most * (x1 - x0) / 2, (i + 1 < l.length ? l[i + 1] : v * 0.7) / most * (x1 - x0) / 2]
+        let y = y0 + i * high
+        c.beginPath()
+        c.moveTo(mx - a, y + s)
+        c.lineTo(mx + a, y + s)
+        c.lineTo(mx + b, y + high - s)
+        c.lineTo(mx - b, y + high - s)
+        c.closePath()
+        c.fillStyle = T.colors[i % T.colors.length]
+        c.fill()
+        if self.on.values { say(label(v), mx, y + high / 2, {bold: true, color: ink_on(T.colors[i % T.colors.length])}) }
+      })
+      return nil
+    }
+    # the scale of the numbers, in round steps
+    let zero = not ["lines", "soft", "dots"].includes(self.kind)
+    var lo = Math.min(...flat)
+    var hi = Math.max(...flat)
+    if self.kind == "stacked" {
+      let sums = Array.from({length: n}, (u, i) => rows.reduce((a, l) => a + Math.max(0, l.at(i) ?? 0), 0))
+      lo = 0
+      hi = Math.max(...sums)
+    }
+    if zero { lo = Math.min(0, lo); hi = Math.max(0, hi) }
+    if hi - lo < 1e-9 { hi = lo + 1 }
+    let step = nice_step((hi - lo) / 4)
+    lo = Math.floor(lo / step + 1e-9) * step
+    hi = Math.ceil(hi / step - 1e-9) * step
+    if self.range != nil { [lo, hi] = self.range }
+    let part = v => clamp((v - lo) / (hi - lo), 0, 1)
+    if self.kind == "gauge" {
+      let r = Math.min((x1 - x0) / 2, (y1 - y0) / 1.35)
+      let cy = y0 + r + 4 * s
+      let v = rows[0].at(-1)
+      let [a, b] = [Math.PI * 0.85, Math.PI * 2.15]
+      let line = (from, to, color) => { c.beginPath(); c.arc(mx, cy, r * 0.82, from, to); c.lineWidth = r * 0.2; c.strokeStyle = color; c.stroke() }
+      c.lineCap = "butt"
+      line(a, b, T.line)
+      let k = part(v)
+      shine(k > 0.8 ? T.colors[3] : col(0))
+      line(a, a + (b - a) * k, k > 0.8 ? T.colors[3] : (k > 0.55 ? T.colors[1] : T.colors[2]))
+      dull()
+      let at = a + (b - a) * k
+      c.beginPath()
+      c.moveTo(mx + Math.cos(at) * r * 0.74, cy + Math.sin(at) * r * 0.74)
+      c.lineTo(mx + Math.cos(at + 1.57) * r * 0.05, cy + Math.sin(at + 1.57) * r * 0.05)
+      c.lineTo(mx - Math.cos(at + 1.57) * r * 0.05, cy - Math.sin(at + 1.57) * r * 0.05)
+      c.closePath()
+      c.arc(mx, cy, r * 0.09, 0, Math.PI * 2)
+      c.fillStyle = T.text
+      c.fill()
+      if self.on.values { say(label(v), mx, cy + r * 0.42, {bold: true, size: 18, color: T.text, most: r * 1.3}) }
+      if self.on.grid { say(label(lo), mx + Math.cos(a) * r * 0.82, cy + Math.sin(a) * r * 0.82 + 12 * s, {size: 9.5}); say(label(hi), mx + Math.cos(b) * r * 0.82, cy + Math.sin(b) * r * 0.82 + 12 * s, {size: 9.5}) }
+      return nil
+    }
+    if self.kind == "radar" {
+      let at = (i, k) => { let a = i / n * Math.PI * 2 - Math.PI / 2; return [mx + Math.cos(a) * R * 0.82 * k, my + Math.sin(a) * R * 0.82 * k] }
+      if self.on.grid { for q in [0.25, 0.5, 0.75, 1] {
+        c.beginPath()
+        for i in 0..n + 1 { c.lineTo(...at(i, q)) }
+        c.lineWidth = s
+        c.strokeStyle = T.line
+        c.stroke()
+      } }
+      for i in 0..n { let [x, y] = at(i, 1.16); say(names.at(i) ?? "", x, y, {size: 9.5, color: T.text}) }
+      rows.forEach((l, k) => {
+        c.beginPath()
+        for i in 0..n { c.lineTo(...at(i, part(l.at(i) ?? lo))) }
+        c.closePath()
+        c.fillStyle = col(k)
+        c.globalAlpha = 0.24
+        c.fill()
+        c.globalAlpha = 1
+        c.lineWidth = 2 * s
+        c.strokeStyle = col(k)
+        c.stroke()
+      })
+      return nil
+    }
+    let lying = self.kind == "lying"
+    let ticks = []
+    var v = Math.ceil(lo / nice_step((hi - lo) / 4) - 1e-9) * nice_step((hi - lo) / 4)
+    while v <= hi + 1e-9 and ticks.length < 12 { ticks.push(v); v += nice_step((hi - lo) / 4) }
+    c.font = "500 {9.5 * s}px \"Atkinson Hyperlegible\", system-ui, sans-serif"
+    let label_w = lying ? Math.min((x1 - x0) * 0.35, Math.max(8 * s, ...names.map(q => c.measureText(q).width))) : Math.max(...ticks.map(q => c.measureText(nice(q)).width))
+    let has_names = names.some(q => str(q) != "")
+    let [L, B] = [x0 + label_w + 6 * s, y1 - (lying or has_names ? 13 * s : 3 * s)]
+    let [wide, high] = [x1 - L - 3 * s, B - y0 - 6 * s]
+    let py = q => B - part(q) * high
+    let px = q => L + part(q) * wide
+    if self.on.grid { for q in ticks {
+      c.beginPath()
+      if lying { c.moveTo(px(q), y0 + 4 * s); c.lineTo(px(q), B) } else { c.moveTo(L, py(q)); c.lineTo(x1, py(q)) }
+      c.lineWidth = Math.abs(q) < 1e-9 ? 1.4 * s : 0.9 * s
+      c.strokeStyle = Math.abs(q) < 1e-9 ? T.soft : T.line
+      c.stroke()
+      if lying { say(nice(q), px(q), B + 8 * s, {size: 9.5}) } else { say(nice(q), L - 4 * s, py(q), {at: "right", size: 9.5}) }
+    } }
+    let room = (lying ? high : wide) / n
+    # names that would run over others are left out
+    let each = lying ? Math.ceil(11 * s / room) : Math.ceil(Math.max(1, ...names.map(q => c.measureText(q).width + 5 * s)) / room)
+    for i in 0..n { let q = names.at(i) ?? ""; if q != "" and i % Math.max(1, Math.min(each, n)) == 0 { if lying { say(q, L - 4 * s, y0 + 6 * s + (i + 0.5) * room, {at: "right", size: 9.5, color: T.text, most: label_w}) } else { say(q, L + (i + 0.5) * room, B + 8 * s, {size: 9.5, color: T.text, most: room * Math.max(1, each)}) } } }
+    if ["bars", "lying", "stacked"].includes(self.kind) {
+      let k = rows.length
+      let thick = self.kind == "stacked" ? room * 0.66 : room * 0.76 / k
+      for i in 0..n {
+        var up = 0.0
+        for r in 0..k {
+          let q = rows[r].at(i)
+          if q == nil { continue }
+          let own = k == 1 and self.rows[0].color == nil ? T.colors[(self.kind == "stacked" ? 0 : i) % T.colors.length] : col(r)
+          c.fillStyle = own
+          shine(own)
+          c.beginPath()
+          let bend = Math.min(4 * s, thick / 3)
+          if lying {
+            let [a, b] = [px(Math.max(lo, Math.min(0, q))), px(Math.max(0, q))]
+            let y = y0 + 6 * s + (i + 0.12) * room + r * thick
+            c.roundRect(a, y, Math.max(1, b - a), thick * 0.94, q >= 0 ? [0, bend, bend, 0] : [bend, 0, 0, bend])
+            c.fill()
+            dull()
+            if self.on.values and thick > 8 * s { let inside = b - a > wide * 0.55; say(label(q), inside ? b - 4 * s : b + 4 * s, y + thick / 2, {at: inside ? "right" : "left", bold: true, size: 9.5, color: inside ? ink_on(own) : T.text}) }
+          } else {
+            let x = L + (i + 0.5) * room - (self.kind == "stacked" ? thick / 2 : k * thick / 2 - r * thick)
+            let [a, b] = self.kind == "stacked" ? [up, up + Math.max(0, q)] : [Math.min(0, q), Math.max(0, q)]
+            let [ya, yb] = [py(Math.max(lo, a)), py(b)]
+            c.roundRect(x, yb, thick * (self.kind == "stacked" ? 1 : 0.94), Math.max(1, ya - yb), self.kind == "stacked" and r < k - 1 ? 0 : (q >= 0 ? [bend, bend, 0, 0] : [0, 0, bend, bend]))
+            c.fill()
+            dull()
+            up = b
+            if self.on.values and thick > 15 * s and Math.abs(ya - yb) > (self.kind == "stacked" ? 13 * s : 0) {
+              if self.kind == "stacked" { say(label(q), x + thick / 2, (ya + yb) / 2, {bold: true, size: 9.5, color: ink_on(own)}) } else { say(label(q), x + thick / 2, q >= 0 ? (yb - y0 > 9 * s ? yb - 6 * s : yb + 8 * s) : ya + 7 * s, {bold: true, size: 9.5, color: q >= 0 and yb - y0 <= 9 * s ? ink_on(own) : T.text}) }
+            }
+          }
+        }
+      }
+      return nil
+    }
+    rows.forEach((l, r) => {
+      let pts = l.map((q, i) => [L + (i + 0.5) * room, py(q)])
+      let way = () => {
+        pts.forEach((p, i) => {
+          if i == 0 { c.moveTo(...p); return nil }
+          if self.kind == "soft" or self.kind == "area" { let a = pts[i - 1]; let m = (a[0] + p[0]) / 2; c.bezierCurveTo(m, a[1], m, p[1], p[0], p[1]) } else { c.lineTo(...p) }
+        })
+      }
+      if self.kind == "area" and pts.length > 1 {
+        c.beginPath()
+        way()
+        c.lineTo(pts.at(-1)[0], py(Math.max(lo, 0)))
+        c.lineTo(pts[0][0], py(Math.max(lo, 0)))
+        c.closePath()
+        c.fillStyle = col(r)
+        c.globalAlpha = 0.26
+        c.fill()
+        c.globalAlpha = 1
+      }
+      if self.kind != "dots" {
+        shine(col(r))
+        c.beginPath()
+        way()
+        c.lineWidth = 2.4 * s
+        c.strokeStyle = col(r)
+        c.stroke()
+        dull()
+      }
+      if self.kind == "dots" or self.on.points and room > 7 * s { for p in pts {
+        c.beginPath()
+        c.arc(p[0], p[1], (self.kind == "dots" ? 4 : 3.2) * s, 0, Math.PI * 2)
+        c.fillStyle = self.kind == "dots" ? col(r) : T.back ?? "#ffffff"
+        c.fill()
+        c.lineWidth = 1.8 * s
+        c.strokeStyle = col(r)
+        c.stroke()
+      } }
+      if self.on.values and room > 22 * s and rows.length == 1 { l.forEach((q, i) => say(label(q), pts[i][0], pts[i][1] - 9 * s, {bold: true, size: 9.5, color: T.text})) }
+    })
+  }
+}
+fn nice_step(v) {
+  let p = Math.pow(10, Math.floor(Math.log10(Math.max(1e-9, v))))
+  let k = v / p
+  return (k <= 1.05 ? 1 : (k <= 2.1 ? 2 : (k <= 5.2 ? 5 : 10))) * p
+}
+fn ink_on(c) {
+  let n = parseInt(c.slice(1), 16)
+  return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11 > 150 ? "#1c1f28" : "#ffffff"
+}
+
+pub class ChartTalk {
+  fn init(me) { self.me = me }
+  fn get_c() {
+    let a = self.me.a
+    if a.board == nil {
+      a.board = Chart(a)
+      self.me.game.extra("charts", () => Charts(self.me.game))
+    }
+    return a.board
+  }
+  fn kind(k) { let c = self.c; c.kind = CHARTS.some(q => q[0] == k) ? k : "bars"; c.fresh() }
+  fn get_now() = self.me.a.board?.kind ?? ""
+  fn off() { self.me.a.board = nil; self.me.a.changed(true) }
+  fn title(t) { self.c.title = str(t).slice(0, 80); self.c.fresh() }
+  fn data(list, names = nil) { let c = self.c; c.rows = [{name: "", list: many(list).map(number).slice(-2000), color: c.rows.at(0)?.color}]; c.names = many(names).map(str); c.fresh() }
+  fn series(name, list) { let c = self.c; if c.rows.length == 1 and c.rows[0].name == "" and c.rows[0].list.length == 0 { c.rows = [] }; let r = c.row(str(name)); r.list = many(list).map(number).slice(-2000); c.fresh() }
+  fn names(list) { self.c.names = many(list).map(str); self.c.fresh() }
+  fn add(v, name = "", series = "") { self.c.add(v, name, series) }
+  fn set(i, series, v) { let r = self.c.row(series); let k = round(number(i)) - 1; if k >= 0 and k < 2000 { while r.list.length <= k { r.list.push(0) }; r.list[k] = number(v); self.c.fresh() } }
+  fn change(name, by) {
+    let c = self.c
+    let i = c.names.indexOf(str(name))
+    if i < 0 { c.add(by, name, ""); return nil }
+    let r = c.row("")
+    r.list[i] = (r.list.at(i) ?? 0) + number(by)
+    c.fresh()
+  }
+  fn window(n) { self.c.last = max(0, round(number(n))); self.c.fresh() }
+  fn clear() { self.c.rows = []; self.c.names = []; self.c.shown = []; self.c.fresh() }
+  fn theme(t) { self.c.theme = THEMES[t] == nil ? "light" : t; self.c.fresh() }
+  fn color(series, color) { self.c.row(series).color = RegExp("^#[0-9a-fA-F]\{6\}$").test(str(color)) ? str(color) : nil; self.c.fresh() }
+  fn size(w, hh) { self.c.size(number(w), number(hh)) }
+  fn show(what, on) { self.c.on[what] = on == true; self.c.fresh() }
+  fn scale(a, b) { let [x, y] = [number(a), number(b)]; self.c.range = x == y ? nil : [Math.min(x, y), Math.max(x, y)]; self.c.fresh() }
+  fn unit(u) { self.c.unit = str(u).slice(0, 12); self.c.fresh() }
+  fn get(what, series = "") = self.c.sum(str(what), series)
+  fn value(i, series = "") = self.c.row(series).list.at(round(number(i)) - 1) ?? 0
+}
+# Moves the numbers of every chart a little closer to the new ones.
+class Charts {
+  fn init(game) { self.game = game }
+  fn step(dt) { for a in self.game.actors { a.board?.step?.() } }
+}

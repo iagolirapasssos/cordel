@@ -1,0 +1,142 @@
+# The pieces of the flat worlds: tiles of 32 by 32 and bigger things, all painted here.
+use "../art" { new_canvas }
+let P = 32
+# id: [key, kind, names, more]. kinds: solid, platform (only from above), ladder, water, danger, item, end, spring, boost, mud, check, plain
+let RAW = [
+  ["grass", "solid", "grass|grama|hierba"], ["dirt", "solid", "dirt|terra|tierra"], ["brick", "solid", "brick|tijolo|ladrillo"], ["stone", "solid", "stone|pedra|piedra"], ["wood", "solid", "wood|madeira|madera"], ["ice", "solid", "ice|gelo|hielo"], ["crate", "solid", "crate|caixote|caja"], ["cloud", "platform", "cloud|nuvem|nube"],
+  ["water", "water", "water|água|agua"], ["lava", "danger", "lava|lava|lava"], ["spikes", "danger", "spikes|espinhos|pinchos"], ["coin", "item", "coin|moeda|moneda"], ["star", "item", "star|estrela|estrella"], ["flag", "end", "flag|bandeira|bandera"], ["flower", "plain", "flower|flor|flor"], ["bush", "plain", "bush|arbusto|arbusto"],
+  ["spring", "spring", "spring|mola|resorte"], ["belt_right", "solid", "belt to the right|esteira para a direita|cinta a la derecha"], ["belt_left", "solid", "belt to the left|esteira para a esquerda|cinta a la izquierda"], ["asphalt", "plain", "asphalt|asfalto|asfalto"], ["curb", "solid", "racing curb|zebra de corrida|bordillo"], ["boost", "boost", "turbo|turbo|turbo"], ["mud", "mud", "mud|lama|barro"], ["check", "check", "checkpoint|ponto de controle|punto de control"],
+  ["sand", "solid", "sand|areia|arena"], ["snow", "solid", "snow|neve|nieve"], ["gem", "item", "gem|cristal|cristal"], ["key", "item", "key|chave|llave"], ["plank", "platform", "plank|tábua|tabla"], ["ladder", "ladder", "ladder|escada|escalera"], ["heart", "item", "heart|coração|corazón"], ["metal", "solid", "metal|metal|metal"], ["leaves", "plain", "leaves|folhas|hojas"], ["trunk", "plain", "trunk|tronco|tronco"], ["gold", "solid", "gold|ouro|oro"], ["door", "end", "door|porta|puerta"],
+  ["fence", "plain", "fence|cerca|cerca"], ["torch", "plain", "torch|tocha|antorcha"], ["window", "plain", "window|janela|ventana"], ["wall", "plain", "back wall|parede de fundo|pared de fondo"], ["road_line", "plain", "road with a line|pista com faixa|pista con línea"], ["start_line", "check", "start line|linha de largada|línea de salida"], ["tires", "solid", "tires|pneus|neumáticos"], ["moss", "solid", "mossy stone|pedra com musgo|piedra con musgo"],
+]
+pub let PIECES = [nil, ...RAW.map((r, i) => ({id: i + 1, key: r[0], kind: r[1], names: r[2].split("|"), ice: r[0] == "ice", belt: r[0] == "belt_right" ? 2.4 : (r[0] == "belt_left" ? -2.4 : 0), lava: r[0] == "lava"}))]
+pub let PIECE = {}
+for p in PIECES { if p != nil { PIECE[p.key] = p } }
+pub let KINDS = [["solid", "solid ground|chão firme|suelo firme"], ["platform", "a platform|plataforma|plataforma"], ["ladder", "a ladder|escada|escalera"], ["water", "water|água|agua"], ["danger", "danger|perigo|peligro"], ["lava", "lava|lava|lava"], ["ice", "ice|gelo|hielo"], ["item", "an item to collect|item de coletar|objeto para recoger"], ["spring", "a spring|mola|resorte"], ["boost", "turbo|turbo|turbo"], ["mud", "mud|lama|barro"], ["check", "a checkpoint|ponto de controle|punto de control"], ["end", "the end|chegada|la meta"]]
+
+let box = (c, x, y, w, hh, color) => { c.fillStyle = color; c.fillRect(x, y, w, hh) }
+let dot = (c, x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill() }
+let shape = (c, color, pts) => { c.fillStyle = color; c.beginPath(); pts.forEach((p, i) => i == 0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1])); c.closePath(); c.fill() }
+let line = (c, color, w, pts) => { c.strokeStyle = color; c.lineWidth = w; c.lineCap = "round"; c.lineJoin = "round"; c.beginPath(); pts.forEach((p, i) => i == 0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1])); c.stroke() }
+let star = (x, y, r, k, n) => [...range(n * 2)].map(i => { let a = i * Math.PI / n - Math.PI / 2; let q = i % 2 == 0 ? r : r * k; return [x + Math.cos(a) * q, y + Math.sin(a) * q] })
+let spots = (c, list, color) => { for p in list { box(c, p[0], p[1], p[2] ?? 3, p[3] ?? 2, color) } }
+let belt = (c, way) => {
+  box(c, 0, 0, 32, 32, "#2e3442")
+  box(c, 0, 0, 32, 9, "#4b5468")
+  box(c, 0, 9, 32, 2, "#1b202b")
+  for x in [8, 24] { dot(c, x, 21, 6, "#7b869c"); dot(c, x, 21, 2.4, "#2e3442") }
+  for x in [8, 24] { shape(c, "#f3c63c", way > 0 ? [[x - 4, 1.5], [x + 3, 4.5], [x - 4, 7.5]] : [[x + 4, 1.5], [x - 3, 4.5], [x + 4, 7.5]]) }
+}
+let checks = (c, a, b, y0, y1) => { for y in y0..y1 { for x in 0..4 { box(c, x * 8, y * 8, 8, 8, (x + y) % 2 == 0 ? a : b) } } }
+let PAINT = {
+  grass: c => { box(c, 0, 0, 32, 32, "#8a5f3a"); spots(c, [[5, 18, 4, 3], [20, 15, 5, 3], [12, 25, 4, 3], [26, 24, 3, 3]], "#704a2b"); box(c, 0, 0, 32, 9, "#5bb648"); box(c, 0, 0, 32, 3, "#7ed060"); for x in [2, 9, 17, 25] { shape(c, "#5bb648", [[x, 9], [x + 3, 14], [x + 6, 9]]) } },
+  dirt: c => { box(c, 0, 0, 32, 32, "#8a5f3a"); spots(c, [[4, 5, 5, 3], [19, 3, 4, 3], [25, 13, 4, 3], [8, 16, 4, 3], [17, 22, 5, 3], [3, 26, 4, 3]], "#704a2b"); spots(c, [[13, 9, 3, 2], [28, 26, 3, 2]], "#a5764c") },
+  brick: c => { box(c, 0, 0, 32, 32, "#d9c3ad"); for y in 0..4 { for x in -1..3 { box(c, x * 16 + (y % 2) * 8 + 1, y * 8 + 1, 14, 6, (x + y) % 3 == 0 ? "#b04a37" : "#c25a43") } } },
+  stone: c => { box(c, 0, 0, 32, 32, "#7d8595"); for q in [[1, 1, 14, 12], [17, 1, 14, 9], [1, 15, 9, 16], [12, 12, 19, 9], [12, 23, 10, 8], [24, 23, 7, 8]] { box(c, q[0], q[1], q[2], q[3], "#98a1b1"); box(c, q[0], q[1], q[2], 2, "#b1bac8") } },
+  moss: c => { PAINT.stone(c); shape(c, "#5f9e47", [[0, 0], [32, 0], [32, 5], [27, 9], [22, 5], [15, 11], [9, 6], [4, 10], [0, 6]]); spots(c, [[3, 20, 6, 4], [22, 17, 6, 3], [14, 27, 7, 3]], "#6fb055") },
+  wood: c => { for y in 0..4 { box(c, 0, y * 8, 32, 8, y % 2 == 0 ? "#b97f48" : "#ad733e"); box(c, 0, y * 8 + 7, 32, 1, "#7f5129") }; spots(c, [[4, 3, 9, 1], [18, 11, 10, 1], [6, 20, 8, 1], [19, 27, 7, 1]], "#8f5d30") },
+  ice: c => { box(c, 0, 0, 32, 32, "#a9dff5"); box(c, 0, 0, 32, 4, "#d8f4fd"); line(c, "#eefbff", 2, [[6, 24], [14, 10]]); line(c, "#eefbff", 2, [[13, 25], [18, 16]]); line(c, "#84c7e6", 1, [[22, 28], [27, 18], [31, 20]]) },
+  crate: c => { box(c, 0, 0, 32, 32, "#8c5a2c"); box(c, 3, 3, 26, 26, "#d39a55"); line(c, "#8c5a2c", 4, [[5, 5], [27, 27]]); line(c, "#8c5a2c", 4, [[27, 5], [5, 27]]); for p in [[3, 3], [29, 3], [3, 29], [29, 29]] { dot(c, p[0] * 0.94 + 1, p[1] * 0.94 + 1, 1.2, "#f1d9b0") } },
+  cloud: c => { for q in [[8, 15, 8], [18, 11, 10], [26, 16, 6]] { dot(c, q[0], q[1], q[2], "#ffffff") }; box(c, 3, 14, 26, 9, "#ffffff"); box(c, 5, 20, 22, 3, "#dbe6f4") },
+  water: c => { box(c, 0, 0, 32, 32, "rgba(54,132,222,.72)"); line(c, "rgba(190,226,255,.85)", 2, [[0, 5], [5, 2], [11, 5], [16, 2], [21, 5], [27, 2], [32, 5]]); line(c, "rgba(150,204,255,.5)", 1.5, [[6, 17], [11, 15], [16, 17]]); line(c, "rgba(150,204,255,.5)", 1.5, [[18, 26], [23, 24], [28, 26]]) },
+  lava: c => { box(c, 0, 0, 32, 32, "#d6321f"); shape(c, "#ff8b1f", [[0, 0], [32, 0], [32, 9], [25, 5], [18, 12], [11, 6], [4, 11], [0, 8]]); shape(c, "#ffd23c", [[0, 0], [32, 0], [32, 3], [22, 2], [14, 6], [5, 2], [0, 4]]); dot(c, 9, 21, 3, "#ff8b1f"); dot(c, 23, 24, 2.4, "#ff8b1f") },
+  spikes: c => { for x in 0..4 { shape(c, "#8c95a8", [[x * 8, 32], [x * 8 + 4, 10], [x * 8 + 8, 32]]); shape(c, "#d9dfe9", [[x * 8 + 1.5, 32], [x * 8 + 4, 12], [x * 8 + 4, 32]]) } },
+  coin: c => { dot(c, 16, 16, 10.5, "#c27f07"); dot(c, 16, 16, 9, "#ffcb3d"); dot(c, 16, 16, 6.3, "#f0a91c"); shape(c, "#ffe99a", star(16, 16, 5, 0.45, 5)) },
+  star: c => { shape(c, "#c98807", star(16, 17, 13.5, 0.47, 5)); shape(c, "#ffd84a", star(16, 17, 11, 0.47, 5)); dot(c, 13, 14, 1.8, "#fff3bd") },
+  flag: c => { box(c, 7, 3, 3, 29, "#6f7890"); dot(c, 8.5, 3.5, 2.6, "#ffcb3d"); shape(c, "#e0403a", [[10, 5], [28, 10], [10, 17]]); shape(c, "#f26a61", [[10, 5], [28, 10], [10, 10]]); box(c, 3, 29, 11, 3, "#4d556b") },
+  flower: c => { line(c, "#3c8f3a", 2.4, [[16, 32], [16, 16]]); shape(c, "#56b34f", [[16, 27], [8, 22], [14, 21]]); shape(c, "#56b34f", [[16, 25], [24, 20], [18, 19]]); for i in 0..6 { let a = i * Math.PI / 3; dot(c, 16 + Math.cos(a) * 5, 11 + Math.sin(a) * 5, 3.5, "#ee6fa4") }; dot(c, 16, 11, 3.2, "#ffd84a") },
+  bush: c => { for q in [[8, 23, 8], [23, 22, 8.5], [16, 18, 9.5]] { dot(c, q[0], q[1], q[2], "#3c9142") }; for q in [[12, 15, 4], [22, 19, 3.4], [7, 21, 3]] { dot(c, q[0], q[1], q[2], "#62b85b") }; box(c, 1, 27, 30, 5, "#3c9142") },
+  spring: c => { box(c, 4, 27, 24, 5, "#4d556b"); line(c, "#a9b3c7", 3, [[8, 26], [24, 23], [8, 20], [24, 17], [8, 14]]); box(c, 3, 9, 26, 5, "#e0403a"); box(c, 3, 9, 26, 2, "#ff7a72") },
+  belt_right: c => belt(c, 1), belt_left: c => belt(c, -1),
+  asphalt: c => { box(c, 0, 0, 32, 32, "#434a59"); spots(c, [[5, 6, 2, 2], [19, 4, 2, 2], [26, 15, 2, 2], [11, 19, 2, 2], [22, 26, 2, 2], [4, 27, 2, 2]], "#505869"); spots(c, [[13, 9, 2, 1], [29, 6, 2, 1], [7, 14, 2, 1], [16, 28, 2, 1]], "#383e4c") },
+  road_line: c => { PAINT.asphalt(c); box(c, 14, 2, 4, 12, "#f4f6fa"); box(c, 14, 18, 4, 12, "#f4f6fa") },
+  start_line: c => { checks(c, "#f7f8fb", "#1d2230", 0, 4) },
+  curb: c => { for x in 0..4 { box(c, x * 8, 0, 8, 32, x % 2 == 0 ? "#de3f37" : "#f7f8fb") }; box(c, 0, 0, 32, 3, "rgba(255,255,255,.4)"); box(c, 0, 28, 32, 4, "rgba(0,0,0,.18)") },
+  boost: c => { box(c, 0, 0, 32, 32, "#27519f"); for x in [4, 13, 22] { line(c, "#8fe0ff", 3.4, [[x, 8], [x + 6, 16], [x, 24]]) } },
+  mud: c => { box(c, 0, 0, 32, 32, "#6b4a2c"); for q in [[9, 9, 5, "#59391f"], [23, 14, 6, "#59391f"], [12, 24, 5, "#59391f"], [8, 8, 2, "#8d6541"], [22, 12, 2, "#8d6541"]] { dot(c, q[0], q[1], q[2], q[3]) } },
+  check: c => { box(c, 5, 2, 3, 30, "#6f7890"); box(c, 24, 2, 3, 30, "#6f7890"); for y in 0..2 { for x in 0..4 { box(c, 8 + x * 4, 4 + y * 5, 4, 5, (x + y) % 2 == 0 ? "#f7f8fb" : "#1d2230") } } },
+  sand: c => { box(c, 0, 0, 32, 32, "#e6c98a"); box(c, 0, 0, 32, 3, "#f5dfa9"); spots(c, [[4, 9, 3, 1], [17, 7, 3, 1], [25, 16, 3, 1], [9, 19, 3, 1], [20, 25, 3, 1], [3, 28, 3, 1]], "#c9a864") },
+  snow: c => { box(c, 0, 0, 32, 32, "#8a5f3a"); box(c, 0, 0, 32, 13, "#fbfdff"); for q in [[5, 12, 5], [15, 13, 6], [26, 12, 5]] { dot(c, q[0], q[1], q[2], "#fbfdff") }; box(c, 0, 0, 32, 2, "#dfeefa"); spots(c, [[7, 24, 4, 3], [21, 26, 4, 3]], "#704a2b") },
+  gem: c => { shape(c, "#13889b", [[16, 4], [27, 13], [16, 29], [5, 13]]); shape(c, "#3fd0e0", [[16, 6], [24, 13], [16, 26], [8, 13]]); shape(c, "#aef4fb", [[16, 6], [12, 13], [16, 26], [8, 13]]) },
+  key: c => { dot(c, 10, 11, 7, "#d59a10"); dot(c, 10, 11, 3, "#5a3e00"); line(c, "#d59a10", 4, [[15, 16], [26, 27]]); line(c, "#d59a10", 4, [[21, 22], [25, 18]]); line(c, "#d59a10", 4, [[25, 26], [28, 23]]) },
+  plank: c => { box(c, 0, 0, 32, 10, "#b97f48"); box(c, 0, 0, 32, 3, "#d8a266"); box(c, 0, 9, 32, 2, "#7f5129"); box(c, 3, 11, 4, 8, "#94632f"); box(c, 25, 11, 4, 8, "#94632f") },
+  ladder: c => { box(c, 4, 0, 4, 32, "#a86f38"); box(c, 24, 0, 4, 32, "#a86f38"); for y in [3, 11, 19, 27] { box(c, 4, y, 24, 3, "#d8a266") } },
+  heart: c => { for x in [11, 21] { dot(c, x, 12, 6.4, "#e0403a") }; shape(c, "#e0403a", [[5.2, 15], [26.8, 15], [16, 28]]); dot(c, 10, 10, 2, "#ff9d97") },
+  metal: c => { box(c, 0, 0, 32, 32, "#8793a8"); box(c, 2, 2, 28, 28, "#a7b2c5"); box(c, 2, 2, 28, 3, "#c7d0df"); for p in [[6, 7], [26, 7], [6, 26], [26, 26]] { dot(c, p[0], p[1], 1.9, "#5d687d") } },
+  leaves: c => { box(c, 0, 0, 32, 32, "#3c9142"); for q in [[6, 6, 5], [18, 4, 5], [28, 10, 5], [10, 17, 5], [22, 19, 6], [5, 27, 5], [16, 28, 5], [29, 28, 5]] { dot(c, q[0], q[1], q[2], "#52a852") }; for q in [[7, 5, 2], [19, 3, 2], [23, 17, 2], [11, 16, 2]] { dot(c, q[0], q[1], q[2], "#7cc870") } },
+  trunk: c => { box(c, 6, 0, 20, 32, "#8a5f3a"); box(c, 6, 0, 5, 32, "#a5764c"); box(c, 22, 0, 4, 32, "#704a2b"); line(c, "#704a2b", 1.4, [[14, 4], [15, 13]]); line(c, "#704a2b", 1.4, [[18, 17], [17, 28]]) },
+  gold: c => { box(c, 0, 0, 32, 32, "#b87c08"); box(c, 2, 2, 28, 28, "#f2b92b"); box(c, 2, 2, 28, 5, "#ffe085"); shape(c, "#ffe085", star(16, 18, 7, 0.4, 4)) },
+  door: c => { box(c, 5, 1, 22, 31, "#6b4423"); box(c, 7, 3, 18, 29, "#a86f38"); box(c, 9, 6, 6, 9, "#8c5a2c"); box(c, 17, 6, 6, 9, "#8c5a2c"); box(c, 9, 18, 6, 11, "#8c5a2c"); box(c, 17, 18, 6, 11, "#8c5a2c"); dot(c, 22.5, 17, 1.7, "#ffcb3d") },
+  fence: c => { for x in [3, 13, 23] { box(c, x, 8, 6, 24, "#d8a266"); shape(c, "#d8a266", [[x, 8], [x + 3, 3], [x + 6, 8]]) }; box(c, 0, 13, 32, 3, "#a86f38"); box(c, 0, 23, 32, 3, "#a86f38") },
+  torch: c => { box(c, 14, 15, 4, 14, "#7f5129"); box(c, 12, 13, 8, 4, "#4d556b"); shape(c, "#ff8b1f", [[10, 13], [16, 1], [22, 13]]); shape(c, "#ffe085", [[13, 13], [16, 6], [19, 13]]) },
+  window: c => { PAINT.wall(c); box(c, 6, 5, 20, 22, "#f7f8fb"); box(c, 8, 7, 7, 8, "#8fd0f2"); box(c, 17, 7, 7, 8, "#8fd0f2"); box(c, 8, 17, 7, 8, "#6bbbe6"); box(c, 17, 17, 7, 8, "#6bbbe6") },
+  wall: c => { box(c, 0, 0, 32, 32, "#4b5166"); for y in 0..4 { for x in -1..3 { box(c, x * 16 + (y % 2) * 8 + 1, y * 8 + 1, 14, 6, "#565d74") } } },
+  tires: c => { dot(c, 16, 16, 14.5, "#22262f"); dot(c, 16, 16, 9.5, "#3a404d"); dot(c, 16, 16, 6, "#d8453c"); for i in 0..8 { let a = i * Math.PI / 4; line(c, "#0f1218", 1.6, [[16 + Math.cos(a) * 11, 16 + Math.sin(a) * 11], [16 + Math.cos(a) * 14, 16 + Math.sin(a) * 14]]) } },
+}
+
+# Bigger things that are not tiles: [w, h, names, painter]
+let gear = (c, x, y, r, n, color) => shape(c, color, [...range(n * 4)].map(i => { let a = i * Math.PI / (n * 2); let q = i % 4 < 2 ? r : r * 0.78; return [x + Math.cos(a) * q, y + Math.sin(a) * q] }))
+pub let FORMS2 = {
+  lift: [96, 16, "moving platform|plataforma móvel|plataforma móvil", c => { box(c, 0, 0, 96, 16, "#46608f"); box(c, 0, 0, 96, 5, "#7fa0dc"); for x in [10, 34, 58, 82] { dot(c, x + 2, 11, 2, "#23365a") } }],
+  saw: [52, 52, "saw|serra|sierra", c => { gear(c, 26, 26, 26, 12, "#96a1b5"); dot(c, 26, 26, 17, "#c9d1de"); dot(c, 26, 26, 5, "#545e73") }],
+  bar: [140, 14, "spinning bar|barra giratória|barra giratoria", c => { box(c, 0, 0, 140, 14, "#d8453c"); for x in 0..7 { box(c, x * 20 + 3, 0, 9, 14, "#f7d34a") }; dot(c, 70, 7, 6, "#2b3242") }],
+  ball: [36, 36, "ball|bola|pelota", c => { dot(c, 18, 18, 18, "#d8453c"); dot(c, 18, 18, 15, "#f0645a"); box(c, 1, 15, 34, 6, "#ffffff"); dot(c, 12, 10, 3, "#ffc4bf") }],
+  barrel: [34, 42, "barrel|barril|barril", c => { shape(c, "#a86f38", [[4, 0], [30, 0], [34, 21], [30, 42], [4, 42], [0, 21]]); for y in [6, 19, 32] { box(c, 1, y, 32, 4, "#59606f") } }],
+  bomb: [36, 40, "bomb|bomba|bomba", c => { dot(c, 17, 24, 16, "#252a36"); dot(c, 11, 18, 4, "#59627a"); line(c, "#a86f38", 3, [[24, 11], [29, 5]]); dot(c, 31, 4, 4, "#ff9a2b") }],
+  chest: [44, 34, "chest|baú|cofre", c => { box(c, 0, 4, 44, 30, "#8c5a2c"); box(c, 2, 6, 40, 11, "#b97f48"); box(c, 2, 19, 40, 13, "#a86f38"); box(c, 0, 16, 44, 4, "#f2b92b"); box(c, 18, 13, 8, 10, "#ffe085") }],
+  portal: [44, 64, "portal|portal|portal", c => { c.save(); c.scale(1, 64 / 44); dot(c, 22, 22, 22, "#5b34b8"); dot(c, 22, 22, 17, "#8f63f0"); dot(c, 22, 22, 11, "#c9b2ff"); dot(c, 22, 22, 5, "#ffffff"); c.restore() }],
+  log: [90, 26, "log|tora|tronco", c => { box(c, 12, 0, 66, 26, "#8a5f3a"); box(c, 12, 3, 66, 5, "#a5764c"); dot(c, 78, 13, 12, "#8a5f3a"); dot(c, 13, 13, 13, "#d8a266"); dot(c, 13, 13, 7, "#b97f48") }],
+  bubble: [40, 40, "bubble|bolha|burbuja", c => { dot(c, 20, 20, 19, "rgba(120,196,245,.45)"); line(c, "rgba(255,255,255,.9)", 3, [[10, 15], [14, 9], [20, 7]]) }],
+  tree: [70, 96, "tree|árvore|árbol", c => { box(c, 28, 52, 14, 44, "#8a5f3a"); for q in [[35, 26, 25], [18, 42, 17], [52, 42, 17]] { dot(c, q[0], q[1], q[2], "#3c9142") }; for q in [[28, 17, 8], [48, 30, 7], [16, 37, 6]] { dot(c, q[0], q[1], q[2], "#62b85b") } }],
+  meteor: [44, 44, "rock|rocha|roca", c => { shape(c, "#6d7484", [[12, 2], [32, 1], [43, 15], [40, 34], [26, 43], [8, 39], [1, 22]]); shape(c, "#8f97a8", [[13, 5], [30, 4], [37, 15], [22, 21], [6, 20]]); dot(c, 27, 29, 4, "#565d6d"); dot(c, 13, 30, 2.6, "#565d6d") }],
+}
+
+pub fn points_in(text, n) {
+  let out = new globalThis.ImageData(n, n)
+  let raw = window.atob(text)
+  for i in 0..Math.min(raw.length, n * n * 4) { out.data[i] = raw.charCodeAt(i) }
+  return out
+}
+pub fn points_out(data) {
+  var raw = ""
+  for i in 0..data.length { raw += String.fromCharCode(data[i]) }
+  return window.btoa(raw)
+}
+# A piece painted in one size. px: how many points wide.
+let store = new Map()
+pub fn piece_pic(p, px) {
+  let key = "{p.key}/{p.rev ?? 0}/{px}"
+  let had = store.get(key)
+  if had != nil { return had }
+  if store.size > 600 { store.clear() }
+  let cv = new_canvas(px, px)
+  let c = cv.getContext("2d")
+  if p.pix != nil {
+    # a piece of your own: n by n points, kept as text
+    let small = new_canvas(p.n, p.n)
+    small.getContext("2d").putImageData(points_in(p.pix, p.n), 0, 0)
+    c.imageSmoothingEnabled = px < p.n
+    c.drawImage(small, 0, 0, px, px)
+  } else {
+    c.scale(px / P, px / P)
+    c.beginPath()
+    c.rect(0, 0, P, P)
+    c.clip()
+    PAINT[p.key]?.(c)
+  }
+  store.set(key, cv)
+  return cv
+}
+pub fn form_pic(name, z) {
+  let f = FORMS2[name]
+  let k = Math.max(0.25, Math.ceil(z * 4) / 4)
+  let key = "form/{name}/{k}"
+  let had = store.get(key)
+  if had != nil { return had }
+  let cv = new_canvas(f[0] * k, f[1] * k)
+  let c = cv.getContext("2d")
+  c.scale(k, k)
+  f[3](c)
+  store.set(key, cv)
+  return cv
+}

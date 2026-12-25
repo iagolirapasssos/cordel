@@ -13,6 +13,8 @@ use "./mind" { Mind }
 use "./deep/world" { World }
 use "./deep/noises" { NOISES, instrument_of }
 use "./synth" { make_sound }
+use "./flat/tiles" { Tiles }
+use "./flat/rover" { Rovers }
 
 let STEP = 1 / 30
 let MOST_COPIES = 500
@@ -46,6 +48,13 @@ class Role {
   fn on_meet(name, f) { self.add("meet", name, f) }
   # a movement of a character seen from many sides ended ("" is any)
   fn on_clip(name, f) { self.add("clip", name, f) }
+  # anything else that an extension tells to an actor: "hurt", "bump", "gate:start"...
+  fn on(what, f) {
+    let g = self.game
+    let way = str(what).split(":")[0]
+    if ["tile", "kind", "thing"].includes(way) { g.extra("tiles", () => Tiles(g)) } else if ["heat", "load"].includes(way) { g.extra("rovers", () => Rovers(g)) }
+    self.add("on", what, f)
+  }
   fn on_when(cond, f) { self.add("when", nil, f, {cond: cond}) }
 }
 
@@ -88,6 +97,7 @@ pub class Game {
     self.keys = new Set()
     self.gravity = -1
     self.has_bodies = false
+    self.extras = nil         # parts of the extensions that live with the game: {name: {step, back, front, screen, copied, end}}
     self.walls = false
     self.cam = {x: 0, y: 0, z: 1, used: false}
     self.follow = nil
@@ -112,6 +122,7 @@ pub class Game {
     self.half_way = false
     self.look_again = 40
     self.place_scene()
+    self.see_map()
   }
   # Made when a script needs it: most games have no AI.
   fn mind() {
@@ -222,7 +233,12 @@ pub class Game {
     self.host.deep_on?.(self.deep_?.on == true)
   }
   # The scene in front may have a world of its own.
+  fn see_map() {
+    let map = self.scenes.at(self.scene)?.map
+    if map != nil or self.extras?.tiles?.def != nil { self.extra("tiles", () => Tiles(self)).load(map) }
+  }
   fn see_world() {
+    self.see_map()
     let def = self.scenes.at(self.scene)?.world
     if def != nil {
       if self.deep_ == nil { self.deep() } else if not Object.is(self.deep_.def, def) { self.deep_.open(def) }
@@ -250,6 +266,17 @@ pub class Game {
       } }
     }
     return out
+  }
+  # One actor hears that something happened to it. a: nil is everybody
+  fn tell(a, what) {
+    if a == nil { self.fire("on", x => x == what); return nil }
+    for s in a.role.scripts { if s.kind == "on" and s.arg == what { self.launch(a, s) } }
+  }
+  # A part of an extension, made the first time that somebody needs it.
+  fn extra(name, make) {
+    if self.extras == nil { self.extras = {} }
+    if self.extras[name] == nil { self.extras[name] = make() }
+    return self.extras[name]
   }
   fn launch(a, s, again = true, awake = false) {
     let up = awake or s.awake == true
@@ -331,6 +358,7 @@ pub class Game {
     }
     if world {
       self.deep_?.step(dt)
+      if self.extras != nil { for x in values(self.extras) { x.step?.(dt) } }
       self.watch()
       self.camera_step()
     }
@@ -435,7 +463,9 @@ pub class Game {
     a.fresh = true
     self.dirty = true
     self.deep_?.copy(a, b)
+    if self.extras != nil { for x in values(self.extras) { x.copied?.(a, b) } }
     for s in b.role.scripts { if s.kind == "copy" { self.launch(b, s) } }
+    return b
   }
   fn remove(a) {
     self.kill(t => Object.is(t.actor, a))
@@ -521,6 +551,7 @@ pub class Game {
         c.fillStyle = "#fff"
         c.fillRect(l, -hi, w, hh)
         c.drawImage(pic, -self.w / 2, -self.h / 2)
+        self.extras?.tiles?.back(c, 1, {x: 0, y: 0, z: 1})
         if self.pen_layer != nil { c.drawImage(self.pen_layer.canvas, -self.w / 2, -self.h / 2, self.w, self.h) }
         for b in self.actors { if b.seen() and not Object.is(a, b) { self.paint_actor(c, b, 1, true) } }
       }
@@ -559,6 +590,7 @@ pub class Game {
   # ---------- physics ----------
   fn physics() {
     let solids = self.actors.filter(a => (a.body == "solid" or a.barrier) and a.seen())
+    let tiles = self.extras?.tiles
     for a in self.actors {
       if a.body == "moves" and a.here {
         # goes by itself and carries nobody: a platform or an enemy
@@ -566,7 +598,7 @@ pub class Game {
         continue
       }
       if a.body != "falls" or not a.here { continue }
-      let hits = () => solids.some(b => a.meets(b)) or self.past_walls(a)
+      let hits = () => solids.some(b => a.meets(b)) or tiles != nil and tiles.hits(a, true) or self.past_walls(a)
       # a script pushed it into something solid: climb a small step, or go back
       if hits() {
         let y0 = a.y
@@ -616,6 +648,8 @@ pub class Game {
   fn past_walls(a) {
     if not self.walls { return false }
     let e = a.edges()
+    let tiles = self.extras?.tiles
+    if tiles?.on == true { let b = tiles.bounds(); return tiles.endless != true and (e.l < b.l or e.r > b.r) }
     return e.l < -self.w / 2 or e.r > self.w / 2 or e.b < -self.h / 2
   }
   fn slide(a, vx, hits) {
@@ -648,9 +682,10 @@ pub class Game {
   fn camera_step() {
     let a = self.find(self.follow)
     if a == nil { return nil }
-    let dx = a.x - self.cam.x
-    let dy = a.y - self.cam.y
-    if not self.cam.used or Math.abs(dx) + Math.abs(dy) > 0.3 { self.set_camera(self.cam.used ? self.cam.x + dx * 0.18 : a.x, self.cam.used ? self.cam.y + dy * 0.18 : a.y) }
+    let [x, y] = self.extras?.tiles?.hold(a.x, a.y) ?? [a.x, a.y]
+    let dx = x - self.cam.x
+    let dy = y - self.cam.y
+    if not self.cam.used or Math.abs(dx) + Math.abs(dy) > 0.3 { self.set_camera(self.cam.used ? self.cam.x + dx * 0.18 : x, self.cam.used ? self.cam.y + dy * 0.18 : y) }
   }
   # a point of the screen (pinned actors live there) <-> a point of the world
   fn unpin(x, y) = {x: (x - self.cam.x) * self.cam.z, y: (y - self.cam.y) * self.cam.z}
@@ -694,6 +729,16 @@ pub class Game {
     let look = Costume(d.art)
     self.host.looks.set(d.id, {rev: d.rev ?? 0, look: look})
     return look
+  }
+  # The drawing of another scene, for the backgrounds with depth. filled: with its color behind
+  fn picture_of(s, filled) {
+    let cv = new_canvas(self.w * 2, self.h * 2)
+    let c = cv.getContext("2d")
+    if filled { c.fillStyle = s.fill ?? "#ffffff"; c.fillRect(0, 0, cv.width, cv.height) }
+    c.scale(2, 2)
+    c.translate(self.w / 2, self.h / 2)
+    draw_art(c, s.art)
+    return cv
   }
   fn scene_pic(k) {
     let s = self.scenes.at(self.scene)
@@ -766,11 +811,16 @@ pub class Game {
       deep.hud.draw(c, self.w, self.h)
     }
     world()
+    let more = self.extras == nil ? [] : values(self.extras)
+    for x in more { x.back?.(c, k * cam.z, cam) }
+    world()
     if self.pen_layer != nil { c.drawImage(self.pen_layer.canvas, -self.w / 2, -self.h / 2, self.w, self.h) }
     for a in self.actors { if a.seen() {
       if a.pinned { screen() } else { world() }
       self.paint_actor(c, a, k * (a.pinned ? 1 : cam.z), false, back(a.x, a.was_x), back(a.y, a.was_y))
     } }
+    for x in more { if x.front != nil { world(); x.front(c, k * cam.z, cam) } }
+    for x in more { if x.screen != nil { screen(); x.screen(c, k) } }
     for a in self.actors { if a.bubble != nil and a.shown and a.here {
       screen()
       let z = a.pinned ? 1 : cam.z

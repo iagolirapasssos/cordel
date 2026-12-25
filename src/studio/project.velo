@@ -92,7 +92,7 @@ let clean_marks = art => {
   return out
 }
 let clean_art = art => ({...clean_marks(art), shapes: (is_list(art?.shapes) ? art.shapes : []).filter(s => is_map(s) and ["path", "rect", "oval", "text", "image"].includes(s.k) and (s.k != "image" or RegExp("^data:image/(png|jpeg|gif|webp|svg\\+xml);").test(str(s.src ?? "")))).map(s => s.edit == nil ? s : {...s, edit: clean_edit(s.edit)})})
-let clean_look = c => ({...c, world: c?.world == nil ? nil : clean_world(c.world), id: is_words(c?.id) ? c.id : uid("c"), rev: 0, name: tidy_name(c?.name, "1"), art: clean_art(c?.art)})
+let clean_look = c => ({...c, map: c?.map == nil ? nil : clean_map(c.map), world: c?.world == nil ? nil : clean_world(c.world), id: is_words(c?.id) ? c.id : uid("c"), rev: 0, name: tidy_name(c?.name, "1"), art: clean_art(c?.art)})
 let clean_sound = s => ({...s, song: is_map(s?.song) and is_map(s.song.parts) ? s.song : nil, id: is_words(s?.id) ? s.id : uid("z"), name: tidy_name(s?.name, "1")})
 let clean_item = it => ({...it, id: is_words(it?.id) ? it.id : uid("i"), kind: ITEM_KINDS.includes(it?.kind) ? it.kind : "text", text: str(it?.text ?? "").slice(0, 600), act: is_map(it?.act) and ACTIONS.includes(it.act.do) ? {do: it.act.do, to: str(it.act.to ?? "")} : nil,
   options: is_list(it?.options) ? it.options.map(o => str(o).slice(0, 60)).slice(0, 40) : nil, range: is_list(it?.range) and it.range.length == 2 ? it.range.map(n => Number.isFinite(Number(n)) ? Number(n) : 0) : nil})
@@ -118,6 +118,19 @@ let clean_world = w => {
   let tiles = (is_list(w.tiles) ? w.tiles : []).filter(t => is_map(t) and is_words(t.name)).slice(0, 100).map(t => ({...t, color: is_color(t.color) ? t.color : "#c0c0c0", side: is_color(t.side) ? t.side : nil, pics: is_map(t.pics) and values(t.pics).every(l => is_list(l) and l.length == 256 and l.every(c => c == nil or c == "" or is_color(c))) ? t.pics : nil}))
   return {...w, kind: is_words(w.kind) ? w.kind : "hills", smooth: is_words(w.smooth) ? w.smooth : nil, seed: is_number(w.seed) ? w.seed : 1, size: is_number(w.size) ? clamp(w.size, 8, 512) : 64, edits: is_str(w.edits) ? w.edits : "", things: things, texts: texts, tiles: tiles, start: is_place(w.start) ? w.start : nil,
     cams: (is_list(w.cams) ? w.cams : []).filter(c => is_place(c?.at) and is_place(c?.to)), sky: is_map(w.sky) ? w.sky : {}, camera: is_words(w.camera) ? w.camera : "first", city: w.city == nil ? nil : clean_city(w.city)}
+}
+let clean_map = m => {
+  if not is_map(m) or not is_int(m.w) or not is_int(m.h) or m.w < 1 or m.h < 1 or m.w * m.h > 400000 or not is_list(m.layers) { return nil }
+  let n = (v, usual, a, b) => is_number(v) ? clamp(v, a, b) : usual
+  let far = v => n(v, 0, -1e6, 1e6)
+  let color = c => is_color(c) ? c : nil
+  let name = s => str(s ?? "").slice(0, 60)
+  let own = (is_list(m.own) ? m.own : []).filter(p => is_map(p) and is_int(p.id) and is_int(p.n) and p.n >= 4 and p.n <= 64 and base64(p.pix)).slice(0, 400).map(p => ({...p, name: name(p.name), kind: is_words(p.kind) ? p.kind : "solid"}))
+  let things = (is_list(m.things) ? m.things : []).filter(o => is_map(o) and is_str(o.pic) and is_number(o.x) and is_number(o.y)).slice(0, 600).map(o => ({...o, name: name(o.name ?? o.pic), size: n(o.size, 100, 1, 3000), dir: n(o.dir, 0, -360, 360), who: str(o.who ?? ""), acts: (is_list(o.acts) ? o.acts : []).filter(q => is_words(q?.kind)).slice(0, 12).map(q => ({kind: q.kind, v: far(q.v), ...(is_number(q.w) ? {w: q.w} : {})}))}))
+  let walls = (is_list(m.walls) ? m.walls : []).filter(q => is_map(q) and (q.form == "line" ? is_list(q.pts) and q.pts.length >= 2 and q.pts.every(p => is_list(p) and p.length == 2 and p.every(is_number)) : ["rect", "round"].includes(q.form) and [q.x, q.y, q.w, q.h].every(is_number))).slice(0, 1000).map(q => ({...q, color: color(q.color)}))
+  let texts = (is_list(m.texts) ? m.texts : []).filter(t => is_map(t) and is_number(t.x) and is_number(t.y)).slice(0, 200).map(t => ({...t, name: name(t.name), text: str(t.text ?? "").slice(0, 400), size: n(t.size, 24, 4, 400), color: color(t.color) ?? "#ffffff", font: is_words(t.font) ? t.font : "round", edge: nil}))
+  let layers = m.layers.filter(l => is_map(l) and is_list(l.cells)).slice(0, 12).map(l => ({name: name(l.name), shown: l.shown != false, front: l.front == true, px: n(l.px, 100, 0, 400), py: n(l.py, 100, 0, 400), cells: l.cells.slice(0, m.w * m.h).map(c => is_int(c) and c >= 0 ? c : 0)}))
+  return {size: n(m.size, 32, 8, 200), w: m.w, h: m.h, ox: n(m.ox, 0, 0, 100000), oy: n(m.oy, 0, 0, 100000), endless: m.endless == true, layers: layers, own: own, things: things, walls: walls, texts: texts, backs: (is_list(m.backs) ? m.backs : []).filter(b => is_map(b) and is_str(b.scene)).slice(0, 8).map(b => ({scene: b.scene, speed: n(b.speed, 30, 0, 400)}))}
 }
 let clean_mesh = m => is_map(m) and [m.pos, m.nor, m.col, m.idx].every(base64) and is_number(m.n) and is_number(m.reach) and is_number(m.tall) and (m.uv == nil or base64(m.uv)) and (m.pic == nil or PICTURE.test(str(m.pic))) and (m.clips == nil or is_list(m.clips) and m.clips.every(c => is_words(c?.name) and is_list(c.pos) and c.pos.every(base64)))
 let clean_model = m => {

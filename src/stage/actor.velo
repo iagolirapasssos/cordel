@@ -82,7 +82,7 @@ pub class Actor {
     }
   }
   fn seen() = self.shown and self.here and not self.is_stage and (self.fx.ghost ?? 0) < 100 and not (self.game.deep_?.on == true and self.game.deep_.by_actor.has(self))
-  fn look() = self.game.costume((self.def.costumes ?? []).at(self.costume))
+  fn look() = self.board ?? self.game.costume((self.def.costumes ?? []).at(self.costume))
   fn go(x, y) {
     if self.is_stage { return nil }
     let x0 = self.x
@@ -95,8 +95,10 @@ pub class Actor {
   # A step that stops at the barriers. It slides along them: first across, then up or down.
   fn walk(dx, dy) {
     let walls = self.barrier or self.is_stage or (dx == 0 and dy == 0) ? [] : self.game.barriers(self)
-    if walls.length == 0 { return self.go(self.x + dx, self.y + dy) }
-    let hits = () => walls.some(b => self.meets(b))
+    let tiles = self.is_stage or self.barrier or (dx == 0 and dy == 0) ? nil : self.game.extras?.tiles
+    let ground = tiles != nil and tiles.solid_any()
+    if walls.length == 0 and not ground { return self.go(self.x + dx, self.y + dy) }
+    let hits = () => walls.some(b => self.meets(b)) or ground and tiles.hits(self)
     let x0 = self.x
     let y0 = self.y
     let end = () => {

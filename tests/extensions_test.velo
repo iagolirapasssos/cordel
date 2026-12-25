@@ -1,0 +1,43 @@
+# Every block of every extension: its code comes back as the same block.
+# velo run tests/extensions_test.velo keep   also leaves the code of each one in tests/zz_blocks.json
+use test
+use fs
+use "../src/stage/kit" { stage_kit, EXTENSIONS }
+use "../src/cordel/core/doc" { new_doc, fill, put_thread, walk_doc }
+use "../src/cordel/core/generate" { generate }
+use "../src/cordel/core/to_blocks" { code_to_doc }
+
+let art = {shapes: [], spots: [{name: "front", x: 0, y: -20}]}
+let P = {
+  lang: "en", scenes: [{id: "s1", name: "Sky"}, {id: "s2", name: "Sea"}], messages: [{id: "m1", name: "go"}], stage: {id: "stage", sounds: []}, vars: [], brains: [{id: "j1", name: "Eyes", kind: "image", classes: [{name: "cat"}, {name: "dog"}]}],
+  actors: [{id: "a1", name: "Cat", costumes: [{id: "c1", name: "one", art: art}], sounds: []}, {id: "a2", name: "Dog", costumes: []}],
+}
+let kit = stage_kit({project: () => P, actor: () => P.actors[0], make: (k, f) => nil})
+let out = {}
+let program = id => {
+  let s = kit.blocks[id]
+  if s.role == "start" { return [kit.make(id), kit.make("move.steps")] }
+  if s.role == "value" {
+    let holder = kit.make("looks.say")
+    holder.slots.text = kit.make(id)
+    return [kit.make("start.flag"), holder]
+  }
+  return [kit.make("start.flag"), kit.make(id)]
+}
+for x in EXTENSIONS { test.run("{x.id}: every block comes back from its code", () => {
+  var bad = 0
+  for id, s in kit.blocks { if id.startsWith(x.id + ".") {
+    let d = new_doc("t")
+    put_thread(d.sheets[0], 0, 0, program(id))
+    walk_doc(kit, d, (b, p) => { if p.kind == "thread" { fill(kit, d, b, "en") } })
+    let code = generate(kit, d, "velo", {words: "en"}).code
+    out[id] = code
+    let back = code_to_doc(kit, code)
+    let kinds = []
+    walk_doc(kit, back, (b, p) => { kinds.push(b.type) })
+    # some hats are ready-made questions, and come back as "when ... becomes true"
+    if (s.role != "start" and not kinds.includes(id)) or kinds.some(k => k.startsWith("code.")) or generate(kit, back, "velo", {words: "en"}).code != code { bad += 1; print("{id}: {kinds.join(" ")}") }
+  } }
+  test.equal(bad, 0)
+}) }
+if argv.includes("keep") { fs.write("tests/zz_blocks.json", JSON.stringify(out)) }

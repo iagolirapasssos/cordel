@@ -1,0 +1,283 @@
+# A robot on the flat stage: two motors, sensors of color, distance, touch and heat, gates of time, weight.
+# A sensor is a named point of the costume (made in the painter), or a place: so many steps ahead and to the side.
+use "./drive" { motion_of }
+let D = 180 / Math.PI
+let norm = d => { let a = (d % 360 + 360) % 360; return a > 180 ? a - 360 : a }
+let num = v => { let n = Number(str(v ?? "").trim().replace(",", ".")); return Number.isFinite(n) ? n : 0 }
+let r2 = v => round(v, 2)
+let MOST = 400
+let parts_of = (g, a) => g.actors.filter(b => { var q = b; var n = 0; while q != nil and n < 20 { if Object.is(q, a) { return true }; q = q.tie?.to; n += 1 }; return false })
+pub let TINTS = [["red", "#e0322c", "red|vermelho|rojo"], ["orange", "#f08a24", "orange|laranja|naranja"], ["yellow", "#f4cf3a", "yellow|amarelo|amarillo"], ["green", "#3fa84a", "green|verde|verde"], ["cyan", "#35c4d8", "light blue|ciano|celeste"], ["blue", "#2f6fd6", "blue|azul|azul"], ["purple", "#8449c9", "purple|roxo|morado"], ["pink", "#ec6fae", "pink|rosa|rosa"], ["brown", "#7a4e2a", "brown|marrom|marrón"], ["black", "#17181c", "black|preto|negro"], ["gray", "#8b919c", "gray|cinza|gris"], ["white", "#fbfbfb", "white|branco|blanco"]]
+let rgb = h => { let n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255] }
+let hex = c => "#" + c.map(v => round(v).toString(16).padStart(2, "0")).join("")
+pub fn tint_of(c) {
+  let far = k => { let q = rgb(k[1]); let m = (c[0] + c[1] + c[2] - q[0] - q[1] - q[2]) / 3; return [0, 1, 2].reduce((a, i) => a + Math.pow(c[i] - q[i] - m * 0.35, 2), 0) }
+  return TINTS.reduce((a, b) => far(b) < far(a) ? b : a)
+}
+
+class Rover {
+  fn init(a, game) {
+    self.a = a
+    self.g = game
+    self.left = 0.0
+    self.right = 0.0
+    self.top = 150.0
+    self.keys = nil
+    self.shows = false
+    self.turn = nil
+    self.gates = {start: nil, last: nil, at: 0.0, first: 0.0, part: 0.0, laps: 0, best: 0.0, on: set()}
+    self.seen = []
+  }
+  fn step(dt) {
+    let a = self.a
+    if self.keys != nil {
+      let k = n => self.g.key_down(n) ? 1 : 0
+      let [y, x] = [k("up") - k("down"), k("right") - k("left")]
+      self.left = y * self.keys[0] + x * self.keys[1]
+      self.right = y * self.keys[0] - x * self.keys[1]
+    }
+    var [l, r] = [clamp(self.left, -100, 100), clamp(self.right, -100, 100)]
+    if self.turn != nil { l = Math.sign(self.turn.left) * 45; r = 0 - l }
+    # the wheels are as far apart as the robot is wide
+    let spin = (l - r) / 200 * 210 * dt
+    if self.turn != nil {
+      let d = clamp(self.turn.left, 0 - Math.abs(spin), Math.abs(spin))
+      a.face(a.dir + d)
+      self.turn.left -= d
+      if Math.abs(self.turn.left) < 0.01 { self.turn = nil }
+    } else {
+      if spin != 0 { a.face(a.dir + spin) }
+      let v = (l + r) / 200 * self.top * dt
+      if v != 0 {
+        let [dx, dy] = [Math.sin(a.dir / D) * v, Math.cos(a.dir / D) * v]
+        let tiles = self.g.extras?.tiles
+        a.walk(dx, dy)
+      }
+    }
+    self.pass()
+  }
+  # gates of time: actors that mark where everybody passes
+  fn pass() {
+    let t = self.gates
+    for b in self.g.actors { if b.gate != nil and b.seen() and not Object.is(b, self.a) {
+      let on = self.a.meets(b)
+      if on and not t.on.has(b) {
+        t.on.add(b)
+        let now = self.g.time
+        if t.start == nil { t.start = b.gate; t.first = now } else {
+          t.part = now - t.at
+          if b.gate == t.start {
+            t.laps += 1
+            let lap = now - t.first
+            t.best = t.best == 0 ? lap : Math.min(t.best, lap)
+            t.total = lap
+            t.first = now
+          }
+        }
+        t.at = now
+        t.last = b.gate
+        self.g.tell(self.a, "gate:" + b.gate)
+      } else if not on { t.on.delete(b) }
+    } }
+  }
+  # {x, y, dir} of a sensor. where: the name of a point, or {front, side}
+  fn place(where, turn = 0) {
+    let a = self.a
+    if is_map(where) {
+      let k = a.size / 100
+      let d = a.dir / D
+      return {x: a.x + (Math.sin(d) * where.front + Math.cos(d) * where.side) * k, y: a.y + (Math.cos(d) * where.front - Math.sin(d) * where.side) * k, dir: a.dir + turn}
+    }
+    let p = a.spot(str(where))
+    return p == nil ? {x: a.x, y: a.y, dir: a.dir + turn} : {x: p.x, y: p.y, dir: a.dir + turn}
+  }
+  fn mark(p, kind, more = nil) { if self.shows { self.seen = [...self.seen.filter(q => self.g.time - q.t < 0.4 and not (q.kind == kind and Math.hypot(q.x - p.x, q.y - p.y) < 12)), {x: p.x, y: p.y, kind: kind, t: self.g.time, more: more}].slice(-24); self.g.dirty = true } }
+  # the color of the stage in this place, without the robot
+  fn color(where) {
+    let g = self.g
+    let p = self.place(where)
+    let cv = g.spare(0, 4, 4)
+    let c = cv.getContext("2d", {willReadFrequently: true})
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, 4, 4)
+    c.fillStyle = "#ffffff"
+    c.fillRect(0, 0, 4, 4)
+    c.translate(2 - p.x, 2 + p.y)
+    c.drawImage(g.scene_pic(1), -g.w / 2, -g.h / 2)
+    g.extras?.tiles?.back(c, 1, {x: 0, y: 0, z: 1})
+    if g.pen_layer != nil { c.drawImage(g.pen_layer.canvas, -g.w / 2, -g.h / 2, g.w, g.h) }
+    let own = parts_of(g, self.a)
+    for b in g.actors { if b.seen() and not own.includes(b) { let e = b.edges(); if p.x >= e.l - 3 and p.x <= e.r + 3 and p.y >= e.b - 3 and p.y <= e.t + 3 { g.paint_actor(c, b, 1, true) } } }
+    let d = c.getImageData(1, 1, 2, 2).data
+    let out = [0, 1, 2].map(k => (d[k] + d[4 + k] + d[8 + k] + d[12 + k]) / 4)
+    self.mark(p, "color", hex(out))
+    return out
+  }
+  # {far, who}: the first thing in front
+  fn look(where, turn) {
+    let g = self.g
+    let a = self.a
+    let p = self.place(where, turn)
+    let [ux, uy] = [Math.sin(p.dir / D), Math.cos(p.dir / D)]
+    let own = parts_of(g, a)
+    let list = g.actors.filter(b => b.seen() and not own.includes(b)).map(b => ({b: b, e: b.edges(), p: nil})).filter(q => {
+      # only the ones that the line can reach
+      let [cx, cy] = [(q.e.l + q.e.r) / 2 - p.x, (q.e.b + q.e.t) / 2 - p.y]
+      let r = Math.hypot(q.e.r - q.e.l, q.e.t - q.e.b) / 2
+      let t = cx * ux + cy * uy
+      return t > 0 - r and Math.abs(cx * uy - cy * ux) <= r
+    })
+    for q in list { q.p = q.b.probe(true) }
+    let tiles = g.extras?.tiles
+    let walls = tiles?.solid_any() == true
+    var out = {far: MOST, who: "", b: nil}
+    var t = 1.0
+    while t < MOST {
+      let [x, y] = [p.x + ux * t, p.y + uy * t]
+      let hit = list.find(q => x >= q.e.l and x <= q.e.r and y >= q.e.b and y <= q.e.t and q.p(x, y))
+      if hit != nil { out = {far: t, who: hit.b.def.name, b: hit.b}; break }
+      if walls and tiles.wall_at(x, y) { out = {far: t, who: "", b: nil}; break }
+      if not walls and (Math.abs(x) >= g.w / 2 or Math.abs(y) >= g.h / 2) { out = {far: t, who: "", b: nil}; break }
+      t += 2
+    }
+    self.mark(p, "far", [p.x + ux * out.far, p.y + uy * out.far])
+    return out
+  }
+  fn touch(where) {
+    let g = self.g
+    let p = self.place(where)
+    let own = parts_of(g, self.a)
+    self.mark(p, "touch")
+    let near = [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]
+    return Math.abs(p.x) >= g.w / 2 - 3 and g.extras?.tiles == nil or Math.abs(p.y) >= g.h / 2 - 3 and g.extras?.tiles == nil or near.some(n => g.extras?.tiles?.wall_at(p.x + n[0], p.y + n[1]) == true) or g.actors.some(b => b.seen() and not own.includes(b) and b.gate == nil and near.some(n => b.covers(p.x + n[0], p.y + n[1])))
+  }
+  # 22 degrees, and warmer or colder near who has a temperature
+  fn heat(where) {
+    let p = self.place(where)
+    self.mark(p, "heat")
+    var t = 22.0
+    for b in self.g.actors { if b.warm != nil and b.seen() and not Object.is(b, self.a) {
+      let e = b.edges()
+      let d = Math.hypot(Math.max(e.l - p.x, 0, p.x - e.r), Math.max(e.b - p.y, 0, p.y - e.t))
+      t += (b.warm - 22) / (1 + Math.pow(d / 45, 2))
+    } }
+    return t
+  }
+  fn front(c) {
+    if not self.shows { return nil }
+    for q in self.seen {
+      if self.g.time - q.t > 0.4 { continue }
+      c.lineWidth = 1.5
+      if q.kind == "far" {
+        c.strokeStyle = "#e5484dcc"
+        c.setLineDash([5, 4])
+        c.beginPath()
+        c.moveTo(q.x, -q.y)
+        c.lineTo(q.more[0], -q.more[1])
+        c.stroke()
+        c.setLineDash([])
+        c.beginPath()
+        c.arc(q.more[0], -q.more[1], 3, 0, 7)
+        c.fillStyle = "#e5484d"
+        c.fill()
+      } else {
+        c.beginPath()
+        c.arc(q.x, -q.y, 5, 0, 7)
+        c.fillStyle = q.kind == "color" ? q.more : (q.kind == "heat" ? "#f59e0b" : "#ffffff")
+        c.fill()
+        c.strokeStyle = "#1c2130"
+        c.stroke()
+      }
+    }
+  }
+}
+
+pub class Rovers {
+  fn init(g) { self.g = g }
+  fn step(dt) {
+    # "when the temperature (or the weight) goes over..."
+    for a in self.g.actors { if a.seen() { for s in a.role.scripts { if s.kind == "on" and is_str(s.arg) and (s.arg.startsWith("heat:") or s.arg.startsWith("load:")) {
+      if a.levels == nil { a.levels = {} }
+      let me = RoverTalk({a: a, game: self.g})
+      let over = (s.arg.startsWith("heat:") ? me.heat() : me.load()) > num(s.arg.slice(5))
+      if over and a.levels[s.arg] != true { self.g.launch(a, s) }
+      a.levels[s.arg] = over
+    } } } }
+  }
+  fn front(c) { for a in self.g.actors { a.rover?.front(c) } }
+}
+
+pub class RoverTalk {
+  fn init(me) { self.me = me }
+  fn get_r() {
+    let a = self.me.a
+    if a.rover == nil {
+      a.rover = Rover(a, self.me.game)
+      motion_of(self.me.game)
+      self.me.game.extra("rovers", () => Rovers(self.me.game))
+    }
+    return a.rover
+  }
+  # one name, or two numbers: ahead and to the side
+  fn at(where, side) = side == nil ? where : {front: num(where), side: num(side)}
+  fn motors(l, r) { let q = self.r; q.left = num(l); q.right = num(r); q.turn = nil }
+  fn motor(which, v) { self.r[which == "left" ? "left" : "right"] = num(v); self.r.turn = nil }
+  fn stop() { let r = self.r; r.left = 0.0; r.right = 0.0; r.turn = nil; r.keys = nil }
+  fn spin(d) { let r = self.r; r.turn = {left: num(d)}; let t = r.turn; return self.me.game.hold(self.me.th, () => not Object.is(r.turn, t)) }
+  fn top(v) { self.r.top = Math.max(0, num(v)) }
+  fn keys(v, curve) { self.r.keys = [num(v), num(curve)] }
+  fn show(on) { self.r.shows = on == true; self.me.a.touched() }
+  fn color(where, side = nil) = hex(self.r.color(self.at(where, side)))
+  fn tint(where, side = nil) = tint_of(self.r.color(self.at(where, side)))[2].split("|")[max(0, ["en", "pt", "es"].indexOf(self.me.game.project.lang))]
+  fn sees(what, where, side = nil) {
+    let c = self.r.color(self.at(where, side))
+    if str(what).startsWith("#") { let q = rgb(str(what)); return Math.hypot(c[0] - q[0], c[1] - q[1], c[2] - q[2]) < 70 }
+    return tint_of(c)[0] == str(what) or tint_of(c)[2].split("|").includes(str(what))
+  }
+  fn light(where, side = nil) { let c = self.r.color(self.at(where, side)); return round((c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) / 2.55) }
+  fn rgb(part, where, side = nil) = round(self.r.color(self.at(where, side))[["red", "green", "blue"].indexOf(part) < 0 ? 0 : ["red", "green", "blue"].indexOf(part)])
+  fn far(turn) = r2(self.r.look("", num(turn)).far)
+  fn who(turn) = self.r.look("", num(turn)).who
+  fn finds(who, turn) { let b = self.me.game.find(who); return b != nil and self.who(turn) == b.def.name }
+  # the sensor in a point of the drawing looks to where the robot looks
+  fn far_at(p) = r2(self.r.look(str(p), 0).far)
+  fn who_at(p) = self.r.look(str(p), 0).who
+  fn finds_at(who, p) { let b = self.me.game.find(who); return b != nil and self.who_at(p) == b.def.name }
+  fn touch(where) = self.r.touch(where)
+  fn heat(where = "") = round(self.r.heat(where), 1)
+  # ---------- gates ----------
+  fn gate(name) { self.me.a.gate = str(name) == "" ? nil : str(name) }
+  fn time(what) {
+    let t = self.r.gates
+    let now = self.me.game.time
+    return match str(what) { "part" => r2(t.part), "start" => t.start == nil ? 0 : r2(now - t.first), "now" => t.start == nil ? 0 : r2(now - t.at), "laps" => t.laps, _ => r2(t.best) }
+  }
+  fn get_last_gate() = self.r.gates.last ?? ""
+  fn get_running() = self.r.gates.start != nil
+  fn reset() { let g = self.r.gates; self.r.gates = {start: nil, last: nil, at: 0.0, first: 0.0, part: 0.0, laps: 0, best: 0.0, on: g.on} }
+  # ---------- temperature and weight of any actor ----------
+  fn who_(w) = w == "me" ? self.me.a : self.me.game.find(w)
+  fn warm(t) { self.me.a.warm = num(t) }
+  fn warmer(by) { self.me.a.warm = (self.me.a.warm ?? 22) + num(by) }
+  fn heat_of(who = "me") = r2(self.who_(who)?.warm ?? 22)
+  fn mass(kg) { self.me.a.mass = Math.max(0, num(kg)) }
+  fn heavier(by) { self.me.a.mass = Math.max(0, (self.me.a.mass ?? 1) + num(by)) }
+  fn mass_of(who = "me") = r2(self.who_(who)?.mass ?? 1)
+  # what is over me, and over them
+  fn load(unit = "kg") {
+    let g = self.me.game
+    let seen = set([self.me.a])
+    let sum = a => {
+      let e = a.edges()
+      var s = 0.0
+      for b in g.actors { if b.seen() and not seen.has(b) {
+        let q = b.edges()
+        let y = b.y
+        if q.r > e.l + 2 and q.l < e.r - 2 and q.b <= e.t + 3 and q.t > e.t and (a.meets(b) or Math.abs(q.b - e.t) <= 3) { seen.add(b); s += (b.mass ?? 1) + sum(b) }
+      } }
+      return s
+    }
+    let kg = sum(self.me.a)
+    return r2(unit == "N" ? kg * 9.8 : (unit == "g" ? kg * 1000 : kg))
+  }
+}

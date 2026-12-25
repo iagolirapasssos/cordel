@@ -80,6 +80,11 @@ fn world_button(app) {
   b.addEventListener("click", () => open_room(app, "deep"))
   return b
 }
+fn map_button(app) {
+  let b = h("button", {type: "button", class: "cd-btn small" + (app.scene().map != nil ? " cd--on" : "")}, icon("grid_on", 16), h("span", {}, word("map", app.lang)))
+  b.addEventListener("click", () => open_room(app, "flat"))
+  return b
+}
 
 pub fn stage_panel(app, el) {
   el.classList.add("sd-stage")
@@ -210,7 +215,7 @@ pub fn stage_panel(app, el) {
         s.moves = moves.value
         app.changed()
       })
-      props.replaceChildren(h("label", {class: "sd-wname"}, say("scene"), name), ...(app.p.ext.includes("camera") ? [moves] : []), world_button(app))
+      props.replaceChildren(h("label", {class: "sd-wname"}, say("scene"), name), ...(app.p.ext.includes("camera") ? [moves] : []), map_button(app), world_button(app))
       return nil
     }
     let name = h("input", {class: "sd-name", type: "text", value: a.name, maxlength: "40", "aria-label": say("name")})
@@ -330,6 +335,7 @@ pub fn stage_panel(app, el) {
     if app.p.actors.length == 0 { cast.replaceChildren(h("p", {class: "cd-none"}, say("no_actor"))) }
     scenes.replaceChildren(...app.p.scenes.map((s, i) => card(thumb(s, {scene: true, size: app.p.size}), s.name, app.at == "stage" and app.p.scene == i, () => app.show_scene(i), () => [
       {title: s.name}, {label: say("copy_scene"), icon: "content_copy", run: () => app.add_scene(dialogs.copy_scene(s))},
+      {label: say("map"), icon: "grid_on", run: () => { app.show_scene(i); open_room(app, "flat") }},
       {label: say("world"), icon: "view_in_ar", run: () => { app.show_scene(i); open_room(app, "deep") }},
       {line: true},
       {label: say("drop_scene"), icon: "delete", danger: true, off: app.p.scenes.length < 2, run: () => app.drop_scene(s)},

@@ -3,6 +3,7 @@ use "../cordel/core/read" { Reader }
 use "../cordel/core/to_blocks" { Builder, collect, collect_values }
 use "../cordel/core/doc" { new_doc, add_var, put_thread }
 use "../cordel/core/util" { uid }
+use "./kit_flat" { FLAT_EVENTS }
 
 fn less(n) = n.t == "num" ? {...n, v: 0 - n.v} : (n.t == "neg" ? n.a : {t: "neg", a: n, from: n.from, to: n.to})
 fn is_me(n) = n?.t == "name" and n.name == "me"
@@ -64,6 +65,13 @@ pub fn install_reader(kit, ctx, lists) {
   hats.on_near = (b, a) => b.make("deep.near", {n: a[0].v})
   hats.on_meet = (b, a) => b.make("deep.meet", {n: a[0].v})
   hats.on_clip = (b, a) => b.make("folk.when", {c: a[0].v})
+  hats.on = (b, a) => {
+    let v = str(a[0].v)
+    let e = FLAT_EVENTS.find(q => q[0].endsWith(":") ? v.startsWith(q[0]) : v == q[0])
+    if e != nil { return b.make(e[1], e[2] == nil ? {} : {[e[2]]: e[0].endsWith(":") ? v.slice(e[0].length) : v}) }
+    let i = v.indexOf(":")
+    return b.make("rover.on_level", {w: v.slice(0, i), n: Number(v.slice(i + 1))})
+  }
   hats.on_menu = (b, a) => b.make("app.menu", {i: kit.id_of("menu_button", a[0].v)})
 
   kit.reader = {

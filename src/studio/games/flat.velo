@@ -1,0 +1,461 @@
+# Example games made with the extensions of the flat stage: maps of tiles, tanks, guards, robots, charts.
+use "../../stage/flat/pieces" { PIECE }
+let INK = "#1f2432"
+# A map drawn with words: draw(put, box, land). Row 0 is the bottom one.
+fn map_of(w, hh, draw, more = {}) {
+  let make = f => {
+    let cells = [...range(w * hh)].map(_ => 0)
+    let put = (x, y, key) => { if x >= 0 and y >= 0 and x < w and y < hh { cells[y * w + x] = key == "" ? 0 : PIECE[key].id } }
+    let box = (x0, y0, x1, y1, key) => { for y in y0..y1 + 1 { for x in x0..x1 + 1 { put(x, y, key) } } }
+    let land = (x0, x1, top) => { if top > 0 { box(x0, 0, x1, top - 1, "dirt") }; box(x0, top, x1, top, "grass") }
+    f(put, box, land)
+    return cells
+  }
+  let back = more.back
+  return {size: 32, w: w, h: hh, layers: [...(back != nil ? [{name: "2", px: 60, py: 100, cells: make(back)}] : []), {name: "1", cells: make(draw)}, ...(more.items != nil ? [{name: "3", cells: make(more.items)}] : [])], ...more, back: nil, items: nil}
+}
+let part = (x, y, w, hh, r, fill) => ({k: "rect", x: x, y: y, w: w, h: hh, r: r, fill: fill})
+let ball = (x, y, w, fill) => ({k: "oval", x: x, y: y, w: w, h: w, fill: fill})
+let tank = (body, dark) => [part(0, -19, 58, 12, 4, "#2b3040"), part(0, 19, 58, 12, 4, "#2b3040"), ...[-22, -11, 0, 11, 22].flatMap(x => [part(x, -19, 4, 12, 1, "#565e73"), part(x, 19, 4, 12, 1, "#565e73")]), part(0, 0, 54, 30, 5, body), part(20, 0, 8, 24, 3, dark)]
+let turret = (color, dark) => [part(24, 0, 34, 8, 2, dark), part(40, 0, 6, 11, 2, dark), ball(0, 0, 26, color), ball(-2, 0, 13, dark)]
+let shell = color => [part(0, 0, 14, 6, 3, color), ball(5, 0, 6, "#ffffff")]
+let button_art = (color, icon) => [{k: "rect", x: 0, y: 3, w: 74, h: 58, r: 14, fill: "#00000033"}, {k: "rect", x: 0, y: 0, w: 74, h: 58, r: 14, fill: color}, ...icon]
+let rover_art = [part(-14, -21, 26, 9, 3, "#20242f"), part(-14, 21, 26, 9, 3, "#20242f"), part(-2, 0, 56, 34, 8, "#0e7490"), part(-8, 0, 26, 20, 4, "#f2b92b"), part(28, 0, 8, 38, 3, "#334155"), ball(30, -12, 7, "#ff6b5e"), ball(30, 12, 7, "#ff6b5e"), ball(-22, 0, 7, "#7ee0a0")]
+let gate_art = [part(0, 0, 10, 86, 3, "#ffffff"), ...[-35, -14, 7, 28].flatMap(y => [part(-2.5, y, 5, 10, 0, INK), part(2.5, y + 10, 5, 10, 0, INK)])]
+let car_art = [part(0, 6, 86, 20, 9, "#d8413a"), {k: "path", d: "M-26 -3 L-16 -22 L14 -22 L28 -3 Z", fill: "#d8413a"}, {k: "path", d: "M-19 -4 L-12 -17 L-1 -17 L-1 -4 Z", fill: "#bfe6f7"}, {k: "path", d: "M3 -4 L3 -17 L12 -17 L20 -4 Z", fill: "#bfe6f7"}, ball(-24, 16, 21, INK), ball(24, 16, 21, INK), ball(-24, 16, 9, "#c9d1de"), ball(24, 16, 9, "#c9d1de"), part(41, 3, 6, 7, 2, "#ffe085")]
+
+pub let FLAT = [
+  # ---------------------------------------------------------------- a big platform world
+  {id: "valley", kind: "arcade", music: "adventure", size: [640, 360], title: ["Coin valley", "Vale das moedas", "Valle de las monedas"], about: ["A world five screens long: jump, swim, climb and reach the flag.", "Um mundo de cinco telas: pule, nade, suba e chegue à bandeira.", "Un mundo de cinco pantallas: salta, nada, sube y llega a la bandera."],
+    ext: ["flat"], vars: {coins: {}, lives: {value: 3}}, scenes: [{key: "valley", name: ["Valley", "Vale", "Valle"], fill: "#9bd8f7", shapes: [ball(210, -110, 60, "#ffe27a"), {k: "path", d: "M-360 190 L-360 60 C-280 -20 -200 0 -140 60 C-80 -30 20 -40 90 50 C150 -10 260 -20 360 60 L360 190 Z", fill: "#b9e6b0"}],
+      map: map_of(104, 14, (put, box, land) => {
+        land(0, 15, 2)
+        box(16, 0, 21, 2, "water")
+        box(16, 0, 21, 0, "sand")
+        land(22, 31, 2)
+        box(28, 3, 29, 3, "crate")
+        put(29, 4, "crate")
+        box(32, 0, 40, 0, "spikes")
+        land(41, 55, 3)
+        put(46, 4, "spring")
+        box(48, 8, 52, 8, "cloud")
+        box(56, 0, 63, 0, "lava")
+        box(64, 0, 80, 1, "stone")
+        box(65, 2, 78, 5, "water")
+        box(64, 2, 64, 5, "stone")
+        box(79, 2, 80, 5, "stone")
+        box(81, 0, 103, 1, "dirt")
+        box(81, 2, 103, 2, "grass")
+        box(84, 3, 84, 7, "ladder")
+        box(85, 7, 91, 7, "plank")
+        put(24, 3, "bush")
+        put(4, 3, "flower")
+        put(9, 3, "bush")
+        put(43, 4, "flower")
+        put(54, 4, "check")
+        put(82, 3, "check")
+        put(98, 3, "flag")
+      }, {
+        items: (put, box, land) => {
+          for p in [[6, 5], [7, 5], [8, 5], [18, 2], [19, 2], [28, 6], [29, 6], [36, 6], [49, 9], [50, 9], [51, 9], [60, 6], [68, 3], [71, 2], [74, 3], [77, 5], [86, 9], [88, 9], [90, 9]] { put(p[0], p[1], "coin") }
+        },
+        back: (put, box, land) => { for x in [5, 13, 26, 38, 47, 58, 70, 82] { box(x, 3, x, 5, "trunk"); box(x - 1, 6, x + 1, 7, "leaves"); put(x, 8, "leaves") } },
+        things: [
+          {name: "lift", pic: "lift", x: 780, y: -70, solid: true, acts: [{kind: "patrol", v: 150, w: 70}]}, {name: "steps", pic: "lift", x: 1530, y: -60, size: 80, solid: true, acts: [{kind: "crumble", v: 0.7}]}, {name: "steps", pic: "lift", x: 1660, y: -20, size: 80, solid: true, acts: [{kind: "crumble", v: 0.7}]},
+          {name: "saw", pic: "saw", x: 2520, y: -72, size: 70, kind: "danger", acts: [{kind: "patrol", v: 190, w: 90}, {kind: "spin", v: 300}]},
+        ],
+      })}],
+    actors: [{as: "tito", x: -208, y: -30, size: 42, sounds: ["jump", "coin", "hurt", "win", "power"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@coins@ = 0
+  game.data.@lives@ = 3
+  me.data.@x@ = -208
+  me.data.@height@ = -30
+  me.go(-208, -30)
+  me.tiles.gravity(1)
+  me.tiles.springs(19)
+  me.tiles.follow("me")
+  me.walls(true)
+  loop {
+    me.vx = 0
+    if me.key("left") {
+      me.dir = -90
+      me.vx = -5
+    }
+    if me.key("right") {
+      me.dir = 90
+      me.vx = 5
+    }
+    if (me.key("up") or me.key("space")) and me.tiles.on_ground {
+      me.tiles.jump(14)
+      if not me.tiles.on_kind("water") {
+        me.play("~jump")
+      }
+    }
+    if not me.tiles.on_ground {
+      me.wear("3")
+    } else if me.vx == 0 {
+      me.wear("1")
+    } else {
+      me.wear(round(me.timer * 8) % 2 + 1)
+    }
+  }
+})
+actor.on("tile:coin", async fn(me) {
+  me.tiles.take("coin")
+  game.data.@coins@ += 1
+  me.play("~coin")
+})
+actor.on("kind:check", async fn(me) {
+  me.data.@x@ = me.x
+  me.data.@height@ = me.y + 10
+  me.play("~power")
+})
+actor.on("kind:danger", async fn(me) {
+  me.play("~hurt")
+  game.data.@lives@ -= 1
+  me.go(me.data.@x@, me.data.@height@)
+  me.vy = 0
+  if game.data.@lives@ == 0 {
+    await me.say_for("[[Try again!|Tente de novo!|¡Inténtalo otra vez!]]", 2)
+    await me.stop("all")
+  }
+})
+actor.on("kind:end", async fn(me) {
+  me.play("~win")
+  me.tiles.text("[[end|fim|fin]]", "[[You did it!|Você conseguiu!|¡Lo lograste!]]", 0, 40, "round", "#ffffff", 46)
+  me.tiles.text_stays("[[end|fim|fin]]", true)
+  await me.wait(3)
+  await me.stop("all")
+})
+"""}]},
+
+  # ---------------------------------------------------------------- tanks
+  {id: "tanks", kind: "arcade", music: "boss", title: ["Tank battle", "Batalha de tanques", "Batalla de tanques"], about: ["Arrows or W A S D drive, the pointer aims, hold the button to shoot.", "Setas ou W A S D dirigem, o ponteiro mira, segure o botão para atirar.", "Flechas o W A S D conducen, el puntero apunta, mantén el botón para disparar."],
+    ext: ["flat", "ride", "smart"], vars: {score: {}}, scenes: [{key: "field", name: ["Field", "Campo", "Campo"], fill: "#d9c08a", shapes: [ball(-120, 80, 90, "#cfb47c"), ball(140, -70, 120, "#cfb47c"), ball(40, 120, 60, "#e2cc9b")],
+      map: map_of(15, 12, (put, box, land) => {
+        box(3, 3, 3, 5, "brick")
+        box(11, 5, 11, 8, "brick")
+        box(6, 8, 8, 8, "brick")
+        box(6, 3, 8, 3, "brick")
+        put(4, 8, "crate")
+        put(10, 2, "crate")
+        put(7, 5, "metal")
+      })}],
+    actors: [
+      {key: "tank", name: ["tank", "tanque", "tanque"], looks: [tank("#3f8f4f", "#2c6b3a")], spots: [{name: "top", x: -2, y: 0}], x: -190, y: -120, size: 60, sounds: ["lose"], code: r"""
+actor.on_flag(async fn(me) {
+  me.go(-190, -120)
+  me.dir = 90
+  me.ride.life(100, 100)
+  me.ride.bar(true)
+  loop {
+    if me.key("left") or me.key("a") {
+      me.turn(-5)
+    }
+    if me.key("right") or me.key("d") {
+      me.turn(5)
+    }
+    if me.key("up") or me.key("w") {
+      me.ride.drive(3.5, 0)
+    }
+    if me.key("down") or me.key("s") {
+      me.ride.drive(-2.5, 0)
+    }
+    if me.touching("edge") {
+      me.ride.drive(-4, 0)
+    }
+  }
+})
+actor.on("no_life", async fn(me) {
+  me.play("~lose")
+  me.send("[[the end|fim|fin]]")
+  await me.say_for("[[We lost this one|Perdemos esta|Perdimos esta]]", 3)
+  await me.stop("all")
+})
+"""},
+      {key: "gun", name: ["cannon", "canhão", "cañón"], looks: [turret("#57ad66", "#2c6b3a")], spots: [{name: "tip", x: 46, y: 0}], x: -190, y: -120, size: 60, sounds: ["shoot"], code: r"""
+actor.on_flag(async fn(me) {
+  me.ride.fix("top", "#tank", false)
+  loop {
+    me.ride.aim("mouse", 14)
+    if me.mouse_down or me.key("space") {
+      me.ride.shoot("#shell", "tip")
+      me.play("~shoot")
+      await me.wait(0.35)
+    }
+  }
+})
+"""},
+      {key: "shell", name: ["shell", "projétil", "proyectil"], looks: [shell("#ffd23a")], size: 80, visible: false, code: r"""
+actor.on_copy(async fn(me) {
+  me.show()
+  while not (me.touching("edge") or me.tiles.on_kind("solid") or me.touching("#enemy")) {
+    me.move(11)
+  }
+  me.ride.hurt_touched(34, "#enemy")
+  await me.vanish()
+})
+"""},
+      {key: "enemy", name: ["enemy", "inimigo", "enemigo"], looks: [[...tank("#a9473d", "#7a2f28"), ...turret("#c9584c", "#7a2f28")]], spots: [{name: "tip", x: 46, y: 0}], x: 200, y: 140, size: 56, visible: false, sounds: ["boom"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@score@ = 0
+  loop {
+    if me.ride.count("#enemy") < 3 {
+      me.go(random.choice([-200, 0, 200]), 150)
+      me.copy("me")
+    }
+    await me.wait(4)
+  }
+})
+actor.on_copy(async fn(me) {
+  me.show()
+  me.dir = 180
+  me.ride.life(100, 100)
+  me.ride.bar(true)
+  loop {
+    if me.smart.sees("#tank", 210, 360) {
+      me.ride.aim("#tank", 5)
+      if me.ride.aimed("#tank", 8) and random.int(1, 28) == 1 {
+        me.ride.shoot("#bomb", "tip")
+      }
+    } else {
+      me.smart.path("#tank", 1.8)
+    }
+  }
+})
+actor.on("no_life", async fn(me) {
+  me.play("~boom")
+  game.data.@score@ += 10
+  await me.vanish()
+})
+"""},
+      {key: "bomb", name: ["bomb", "bomba", "bomba"], looks: [shell("#ff7a5c")], size: 80, visible: false, code: r"""
+actor.on_copy(async fn(me) {
+  me.show()
+  while not (me.touching("edge") or me.tiles.on_kind("solid") or me.touching("#tank")) {
+    me.move(8)
+  }
+  me.ride.hurt_touched(12, "#tank")
+  await me.vanish()
+})
+"""},
+    ]},
+
+  # ---------------------------------------------------------------- guards that see
+  {id: "museum", kind: "puzzle", music: "ghosts", title: ["Night at the museum", "Noite no museu", "Noche en el museo"], about: ["Take every gem without being seen. The walls hide you.", "Pegue todas as gemas sem ser visto. As paredes escondem você.", "Toma todas las gemas sin que te vean. Las paredes te esconden."],
+    ext: ["flat", "eight", "smart"], vars: {left: {value: 6}}, scenes: [{key: "museum", name: ["Museum", "Museu", "Museo"], fill: "#3a3f58", shapes: [...range(8)].flatMap(j => [...range(10)].filter(i => (i + j) % 2 == 0).map(i => part(-216 + i * 48, -156 + j * 48, 48, 48, 0, "#41476380"))),
+      map: map_of(15, 12, (put, box, land) => {
+        box(0, 0, 14, 0, "stone")
+        box(0, 11, 14, 11, "stone")
+        box(0, 0, 0, 11, "stone")
+        box(14, 0, 14, 11, "stone")
+        box(4, 1, 4, 4, "stone")
+        box(4, 7, 4, 8, "stone")
+        box(7, 4, 10, 4, "stone")
+        box(10, 5, 10, 8, "stone")
+        box(6, 8, 8, 8, "stone")
+        for p in [[1, 9], [2, 5], [6, 2], [12, 1], [12, 9], [8, 6]] { put(p[0], p[1], "gem") }
+      })}],
+    actors: [
+      {key: "hero", as: "nara", x: -190, y: -130, size: 34, sounds: ["gem", "win", "alarm"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@left@ = 6
+  me.go(-190, -130)
+  me.eight.speeds(130, 900, 1200)
+  me.eight.turns("flip")
+  loop {
+    if me.eight.moving {
+      me.next_costume()
+      await me.wait(0.12)
+    }
+  }
+})
+actor.on("tile:gem", async fn(me) {
+  me.tiles.take("gem")
+  me.play("~gem")
+  game.data.@left@ -= 1
+  if game.data.@left@ == 0 {
+    me.play("~win")
+    await me.say_for("[[Nobody saw me!|Ninguém me viu!|¡Nadie me vio!]]", 3)
+    await me.stop("all")
+  }
+})
+actor.on_message("[[caught|pego|atrapada]]", async fn(me) {
+  me.play("~alarm")
+  me.go(-190, -130)
+  me.tiles.reset()
+  game.data.@left@ = 6
+})
+"""},
+      {as: "robot", x: -60, y: 138, size: 32, code: r"""
+actor.on_flag(async fn(me) {
+  me.go(-60, 138)
+  loop {
+    if me.smart.sees("#hero", 170, 80) {
+      me.smart.path("#hero", 3)
+      me.say("!")
+    } else {
+      me.smart.patrol(-60, 138, 150, 138, 2)
+      me.say("")
+    }
+    if me.touching("#hero") {
+      me.send("[[caught|pego|atrapada]]")
+      me.go(-60, 138)
+    }
+  }
+})
+"""},
+      {as: "ghost", x: 120, y: -90, size: 36, code: r"""
+actor.on_flag(async fn(me) {
+  me.go(120, -90)
+  loop {
+    me.smart.wander(2)
+    if me.smart.sees("#hero", 110, 360) {
+      me.smart.path("#hero", 2)
+    }
+    if me.touching("#hero") {
+      me.send("[[caught|pego|atrapada]]")
+      me.go(120, -90)
+    }
+  }
+})
+"""},
+    ]},
+
+  # ---------------------------------------------------------------- a robot with sensors
+  {id: "linebot", kind: "create", music: "robots", title: ["The line robot", "O robô da linha", "El robot de la línea"], about: ["Two light sensors keep it on the line, and the gate takes the time of each lap. Change its program!", "Dois sensores de luz o mantêm na linha, e o portão marca o tempo de cada volta. Mude o programa dele!", "Dos sensores de luz lo mantienen en la línea, y la puerta mide cada vuelta. ¡Cambia su programa!"],
+    ext: ["rover"], vars: {laps: {}, best: {}}, scenes: [{key: "mat", name: ["Mat", "Tapete", "Tapete"], fill: "#f4f6fa", shapes: [{k: "path", d: "M-150 110 C-240 110 -230 -20 -170 -60 C-110 -110 -60 -30 0 -60 C60 -100 90 -130 150 -110 C230 -80 210 100 130 110 Z", stroke: "#15171d", width: 15}]}],
+    actors: [
+      {key: "gate", name: ["gate", "portão", "puerta"], looks: [gate_art], x: 0, y: -110, size: 80, code: r"""
+actor.on_flag(async fn(me) {
+  me.rover.gate("[[start|largada|salida]]")
+})
+"""},
+      {key: "rover", name: ["Rover", "Rover", "Rover"], looks: [rover_art], spots: [{name: "L", x: 30, y: -12}, {name: "R", x: 30, y: 12}], x: 60, y: -110, size: 70, sounds: ["coin"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@laps@ = 0
+  game.data.@best@ = 0
+  me.go(60, -110)
+  me.dir = -90
+  me.rover.top(140)
+  me.rover.show(true)
+  me.rover.reset()
+  loop {
+    if me.rover.light("L") < 50 {
+      me.rover.motors(5, 60)
+    } else if me.rover.light("R") < 50 {
+      me.rover.motors(60, 5)
+    } else {
+      me.rover.motors(60, 60)
+    }
+  }
+})
+actor.on("gate:[[start|largada|salida]]", async fn(me) {
+  game.data.@laps@ = me.rover.time("laps")
+  game.data.@best@ = me.rover.time("best")
+  me.play("~coin")
+})
+"""},
+    ]},
+
+  # ---------------------------------------------------------------- charts
+  {id: "votes", kind: "create", music: "stroll", title: ["Fruit poll", "Votação das frutas", "Votación de frutas"], about: ["Click the fruits to vote and watch the chart. The keys 1 to 5 change it.", "Clique nas frutas para votar e veja o gráfico. As teclas 1 a 5 mudam o tipo.", "Haz clic en las frutas para votar y mira el gráfico. Las teclas 1 a 5 lo cambian."],
+    ext: ["graph"], vars: {total: {}}, scenes: [{key: "class", name: ["Classroom", "Sala", "Aula"], fill: "#dbe7f7", shapes: [part(0, 150, 480, 80, 0, "#c3d3ea")]}],
+    actors: [
+      {key: "chart", name: ["chart", "gráfico", "gráfico"], looks: [[part(0, 0, 60, 60, 10, "#2563eb")]], x: 0, y: 45, code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@total@ = 0
+  me.go(0, 42)
+  me.chart.clear()
+  me.chart.size(420, 236)
+  me.chart.kind("bars")
+  me.chart.title("[[Which fruit do you like best?|De qual fruta você gosta mais?|¿Qué fruta te gusta más?]]")
+  me.chart.data("0, 0, 0, 0", "[[Apple, Banana, Grape, Orange|Maçã, Banana, Uva, Laranja|Manzana, Banana, Uva, Naranja]]")
+  me.chart.unit("")
+})
+actor.on_message("[[apple|maçã|manzana]]", async fn(me) {
+  me.chart.change("[[Apple|Maçã|Manzana]]", 1)
+  game.data.@total@ = me.chart.get("sum", "")
+})
+actor.on_message("banana", async fn(me) {
+  me.chart.change("Banana", 1)
+  game.data.@total@ = me.chart.get("sum", "")
+})
+actor.on_message("[[grape|uva|uva]]", async fn(me) {
+  me.chart.change("[[Grape|Uva|Uva]]", 1)
+  game.data.@total@ = me.chart.get("sum", "")
+})
+actor.on_message("[[orange|laranja|naranja]]", async fn(me) {
+  me.chart.change("[[Orange|Laranja|Naranja]]", 1)
+  game.data.@total@ = me.chart.get("sum", "")
+})
+actor.on_key("1", async fn(me) {
+  me.chart.kind("bars")
+})
+actor.on_key("2", async fn(me) {
+  me.chart.kind("pie")
+})
+actor.on_key("3", async fn(me) {
+  me.chart.kind("lying")
+})
+actor.on_key("4", async fn(me) {
+  me.chart.kind("radar")
+})
+actor.on_key("5", async fn(me) {
+  me.chart.theme("neon")
+})
+"""},
+      ...[["apple", ["apple button", "botão da maçã", "botón de la manzana"], "[[apple|maçã|manzana]]", "#fbd5d0", [ball(-6, 2, 24, "#d8413a"), ball(7, 2, 24, "#d8413a"), part(1, -14, 4, 10, 2, "#6b4423")], -165],
+        ["ban", ["banana button", "botão da banana", "botón de la banana"], "banana", "#fdf0c0", [{k: "path", d: "M-18 -8 C-12 12 10 14 20 -4 C22 -8 16 -10 14 -6 C6 4 -8 2 -12 -12 C-14 -16 -20 -14 -18 -8 Z", fill: "#eab308"}], -55],
+        ["grape", ["grape button", "botão da uva", "botón de la uva"], "[[grape|uva|uva]]", "#e6d5fa", [ball(-9, -6, 14, "#7c3aed"), ball(5, -6, 14, "#6d28d9"), ball(-2, 5, 14, "#8b5cf6"), ball(12, 4, 14, "#7c3aed"), ball(4, 15, 13, "#6d28d9"), part(2, -17, 3, 9, 1, "#4d7c0f")], 55],
+        ["orange", ["orange button", "botão da laranja", "botón de la naranja"], "[[orange|laranja|naranja]]", "#fde0c0", [ball(0, 2, 32, "#ea7a12"), ball(-6, -4, 8, "#f9a95a"), {k: "path", d: "M0 -14 C4 -22 14 -22 16 -18 C12 -12 4 -10 0 -14 Z", fill: "#4d7c0f"}], 165],
+      ].map(f => ({key: f[0], name: f[1], looks: [button_art(f[3], f[4])], x: f[5], y: -130, sounds: ["pop"], code: "actor.on_click(async fn(me) \{\n  me.send(\"" + f[2] + "\")\n  me.play(\"~pop\")\n  me.size = 85\n  await me.wait(0.1)\n  me.size = 100\n\})"})),
+    ]},
+
+  # ---------------------------------------------------------------- a road without end
+  {id: "road2", kind: "arcade", music: "race", size: [640, 360], title: ["Endless road", "Estrada sem fim", "Carretera sin fin"], about: ["The world repeats itself and the mountains go slower. Jump over what appears.", "O mundo se repete e as montanhas andam mais devagar. Pule o que aparecer.", "El mundo se repite y las montañas van más lento. Salta lo que aparezca."],
+    ext: ["flat", "memory"], vars: {meters: {}, best: {}}, scenes: [
+      {key: "road", name: ["Road", "Estrada", "Carretera"], fill: "#fcd9a8", shapes: [ball(190, -90, 74, "#fff1c2")], map: map_of(24, 12, (put, box, land) => {
+        box(0, 0, 23, 0, "dirt")
+        box(0, 1, 23, 1, "asphalt")
+        for x in 0..24 { if x % 3 != 2 { put(x, 1, "stone") } else { put(x, 1, "metal") } }
+      }, {endless: true, back: (put, box, land) => { for x in [3, 11, 18] { box(x, 2, x, 4, "trunk"); box(x - 1, 5, x + 1, 6, "leaves") }; put(7, 2, "bush"); put(15, 2, "bush"); put(21, 2, "fence"); put(22, 2, "fence") }})},
+      {key: "hills", name: ["Mountains", "Montanhas", "Montañas"], fill: "#fcd9a8", shapes: [{k: "path", d: "M-320 180 L-320 60 L-240 -20 L-160 50 L-70 -50 L30 60 L110 -10 L210 70 L320 60 L320 180 Z", fill: "#d99a6c"}, {k: "path", d: "M-320 180 L-320 110 C-240 60 -160 130 -80 100 C10 60 90 130 170 100 C230 80 280 100 320 110 L320 180 Z", fill: "#b9734a"}]}],
+    actors: [{key: "car", name: ["car", "carro", "auto"], looks: [car_art], x: -150, y: -80, size: 70, sounds: ["jump", "hit", "coin"], code: r"""
+actor.on_flag(async fn(me) {
+  me.scene("%road", "cut")
+  me.go(-150, -80)
+  game.data.@meters@ = 0
+  game.data.@best@ = me.kept("road")
+  me.data.@speed@ = 7
+  me.data.@next@ = 500
+  me.tiles.far_scene("%hills", 30)
+  me.tiles.gravity(1.1)
+  loop {
+    me.x += me.data.@speed@
+    me.tiles.camera(me.x + 170, 0)
+    me.data.@speed@ += 0.004
+    game.data.@meters@ = round(me.x / 40)
+    if (me.key("up") or me.key("space") or me.mouse_down) and me.tiles.on_ground {
+      me.tiles.jump(15)
+      me.play("~jump")
+    }
+    if me.x > me.data.@next@ {
+      me.tiles.remove("[[old|velho|viejo]]")
+      me.tiles.set("[[danger|perigo|peligro]]", "name", "[[old|velho|viejo]]")
+      me.tiles.thing(random.choice(["barrel", "crate", "tires", "log"]), "[[danger|perigo|peligro]]", me.x + 620, -100)
+      me.data.@next@ = me.x + random.int(330, 560)
+    }
+    if me.tiles.meets("[[danger|perigo|peligro]]") or me.tiles.meets("[[old|velho|viejo]]") {
+      me.play("~hit")
+      if game.data.@meters@ > game.data.@best@ {
+        me.keep("road", game.data.@meters@)
+      }
+      await me.say_for("[[Crash!|Bati!|¡Choqué!]]", 2)
+      await me.stop("all")
+    }
+  }
+})
+"""}]},
+]

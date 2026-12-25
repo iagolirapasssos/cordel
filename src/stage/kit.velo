@@ -12,10 +12,12 @@ use "./synth" { INSTRUMENTS, DRUMS }
 use "./menus" { item_name }
 use "./kit_ai" { AI_EXTENSIONS, ai_blocks }
 use "./kit_deep" { DEEP_EXTENSIONS, deep_blocks }
+use "./kit_flat" { FLAT_EXTENSIONS, flat_blocks }
 
 # The extra drawers that people turn on when they need them.
 # the drawers that have an editor of their own
 let ROOMS = {
+  flat: [t("Make the map", "Editar o mapa", "Editar el mapa"), "grid_on"],
   deep: [t("Make the world", "Editar o mundo", "Editar el mundo"), "landscape"], folk: [t("Make characters", "Criar personagens", "Crear personajes"), "person_add"],
   town: [t("Make a city", "Criar cidade", "Crear ciudad"), "location_city"], bot: [t("Make a robot", "Montar robô", "Armar robot"), "smart_toy"],
 }
@@ -26,6 +28,7 @@ pub let EXTENSIONS = [
   {id: "camera", icon: "videocam", color: "#3b5bdb", label: t("Camera", "Câmera", "Cámara"), about: t("Worlds bigger than the screen: follow somebody, zoom and shake.", "Mundos maiores que a tela: siga alguém, aproxime e trema.", "Mundos más grandes que la pantalla: sigue a alguien, acerca y sacude.")},
   {id: "voice", icon: "record_voice_over", color: "#0b7285", label: t("Voice and phone", "Voz e celular", "Voz y teléfono"), about: t("Speak out loud, hear how noisy the room is, vibrate.", "Fala em voz alta, ouve o barulho do lugar, vibra.", "Habla en voz alta, escucha el ruido del lugar, vibra.")},
   {id: "memory", icon: "save", color: "#8a6d1f", label: t("Memory", "Memória", "Memoria"), about: t("Keep records and progress for the next time somebody plays.", "Guarda recordes e progresso para a próxima vez que alguém jogar.", "Guarda récords y progreso para la próxima vez que alguien juegue.")},
+  ...FLAT_EXTENSIONS,
   ...AI_EXTENSIONS,
   ...DEEP_EXTENSIONS,
 ]
@@ -353,6 +356,7 @@ pub fn stage_kit(ctx) {
   value("memory.kept", "any", t("what is kept under (n)", "o que está guardado em (n)", "lo guardado en (n)"), {n: words(t("record", "recorde", "récord"))}, "me.kept($~n)", {tip: t("0 when there is nothing yet.", "0 quando ainda não há nada.", "0 cuando todavía no hay nada.")})
 
   ai_blocks({step: step, value: value, menu: menu, project: project, only: only})
+  flat_blocks({step: step, value: value, hat: hat, menu: menu, project: project, only: only})
   deep_blocks({step: step, value: value, hat: hat, menu: menu, project: project, only: only})
 
   let order = ["start", "app", "move", "looks", "sound", "time", "copies", "decide", "repeat", "sense", "number", "text", "data", "list", "mine", "code", ...EXTENSIONS.map(x => x.id)]

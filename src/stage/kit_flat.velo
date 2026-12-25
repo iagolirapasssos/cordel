@@ -1,0 +1,301 @@
+# The drawers of the flat stage: a big world of tiles, charts, vehicles, actors that think, movement in
+# 8 directions and a robot seen from above.
+use "../cordel/blocks/base" { t }
+use "./flat/chart" { CHARTS, THEMES }
+use "./flat/pieces" { PIECES, KINDS, FORMS2 }
+use "./flat/tiles" { ACTS, READY }
+use "./flat/rover" { TINTS }
+use "./art" { FONTS }
+
+# "in English|em português|en español"
+let T = text => {
+  let l = text.split("|")
+  return l.length < 3 ? t(l[0], l[0], l[0]) : t(l[0], l[1], l[2])
+}
+let list_of = text => text.split(";").map(x => { let l = x.trim().split("="); return [l[0], T(l[1])] })
+
+pub let FLAT_EXTENSIONS = [
+  {id: "flat", icon: "grid_on", color: "#15803d", label: t("2D World", "Mundo 2D", "Mundo 2D"), about: t("Maps of tiles much bigger than the screen, with ground, water, lava, springs, moving platforms, texts and backgrounds with depth.", "Mapas de blocos bem maiores que a tela, com chão, água, lava, molas, plataformas móveis, textos e fundos com profundidade.", "Mapas de bloques mucho más grandes que la pantalla, con suelo, agua, lava, resortes, plataformas móviles, textos y fondos con profundidad.")},
+  {id: "eight", icon: "open_with", color: "#4d7c0f", label: t("8 directions", "8 direções", "8 direcciones"), about: t("Walk to every side with speed and brakes, with the arrows or with your blocks.", "Andar para todos os lados com aceleração e freio, com as setas ou com os seus blocos.", "Caminar a todos lados con aceleración y freno, con las flechas o con tus bloques.")},
+  {id: "ride", icon: "directions_car", color: "#b45309", label: t("Vehicles and combat", "Veículos e combate", "Vehículos y combate"), about: t("Cars, tanks and towers: turn softly, fix parts in points, shoot, radar and life.", "Carros, tanques e torres: girar suave, fixar peças em pontos, atirar, radar e vida.", "Autos, tanques y torres: girar suave, fijar piezas en puntos, disparar, radar y vida.")},
+  {id: "smart", icon: "psychology_alt", color: "#9333ea", label: t("Smart actors", "Atores espertos", "Actores inteligentes"), about: t("Chase, flee, find the way around walls, see, patrol and wander.", "Perseguir, fugir, achar o caminho pelas paredes, enxergar, patrulhar e vagar.", "Perseguir, huir, encontrar el camino entre paredes, ver, patrullar y vagar.")},
+  {id: "rover", icon: "smart_toy", color: "#0e7490", label: t("2D Robot and sensors", "Robô 2D e sensores", "Robot 2D y sensores"), about: t("Two motors and sensors of color, distance, touch, heat and weight, with gates that take the time.", "Dois motores e sensores de cor, distância, toque, calor e peso, com portões que marcam o tempo.", "Dos motores y sensores de color, distancia, toque, calor y peso, con puertas que miden el tiempo.")},
+  {id: "graph", icon: "bar_chart", color: "#2563eb", label: t("Charts", "Gráficos", "Gráficos"), about: t("An actor becomes a chart: columns, lines, pie, radar, gauge and more, always up to date.", "Um ator vira um gráfico: colunas, linhas, pizza, radar, medidor e mais, sempre atualizado.", "Un actor se vuelve un gráfico: columnas, líneas, pastel, radar, medidor y más, siempre al día.")},
+]
+# What each event of actor.on("...") is called in blocks: [beginning, block, field]
+pub let FLAT_EVENTS = [["tile:", "flat.on_tile", "n"], ["kind:", "flat.on_kind", "k"], ["thing:", "flat.on_thing", "n"], ["hurt", "ride.when", "w"], ["no_life", "ride.when", "w"], ["bump", "eight.bump", nil], ["gate:", "rover.on_gate", "n"]]
+
+pub fn flat_blocks(k) {
+  let project = k.project
+  let pick = (first, list) => ({field: "choice", value: first, options: is_str(list) ? list_of(list) : list})
+  let ask = (first, list) => ({type: ["text", "number"], editor: "choice", value: first, options: is_str(list) ? list_of(list) : list})
+  let num = v => ({type: "number", value: v})
+  let txt = v => ({type: "text", value: is_str(v) and v.includes("|") ? T(v) : v})
+  let any = v => ({type: "any", value: is_str(v) and v.includes("|") ? T(v) : v})
+  let col = v => ({type: "text", editor: "color", value: v})
+  let on = (v = true) => ({field: "switch", value: v})
+  var group = "flat"
+  var part = nil
+  var mine = {}
+  let go = (id, say, parts, code, more = nil) => k.step("{group}.{id}", T(say), parts, code, {part: part, ...mine, ...(more ?? {})})
+  let get = (id, gives, say, parts, code, more = nil) => k.value("{group}.{id}", gives, T(say), parts, code, {part: part, ...mine, ...(more ?? {})})
+  let when = (id, say, parts, icon, call) => k.hat("{group}.{id}", T(say), parts, icon, call, {part: part, ...k.only})
+  let tip = text => ({tip: T(text)})
+  let only = k.only
+  let MOUSE = [["mouse", T("the pointer|o ponteiro|el puntero")]]
+  let ANY = [["any", T("any actor|qualquer ator|cualquier actor")]]
+  let ME = [["me", T("me|mim|mí")]]
+  let who = extra => k.menu("actor", extra)
+  let heard = (b, g, n, front) => "on({g.lang.literal(front + g.field(b, n), {type: "text"}, g)[0]}, "
+
+  # ==================== the 2D world ====================
+  let maps = () => project().scenes.filter(s => s.map != nil).map(s => s.map)
+  let own = () => maps().flatMap(m => m.own ?? []).map(p => [p.name, p.name])
+  let pieces = () => [...PIECES.filter(p => p != nil).map(p => [p.key, t(...p.names)]), ...own()]
+  let tile = first => ({type: "text", editor: "choice", value: first, options: (b, doc) => pieces()})
+  let pics = {type: "text", editor: "choice", value: "crate", options: (b, doc) => [...(project().actors ?? []).map(a => [a.name, a.name]), ...keys(FORMS2).map(f => [f, T(FORMS2[f][2])]), ...pieces()]}
+  # names that a kind of block gives in this project
+  let seek = (kind, field, more) => {
+    let out = set(more)
+    let look = b => {
+      if b.type == kind and is_str(b.vals?.[field]) and b.vals[field] != "" { out.add(b.vals[field]) }
+      for v in values(b.slots ?? {}) { look(v) }
+      for l in values(b.bodies ?? {}) { for x in l { look(x) } }
+    }
+    for a in [project().stage, ...project().actors] { for s in a?.doc?.sheets ?? [] { for q in s.threads { for b in q.blocks { look(b) } } } }
+    return [...out].map(n => [n, n])
+  }
+  let none = [["", T("(nothing yet)|(nada ainda)|(nada todavía)")]]
+  let or_none = l => l.length == 0 ? none : l
+  let thing = {type: "text", editor: "choice", value: "", options: (b, doc) => or_none(seek("flat.thing", "name", maps().flatMap(m => (m.things ?? []).map(x => str(x.name)))))}
+  let things = {type: "text", editor: "choice", value: "*", options: (b, doc) => [["*", T("everything|tudo|todo")], ...seek("flat.thing", "name", maps().flatMap(m => (m.things ?? []).map(x => str(x.name))))]}
+  let text_name = {type: "text", editor: "choice", value: "", options: (b, doc) => or_none(seek("flat.text", "name", maps().flatMap(m => (m.texts ?? []).map(x => str(x.name)))))}
+  let layer = {type: ["text", "number"], editor: "choice", value: "1", options: (b, doc) => { let l = [...set(maps().flatMap(m => (m.layers ?? []).map(x => str(x.name))))]; return (l.length == 0 ? ["1"] : l).map(n => [n, n]) }}
+  let kinds = pick("water", KINDS.map(x => [x[0], T(x[1])]))
+  let scenes = k.menu("scene")
+  let xy = (x = 0, y = 0) => ({x: num(x), y: num(y)})
+
+  part = T("When...|Quando...|Cuando...")
+  when("on_tile", "when I touch the tile [n]|quando eu tocar no bloco [n]|cuando toque el bloque [n]", {n: {field: "choice", value: "coin", options: (b, doc) => pieces()}}, "back_hand", (b, g) => heard(b, g, "n", "tile:"))
+  when("on_kind", "when I touch [k] of the 2D world|quando eu tocar em [k] do Mundo 2D|cuando toque [k] del Mundo 2D", {k: pick("danger", KINDS.map(x => [x[0], T(x[1])]))}, "back_hand", (b, g) => heard(b, g, "k", "kind:"))
+  when("on_thing", "when I touch the object [n]|quando eu tocar o objeto [n]|cuando toque el objeto [n]", {n: {field: "text", value: T("crate|caixote|caja"), suggest: true}}, "back_hand", (b, g) => heard(b, g, "n", "thing:"))
+
+  part = T("The camera of the world|A câmera do mundo|La cámara del mundo")
+  go("camera", "camera to x (x) y (y)|câmera para x (x) y (y)|cámara a x (x) y (y)", xy(), "me.tiles.camera($~x, $~y)", tip("The camera never shows what is outside the map.|A câmera nunca mostra o que está fora do mapa.|La cámara nunca muestra lo que está fuera del mapa."))
+  go("camera_by", "move the camera x (x) y (y)|mover a câmera x (x) y (y)|mover la cámara x (x) y (y)", xy(10), "me.tiles.camera_by($~x, $~y)")
+  go("follow", "camera follows (who)|câmera segue (who)|la cámara sigue a (who)", {who: who([...ME, ["none", T("nobody|ninguém|nadie")]])}, "me.tiles.follow($~who)", {look: {icon: "videocam"}})
+  go("shake", "shake the screen with strength (n) for (s) seconds|tremer a tela com força (n) por (s) segundos|sacudir la pantalla con fuerza (n) por (s) segundos", {n: num(8), s: num(0.4)}, "me.tiles.shake($~n, $~s)")
+  get("camera_x", "number", "[a] of the camera|[a] da câmera|[a] de la cámara", {a: pick("x", "x=x;y=y")}, "me.tiles.camera_$a", {label: T("x / y of the camera|x / y da câmera|x / y de la cámara")})
+  go("scrolls", "I go with the world [on]|rolar junto com o mundo [on]|me muevo con el mundo [on]", {on: on()}, "me.tiles.scrolls($on)", {...only, ...tip("Off: this actor stays in the same place of the screen, like a button or a score.|Desligado: este ator fica no mesmo lugar da tela, como um botão ou placar.|Apagado: este actor se queda en el mismo lugar de la pantalla, como un botón o un marcador.")})
+
+  part = T("Tiles|Blocos do mapa|Bloques del mapa")
+  get("touching", "bool", "am I touching the tile (n)?|estou tocando no bloco (n)?|¿estoy tocando el bloque (n)?", {n: tile("coin")}, "me.tiles.touching($~n)", only)
+  get("on_kind_", "bool", "am I in [k] of the 2D world?|estou em [k] do Mundo 2D?|¿estoy en [k] del Mundo 2D?", {k: kinds}, "me.tiles.on_kind(\"$k\")", only)
+  go("take", "erase the tiles (n) that I touch|apagar os blocos (n) que estou tocando|borrar los bloques (n) que estoy tocando", {n: tile("coin")}, "me.tiles.take($~n)", only)
+  get("at", "text", "tile at x (x) y (y)|bloco em x (x) y (y)|bloque en x (x) y (y)", xy(), "me.tiles.at($~x, $~y)")
+  go("place", "put the tile (n) at x (x) y (y)|colocar o bloco (n) em x (x) y (y)|poner el bloque (n) en x (x) y (y)", {n: {type: "text", editor: "choice", value: "brick", options: (b, doc) => [["", T("nothing|nada|nada")], ...pieces()]}, ...xy()}, "me.tiles.place($~n, $~x, $~y)")
+  go("reset", "restart the map (what was erased comes back)|reiniciar o mapa (o que foi apagado volta)|reiniciar el mapa (lo borrado vuelve)", {}, "me.tiles.reset()")
+  go("show", "show the map [on]|mostrar o mapa [on]|mostrar el mapa [on]", {on: on()}, "me.tiles.show($on)")
+  get("size", "number", "[a] of the map|[a] do mapa|[a] del mapa", {a: pick("width", "width=width|largura|ancho;height=height|altura|alto")}, "me.tiles.$a")
+  go("grow", "make the map (n) tiles bigger to [side]|aumentar o mapa em (n) blocos para [side]|agrandar el mapa (n) bloques hacia [side]", {n: num(10), side: pick("right", "right=the right|a direita|la derecha;left=the left|a esquerda|la izquierda;up=the top|cima|arriba;down=the bottom|baixo|abajo;all=all sides|todos os lados|todos los lados")}, "me.tiles.grow($~n, \"$side\")")
+  go("endless", "the map repeats without end [on]|o mapa se repete sem fim [on]|el mapa se repite sin fin [on]", {on: on()}, "me.tiles.endless($on)")
+
+  part = T("Layers and depth|Camadas e profundidade|Capas y profundidad")
+  go("layer", "show the layer (n) [on]|mostrar a camada (n) [on]|mostrar la capa (n) [on]", {n: layer, on: on()}, "me.tiles.layer($~n, $on)")
+  go("depth", "the layer (n) moves with the camera at x (x) % y (y) %|a camada (n) anda com a câmera a x (x) % y (y) %|la capa (n) se mueve con la cámara a x (x) % y (y) %", {n: layer, ...xy(50, 100)}, "me.tiles.depth($~n, $~x, $~y)", tip("100 goes with the world, less looks far away, more looks close.|100 anda com o mundo, menos parece longe, mais parece perto.|100 va con el mundo, menos parece lejos, más parece cerca."))
+  go("far_scene", "far background: the scene (s) at the speed (v) %|fundo ao longe: a cena (s) com velocidade (v) %|fondo lejano: la escena (s) a velocidad (v) %", {s: scenes, v: num(30)}, "me.tiles.far_scene($~s, $~v)")
+  go("no_far_scenes", "take away the far backgrounds|remover os fundos ao longe|quitar los fondos lejanos", {}, "me.tiles.no_far_scenes()")
+
+  part = T("Objects|Objetos|Objetos")
+  go("ready", "add [k] at x (x) y (y), distance (f), speed (v)|adicionar [k] em x (x) y (y), alcance (f), velocidade (v)|añadir [k] en x (x) y (y), alcance (f), velocidad (v)", {k: pick("lift_x", keys(READY).map(r => [r, T(READY[r][0])])), ...xy(), f: num(120), v: num(60)}, "me.tiles.ready(\"$k\", $~x, $~y, $~f, $~v)")
+  go("wall", "make a wall [f] at x (x) y (y) width (w) height (h)|criar barreira [f] em x (x) y (y) largura (w) altura (h)|crear barrera [f] en x (x) y (y) ancho (w) alto (h)", {f: pick("rect", "rect=rectangle|retangular|rectangular;round=round|redonda|redonda;line=ramp|rampa|rampa"), ...xy(), w: num(100), h: num(20)}, "me.tiles.wall(\"$f\", $~x, $~y, $~w, $~h)")
+  go("thing", "new object (p) called (name) at x (x) y (y)|criar objeto (p) chamado (name) em x (x) y (y)|crear objeto (p) llamado (name) en x (x) y (y)", {p: pics, name: txt("crate|caixote|caja"), ...xy()}, "me.tiles.thing($~p, $~name, $~x, $~y)", {look: {icon: "category"}})
+  go("does", "the object (n) now will [k] with (v)|o objeto (n) agora vai [k] com (v)|el objeto (n) ahora va a [k] con (v)", {n: thing, k: pick("patrol", ACTS.map(a => [a[0], T(a[2])])), v: num(100)}, "me.tiles.does($~n, \"$k\", $~v)", tip("The number is the speed, the distance, the seconds or the strength of that behavior.|O número é a velocidade, a distância, os segundos ou a força desse comportamento.|El número es la velocidad, la distancia, los segundos o la fuerza de ese comportamiento."))
+  go("rest", "the object (n) stops everything|o objeto (n) para tudo o que faz|el objeto (n) deja de hacer todo", {n: thing}, "me.tiles.rest($~n)")
+  go("move", "take the object (n) to x (x) y (y)|mover o objeto (n) para x (x) y (y)|llevar el objeto (n) a x (x) y (y)", {n: thing, ...xy()}, "me.tiles.move($~n, $~x, $~y)")
+  go("move_by", "move the object (n) x (x) y (y)|andar com o objeto (n) x (x) y (y)|mover el objeto (n) x (x) y (y)", {n: thing, ...xy(10)}, "me.tiles.move_by($~n, $~x, $~y)")
+  get("thing_x", "number", "[a] of the object (n)|[a] do objeto (n)|[a] del objeto (n)", {a: pick("x", "x=x;y=y"), n: thing}, "me.tiles.$a($~n)")
+  let props = "x=x;y=y;size=size|tamanho|tamaño;dir=turn|giro|giro;alpha=transparency|transparência|transparencia;vx=speed x|velocidade x|velocidad x;vy=speed y|velocidade y|velocidad y;solid=solid|sólido|sólido;seen=visible|visível|visible;who=whom it looks for|quem ele procura|a quién busca;kind=kind|tipo|tipo;name=name|nome|nombre"
+  get("prop", "any", "(p) of the object (n)|(p) do objeto (n)|(p) del objeto (n)", {p: ask("size", props), n: thing}, "me.tiles.get($~p, $~n)", tip("Type another word to keep something of your own in the object.|Digite outra palavra para guardar algo seu no objeto.|Escribe otra palabra para guardar algo tuyo en el objeto."))
+  go("set_prop", "in the object (n) change (p) to (v)|no objeto (n) mudar (p) para (v)|en el objeto (n) cambiar (p) a (v)", {n: thing, p: ask("size", props), v: any(150)}, "me.tiles.set($~n, $~p, $~v)")
+  go("remove", "erase the object (n)|apagar o objeto (n)|borrar el objeto (n)", {n: things}, "me.tiles.remove($~n)")
+  go("remove_touched", "erase the objects (n) that I touch|apagar os objetos (n) que estou tocando|borrar los objetos (n) que estoy tocando", {n: things}, "me.tiles.remove_touched($~n)", only)
+  get("count", "number", "how many objects (n)|quantos objetos (n)|cuántos objetos (n)", {n: things}, "me.tiles.count($~n)")
+  get("names", "list", "list of the objects (n)|lista dos objetos (n)|lista de los objetos (n)", {n: things}, "me.tiles.names($~n)")
+  get("meets", "bool", "am I touching the object (n)?|estou tocando o objeto (n)?|¿estoy tocando el objeto (n)?", {n: things}, "me.tiles.meets($~n)", only)
+  get("touch_each", "bool", "is the object (a) touching (b)?|o objeto (a) está tocando (b)?|¿el objeto (a) está tocando (b)?", {a: thing, b: thing}, "me.tiles.touch_each($~a, $~b)")
+
+  part = T("Texts|Textos|Textos")
+  go("text", "2D text (name) shows (text) at x (x) y (y), font [f], color (c), size (s)|texto 2D (name) mostra (text) em x (x) y (y), fonte [f], cor (c), tamanho (s)|texto 2D (name) muestra (text) en x (x) y (y), fuente [f], color (c), tamaño (s)", {name: txt("title|título|título"), text: any("Level 1|Fase 1|Nivel 1"), ...xy(0, 120), f: pick("round", keys(FONTS).map(f => [f, T({round: "round|redonda|redonda", plain: "plain|simples|simple", book: "book|de livro|de libro", code: "code|de código|de código", hand: "by hand|à mão|a mano"}[f] ?? f)])), c: col("#ffffff"), s: num(30)}, "me.tiles.text($~name, $~text, $~x, $~y, \"$f\", $~c, $~s)")
+  go("write", "the 2D text (name) now shows (text)|mudar o texto 2D (name) para (text)|el texto 2D (name) ahora muestra (text)", {name: text_name, text: any("Level 2|Fase 2|Nivel 2")}, "me.tiles.write($~name, $~text)")
+  go("text_to", "take the 2D text (name) to x (x) y (y)|mover o texto 2D (name) para x (x) y (y)|llevar el texto 2D (name) a x (x) y (y)", {name: text_name, ...xy()}, "me.tiles.text_to($~name, $~x, $~y)")
+  go("text_stays", "the 2D text (name) stays on the screen [on]|o texto 2D (name) fica parado na tela [on]|el texto 2D (name) se queda en la pantalla [on]", {name: text_name, on: on()}, "me.tiles.text_stays($~name, $on)")
+  go("no_text", "erase the 2D text (name)|apagar o texto 2D (name)|borrar el texto 2D (name)", {name: text_name}, "me.tiles.no_text($~name)")
+
+  part = T("Jump and swim|Pular e nadar|Saltar y nadar")
+  mine = only
+  go("gravity", "turn on gravity with strength (n)|ligar gravidade com força (n)|encender la gravedad con fuerza (n)", {n: num(1)}, "me.tiles.gravity($~n)", tip("0 turns it off for this actor.|0 desliga para este ator.|0 la apaga para este actor."))
+  go("jump", "jump with strength (n)|pular com força (n)|saltar con fuerza (n)", {n: num(13)}, "me.tiles.jump($~n)", tip("Only from the ground or in the water.|Só do chão ou dentro da água.|Solo desde el suelo o en el agua."))
+  go("springs", "springs throw me with strength (n)|as molas me jogam com força (n)|los resortes me lanzan con fuerza (n)", {n: num(17)}, "me.tiles.springs($~n)")
+  go("swims", "swim in the water by itself [on]|nadar na água automaticamente [on]|nadar en el agua automáticamente [on]", {on: on()}, "me.tiles.swims($on)", tip("The arrows up and down swim, and climb ladders.|As setas para cima e para baixo nadam, e sobem escadas.|Las flechas arriba y abajo nadan, y suben escaleras."))
+  get("on_ground", "bool", "am I on the ground?|estou no chão?|¿estoy en el suelo?", {}, "me.tiles.on_ground")
+  get("fall", "number", "falling speed|velocidade de queda|velocidad de caída", {}, "me.tiles.fall")
+  go("life_bar", "show the life bar (v) of (m), color (c)|mostrar barra de vida (v) de (m), cor (c)|mostrar barra de vida (v) de (m), color (c)", {v: num(70), m: num(100), c: col("#34c26b")}, "me.tiles.life_bar($~v, $~m, $~c)")
+  get("far", "number", "distance in the world to (who)|distância no mundo até (who)|distancia en el mundo hasta (who)", {who: who(nil)}, "me.tiles.far($~who)")
+  go("point", "point to (who) in the world|apontar para (who) no mundo|apuntar hacia (who) en el mundo", {who: who(nil)}, "me.tiles.point($~who)")
+
+  # ==================== 8 directions ====================
+  group = "eight"
+  part = nil
+  go("start", "move in 8 directions [on]|usar o movimento em 8 direções [on]|usar el movimiento en 8 direcciones [on]", {on: on()}, "me.eight.start($on)", {look: {icon: "open_with"}})
+  go("speeds", "top speed (a), speeding up (b), slowing down (c)|velocidade máxima (a), aceleração (b), desaceleração (c)|velocidad máxima (a), aceleración (b), desaceleración (c)", {a: num(200), b: num(900), c: num(1000)}, "me.eight.speeds($~a, $~b, $~c)", tip("In steps per second.|Em passos por segundo.|En pasos por segundo."))
+  let nums = "top=top speed|a velocidade máxima|la velocidad máxima;push=speeding up|a aceleração|la aceleración;slow=slowing down|a desaceleração|la desaceleración"
+  go("set", "change [w] to (v)|mudar [w] para (v)|cambiar [w] a (v)", {w: pick("top", nums), v: num(300)}, "me.eight.set(\"$w\", $~v)")
+  go("ways", "allowed directions [w]|direções permitidas [w]|direcciones permitidas [w]", {w: pick("8", "8=8 directions|8 direções|8 direcciones;4=4 directions|4 direções|4 direcciones;side=only to the sides|só para os lados|solo a los lados;up=only up and down|só para cima e para baixo|solo arriba y abajo")}, "me.eight.ways(\"$w\")")
+  go("turns", "turn to where I go [w]|virar o ator para onde anda [w]|girar hacia donde camina [w]", {w: pick("soft", "no=no|não|no;soft=softly|suavemente|suavemente;45=in steps of 45 degrees|de 45 em 45 graus|de 45 en 45 grados;at_once=at once|na hora|al instante;flip=only left and right|só esquerda e direita|solo izquierda y derecha")}, "me.eight.turns(\"$w\")")
+  go("keys", "controls [w]|controles [w]|controles [w]", {w: pick("both", "both=arrows and W A S D|setas e W A S D|flechas y W A S D;arrows=arrows|setas|flechas;letters=W A S D;none=none, only blocks|nenhum, só blocos|ninguno, solo bloques")}, "me.eight.keys(\"$w\")")
+  let sides = pick("right", "up=up|para cima|arriba;down=down|para baixo|abajo;left=left|esquerda|izquierda;right=right|direita|derecha")
+  go("press", "act as if the arrow [w] is pressed|simular a seta [w]|simular la flecha [w]", {w: sides}, "me.eight.press(\"$w\")", tip("For one moment: use it inside a loop.|Vale por um instante: use dentro de uma repetição.|Vale por un instante: úsalo dentro de una repetición."))
+  go("ignore", "ignore the controls [on]|ignorar os controles [on]|ignorar los controles [on]", {on: on()}, "me.eight.ignore($on)")
+  go("stop", "stop now|parar agora|parar ahora", {}, "me.eight.stop()")
+  go("back", "turn the movement around|inverter o movimento|invertir el movimiento", {}, "me.eight.back()")
+  go("vector", "change the speed [a] to (v)|mudar a velocidade [a] para (v)|cambiar la velocidad [a] a (v)", {a: pick("x", "x=x;y=y"), v: num(0)}, "me.eight.vector(\"$a\", $~v)")
+  go("edge", "do not leave the stage [on]|não sair do palco [on]|no salir del escenario [on]", {on: on()}, "me.eight.edge($on)")
+  when("bump", "when I hit a wall|quando eu bater numa parede|cuando choque con una pared", {}, "back_hand", (b, g) => "on(\"bump\", ")
+  get("speed", "number", "speed (8 directions)|velocidade (8 direções)|velocidad (8 direcciones)", {}, "me.eight.speed")
+  get("way", "number", "direction of the movement (8 directions)|direção do movimento (8 direções)|dirección del movimiento (8 direcciones)", {}, "me.eight.way")
+  get("get", "number", "[w] (8 directions)|[w] (8 direções)|[w] (8 direcciones)", {w: pick("top", nums + ";x=speed x|velocidade x|velocidad x;y=speed y|velocidade y|velocidad y")}, "me.eight.get(\"$w\")")
+  get("moving", "bool", "am I moving (8 directions)?|estou andando (8 direções)?|¿estoy andando (8 direcciones)?", {}, "me.eight.moving")
+
+  # ==================== vehicles and combat ====================
+  group = "ride"
+  let spot = k.menu("spot")
+  part = T("Turn and drive|Girar e dirigir|Girar y conducir")
+  go("aim", "turn softly to (who), up to (n) degrees each time|girar suave até (who), até (n) graus por vez|girar suave hacia (who), hasta (n) grados cada vez", {who: who([...MOUSE, ...ANY]), n: num(6)}, "me.ride.aim($~who, $~n)", tip("With copies on the stage, it turns to the closest one.|Com cópias no palco, vira para a mais próxima.|Con copias en el escenario, gira hacia la más cercana."))
+  go("aim_at", "turn softly to x (x) y (y), up to (n) degrees each time|girar suave até x (x) y (y), até (n) graus por vez|girar suave hacia x (x) y (y), hasta (n) grados cada vez", {...xy(), n: num(6)}, "me.ride.aim_at($~x, $~y, $~n)")
+  go("aim_dir", "turn softly to the direction (d), up to (n) degrees each time|girar suave até a direção (d), até (n) graus por vez|girar suave hasta la dirección (d), hasta (n) grados cada vez", {d: {type: "number", value: 90, editor: "angle"}, n: num(6)}, "me.ride.aim_dir($~d, $~n)")
+  get("dir_to", "number", "direction to (who)|direção até (who)|dirección hacia (who)", {who: who([...MOUSE, ...ANY])}, "me.ride.dir_to($~who)")
+  get("left", "number", "how much is left to turn to (who)|quanto falta girar até (who)|cuánto falta girar hacia (who)", {who: who([...MOUSE, ...ANY])}, "me.ride.left($~who)")
+  get("aimed", "bool", "aiming at (who), give or take (n) degrees?|mirando em (who), com folga de (n) graus?|¿apuntando a (who), con margen de (n) grados?", {who: who([...MOUSE, ...ANY]), n: num(5)}, "me.ride.aimed($~who, $~n)")
+  go("drive", "drive (n) steps turning (d) degrees|dirigir (n) passos girando (d) graus|conducir (n) pasos girando (d) grados", {n: num(5), d: num(3)}, "me.ride.drive($~n, $~d)", {look: {icon: "directions_car"}})
+
+  part = T("Points and parts|Pontos e peças|Puntos y piezas")
+  get("has_spot", "bool", "do I have the point (p)?|tenho o ponto (p)?|¿tengo el punto (p)?", {p: spot}, "me.ride.has_spot($~p)")
+  go("shoot", "a copy of (who) leaves from my point (p)|criar cópia de (who) no meu ponto (p)|crear copia de (who) en mi punto (p)", {who: who(nil), p: spot}, "me.ride.shoot($~who, $~p)", {look: {icon: "my_location"}, ...tip("It looks to where I look.|Ela aponta para onde eu aponto.|Apunta hacia donde yo apunto.")})
+  go("fix", "stay fixed at the point (p) of (who), turning with it [on]|ficar fixo no ponto (p) de (who), girando junto [on]|quedar fijo en el punto (p) de (who), girando con él [on]", {p: spot, who: who(nil), on: on()}, "me.ride.fix($~p, $~who, $on)")
+  go("fix_other", "fix (a) at the point (p) of (who), turning with it [on]|fixar (a) no ponto (p) de (who), girando junto [on]|fijar (a) en el punto (p) de (who), girando con él [on]", {a: who(nil), p: spot, who: who([["me", T("me|mim|mí")]]), on: on()}, "me.ride.fix_other($~a, $~p, $~who, $on)")
+  go("free", "let (who) go|soltar (who)|soltar a (who)", {who: who(ME)}, "me.ride.free($~who)")
+  get("fixed", "bool", "am I fixed to another actor?|estou fixo em outro ator?|¿estoy fijo a otro actor?", {}, "me.ride.fixed")
+  go("with_parts", "my copies take the parts fixed in me [on]|minhas cópias levam as peças fixas em mim [on]|mis copias llevan las piezas fijas en mí [on]", {on: on()}, "me.ride.with_parts($on)")
+
+  part = T("Radar|Radar|Radar")
+  get("near", "number", "[w] of the closest (who)|[w] do (who) mais próximo|[w] del (who) más cercano", {w: pick("far", "far=distance|a distância|la distancia;dir=direction|a direção|la dirección;x=x;y=y"), who: who(ANY)}, "me.ride.near(\"$w\", $~who)")
+  get("count", "number", "how many (who) are on the stage|quantos (who) estão no palco|cuántos (who) hay en el escenario", {who: who(nil)}, "me.ride.count($~who)")
+  get("radar", "bool", "radar: is (who) up to (n) steps, inside (d) degrees?|radar: (who) está a até (n) passos, dentro de (d) graus?|radar: ¿(who) está a hasta (n) pasos, dentro de (d) grados?", {who: who(nil), n: num(150), d: num(60)}, "me.ride.radar($~who, $~n, $~d)")
+
+  part = T("Life|Vida|Vida")
+  go("life", "my life is (v) of (m)|minha vida é (v) de (m)|mi vida es (v) de (m)", {v: num(100), m: num(100)}, "me.ride.life($~v, $~m)", {look: {icon: "favorite"}})
+  go("hurt_touched", "take (n) of life from (who) that I touch|causar (n) de dano em (who) que estou tocando|quitar (n) de vida a (who) que estoy tocando", {n: num(10), who: who(ANY)}, "me.ride.hurt_touched($~n, $~who)")
+  go("hurt", "lose (n) of life|levar (n) de dano|perder (n) de vida", {n: num(10)}, "me.ride.hurt($~n)")
+  go("heal", "get (n) of life back|recuperar (n) de vida|recuperar (n) de vida", {n: num(10)}, "me.ride.heal($~n)")
+  get("hp", "number", "my life|minha vida|mi vida", {}, "me.ride.hp")
+  when("when", "when [w]|quando [w]|cuando [w]", {w: pick("hurt", "hurt=I lose life|eu levar dano|pierda vida;no_life=my life ends|minha vida acabar|mi vida se acabe")}, "heart_broken", (b, g) => "on(\"{g.field(b, "w")}\", ")
+  go("bar", "show the life bar [on]|mostrar barra de vida [on]|mostrar barra de vida [on]", {on: on()}, "me.ride.bar($on)")
+
+  # ==================== actors that think ====================
+  group = "smart"
+  part = T("Movement of the others|Movimento dos outros|Movimiento de los otros")
+  let one = who([...MOUSE, ...ME])
+  get("speed", "number", "speed [w] of (who)|velocidade [w] de (who)|velocidad [w] de (who)", {w: pick("all", "all=total|total|total;x=x;y=y"), who: one}, "me.smart.speed(\"$w\", $~who)", tip("In steps per second.|Em passos por segundo.|En pasos por segundo."))
+  get("moving", "bool", "is (who) moving?|(who) está se movendo?|¿(who) se está moviendo?", {who: one}, "me.smart.moving($~who)")
+  get("way", "number", "direction of the movement of (who)|direção do movimento de (who)|dirección del movimiento de (who)", {who: one}, "me.smart.way($~who)")
+  get("ahead", "number", "guess the [w] of (who) in (s) seconds|prever o [w] de (who) daqui a (s) segundos|prever el [w] de (who) dentro de (s) segundos", {w: pick("x", "x=x;y=y"), who: one, s: num(0.5)}, "me.smart.ahead(\"$w\", $~who, $~s)")
+  part = T("Go|Ir|Ir")
+  go("go_to", "go to (who), (n) steps|ir em direção a (who), (n) passos|ir hacia (who), (n) pasos", {who: who([...MOUSE, ...ANY]), n: num(4)}, "me.smart.go_to($~who, $~n)")
+  go("flee", "flee from (who), (n) steps|fugir de (who), (n) passos|huir de (who), (n) pasos", {who: who([...MOUSE, ...ANY]), n: num(4)}, "me.smart.flee($~who, $~n)")
+  go("path", "go (n) steps by the way to (who), around the walls|andar (n) passos pelo caminho até (who), desviando das paredes|andar (n) pasos por el camino hasta (who), esquivando las paredes", {who: who(MOUSE), n: num(4)}, "me.smart.path($~who, $~n)", {look: {icon: "route"}, ...tip("Walls are the barriers, the solid ground and the tiles of the 2D World.|Paredes são as barreiras, o chão firme e os blocos do Mundo 2D.|Las paredes son las barreras, el suelo firme y los bloques del Mundo 2D.")})
+  go("path_to", "go (n) steps by the way to x (x) y (y)|andar (n) passos pelo caminho até x (x) y (y)|andar (n) pasos por el camino hasta x (x) y (y)", {n: num(4), ...xy()}, "me.smart.path_to($~x, $~y, $~n)")
+  get("has_path", "bool", "is there a way to (who)?|existe caminho até (who)?|¿hay camino hasta (who)?", {who: who(MOUSE)}, "me.smart.has_path($~who)")
+  go("wander", "wander (n) steps|vagar (n) passos|vagar (n) pasos", {n: num(3)}, "me.smart.wander($~n)", tip("Walks without a plan and avoids the walls.|Anda sem rumo e desvia das paredes.|Camina sin rumbo y esquiva las paredes."))
+  go("patrol", "patrol between x (x) y (y) and x (a) y (b), (n) steps|patrulhar entre x (x) y (y) e x (a) y (b), (n) passos|patrullar entre x (x) y (y) y x (a) y (b), (n) pasos", {x: num(-150), y: num(0), a: num(150), b: num(0), n: num(3)}, "me.smart.patrol($~x, $~y, $~a, $~b, $~n)")
+  part = T("See|Enxergar|Ver")
+  get("nearest", "text", "closest actor|ator mais próximo|actor más cercano", {}, "me.smart.nearest")
+  get("sees", "bool", "do I see (who) up to (n) steps, with a view of (d) degrees?|consigo ver (who) a até (n) passos, com visão de (d) graus?|¿veo a (who) a hasta (n) pasos, con visión de (d) grados?", {who: who(MOUSE), n: num(200), d: num(120)}, "me.smart.sees($~who, $~n, $~d)", tip("Walls hide the others.|Paredes escondem os outros.|Las paredes esconden a los otros."))
+  get("dir_to", "number", "direction to (who), for the brain|direção até (who), para pensar|dirección hacia (who), para pensar", {who: one}, "me.smart.dir_to($~who)")
+
+  # ==================== the robot ====================
+  group = "rover"
+  part = T("Motors|Motores|Motores")
+  go("motors", "motors: left (l) %, right (r) %|motores: esquerdo (l) %, direito (r) %|motores: izquierdo (l) %, derecho (r) %", {l: num(50), r: num(50)}, "me.rover.motors($~l, $~r)", {look: {icon: "settings"}})
+  go("motor", "motor [m] at (v) %|motor [m] a (v) %|motor [m] a (v) %", {m: pick("left", "left=left|esquerdo|izquierdo;right=right|direito|derecho"), v: num(50)}, "me.rover.motor(\"$m\", $~v)")
+  go("stop", "stop the motors|parar os motores|parar los motores", {}, "me.rover.stop()")
+  go("spin", "turn in place (d) degrees|girar no lugar (d) graus|girar en el lugar (d) grados", {d: num(90)}, "await me.rover.spin($~d)")
+  go("top", "top speed of the robot (v) steps per second|velocidade máxima do robô (v) passos por segundo|velocidad máxima del robot (v) pasos por segundo", {v: num(150)}, "me.rover.top($~v)")
+  go("keys", "drive with the arrows: speed (v) %, curve (c) %|dirigir com as setas: velocidade (v) %, curva (c) %|conducir con las flechas: velocidad (v) %, curva (c) %", {v: num(70), c: num(35)}, "me.rover.keys($~v, $~c)")
+  part = T("Sensors by place|Sensores por posição|Sensores por posición")
+  let at = {f: num(30), s: num(0)}
+  let tints = TINTS.map(c => [c[0], T(c[2])])
+  let where = tip("Steps ahead of the middle of the robot, and to its right side (less than 0: left).|Passos à frente do meio do robô, e para a direita dele (menor que 0: esquerda).|Pasos delante del centro del robot, y hacia su derecha (menos de 0: izquierda).")
+  get("tint", "text", "color under the sensor (ahead (f), side (s))|cor no sensor (frente (f), lado (s))|color en el sensor (delante (f), lado (s))", at, "me.rover.tint($~f, $~s)", where)
+  get("sees", "bool", "does the sensor (ahead (f), side (s)) see (c)?|o sensor (frente (f), lado (s)) vê (c)?|¿el sensor (delante (f), lado (s)) ve (c)?", {...at, c: ask("black", tints)}, "me.rover.sees($~c, $~f, $~s)", where)
+  get("light", "number", "light in the sensor (ahead (f), side (s)), %|luz refletida no sensor (frente (f), lado (s)), %|luz reflejada en el sensor (delante (f), lado (s)), %", at, "me.rover.light($~f, $~s)", where)
+  let RGB = "red=red|vermelho|rojo;green=green|verde|verde;blue=blue|azul|azul"
+  get("rgb", "number", "[p] in the sensor (ahead (f), side (s))|[p] no sensor (frente (f), lado (s))|[p] en el sensor (delante (f), lado (s))", {p: pick("red", RGB), ...at}, "me.rover.rgb(\"$p\", $~f, $~s)", where)
+  get("far", "number", "distance of the ultrasound turned to (d) degrees|distância do ultrassom apontado para (d) graus|distancia del ultrasonido apuntado a (d) grados", {d: num(0)}, "me.rover.far($~d)", tip("0 is ahead, 90 is the right side.|0 é a frente, 90 é a direita.|0 es el frente, 90 es la derecha."))
+  get("finds", "bool", "does the ultrasound at (d) degrees see (who)?|o ultrassom em (d) graus vê (who)?|¿el ultrasonido a (d) grados ve a (who)?", {d: num(0), who: who(nil)}, "me.rover.finds($~who, $~d)")
+  get("who", "text", "who the ultrasound at (d) degrees sees|quem o ultrassom em (d) graus vê|a quién ve el ultrasonido a (d) grados", {d: num(0)}, "me.rover.who($~d)")
+  go("show", "show the sensors [on]|mostrar os sensores [on]|mostrar los sensores [on]", {on: on()}, "me.rover.show($on)")
+  part = T("Sensors in points of the drawing|Sensores em pontos do desenho|Sensores en puntos del dibujo")
+  let points = tip("Make points in the Costumes tab: each one can be a sensor.|Crie pontos na aba Fantasias: cada um pode ser um sensor.|Crea puntos en la pestaña Disfraces: cada uno puede ser un sensor.")
+  get("tint_p", "text", "color in the sensor (p)|cor no sensor (p)|color en el sensor (p)", {p: spot}, "me.rover.tint($~p)", points)
+  get("sees_p", "bool", "does the sensor (p) see (c)?|o sensor (p) vê (c)?|¿el sensor (p) ve (c)?", {p: spot, c: ask("black", tints)}, "me.rover.sees($~c, $~p)", points)
+  get("light_p", "number", "light in the sensor (p), %|luz refletida no sensor (p), %|luz reflejada en el sensor (p), %", {p: spot}, "me.rover.light($~p)", points)
+  get("rgb_p", "number", "[c] in the sensor (p)|[c] no sensor (p)|[c] en el sensor (p)", {c: pick("red", RGB), p: spot}, "me.rover.rgb(\"$c\", $~p)", points)
+  get("far_p", "number", "distance in the sensor (p)|distância no sensor (p)|distancia en el sensor (p)", {p: spot}, "me.rover.far_at($~p)", points)
+  get("finds_p", "bool", "does the sensor (p) see the actor (who)?|o sensor (p) vê o ator (who)?|¿el sensor (p) ve al actor (who)?", {p: spot, who: who(nil)}, "me.rover.finds_at($~who, $~p)", points)
+  get("who_p", "text", "actor seen by the sensor (p)|ator visto pelo sensor (p)|actor visto por el sensor (p)", {p: spot}, "me.rover.who_at($~p)", points)
+  get("touch", "bool", "is the touch sensor (p) pressed?|o sensor de toque (p) está apertado?|¿el sensor de toque (p) está pulsado?", {p: spot}, "me.rover.touch($~p)", points)
+  get("heat_p", "number", "temperature in the sensor (p)|temperatura no sensor (p)|temperatura en el sensor (p)", {p: spot}, "me.rover.heat($~p)", points)
+  part = T("Time gates|Portões de tempo|Puertas de tiempo")
+  when("on_gate", "when I pass the gate [n]|quando eu passar pelo portão [n]|cuando pase por la puerta [n]", {n: {field: "text", value: T("start|largada|salida"), suggest: true}}, "sports_score", (b, g) => heard(b, g, "n", "gate:"))
+  go("gate", "be a time gate called (n)|ser um portão de tempo chamado (n)|ser una puerta de tiempo llamada (n)", {n: txt("start|largada|salida")}, "me.rover.gate($~n)", tip("Leave the name empty to stop being a gate. The first gate that a robot passes begins its time, and passing it again is one lap.|Deixe o nome vazio para deixar de ser portão. O primeiro portão por onde o robô passa começa o tempo, e passar de novo é uma volta.|Deja el nombre vacío para dejar de ser puerta. La primera puerta por donde pasa el robot empieza el tiempo, y pasar otra vez es una vuelta."))
+  get("time", "number", "[w] of the gates|[w] dos portões|[w] de las puertas", {w: pick("start", "start=time since the start|tempo desde a largada|tiempo desde la salida;part=time of the last part|tempo do último trecho|tiempo del último tramo;now=time since the last gate|tempo desde o último portão|tiempo desde la última puerta;laps=laps|voltas|vueltas;best=best lap|melhor volta|mejor vuelta")}, "me.rover.time(\"$w\")")
+  get("last_gate", "text", "last gate|último portão|última puerta", {}, "me.rover.last_gate")
+  get("running", "bool", "is the time running?|o cronômetro está rodando?|¿el cronómetro está corriendo?", {}, "me.rover.running")
+  go("reset", "clear my times|zerar meus tempos|borrar mis tiempos", {}, "me.rover.reset()")
+  part = T("Temperature and weight|Temperatura e peso|Temperatura y peso")
+  when("on_level", "when [w] goes over [n]|quando [w] passar de [n]|cuando [w] pase de [n]", {w: pick("heat", "heat=the temperature that I feel (°C)|a temperatura que sinto (°C)|la temperatura que siento (°C);load=the weight over me (kg)|o peso sobre mim (kg)|el peso sobre mí (kg)"), n: {field: "number", value: 50}}, "thermostat", (b, g) => "on(\"{g.field(b, "w")}:{g.field(b, "n")}\", ")
+  go("warm", "my temperature is (t) °C|minha temperatura é (t) °C|mi temperatura es (t) °C", {t: num(80)}, "me.rover.warm($~t)")
+  go("warmer", "add (t) °C to my temperature|adicionar (t) °C à minha temperatura|añadir (t) °C a mi temperatura", {t: num(5)}, "me.rover.warmer($~t)")
+  get("heat_of", "number", "temperature of (who)|temperatura de (who)|temperatura de (who)", {who: who(ME)}, "me.rover.heat_of($~who)")
+  get("heat", "number", "temperature that I feel|temperatura que sinto|temperatura que siento", {}, "me.rover.heat()")
+  go("mass", "my mass is (m) kg|minha massa é (m) kg|mi masa es (m) kg", {m: num(2)}, "me.rover.mass($~m)")
+  go("heavier", "add (m) kg to my mass|adicionar (m) kg à minha massa|añadir (m) kg a mi masa", {m: num(1)}, "me.rover.heavier($~m)")
+  get("mass_of", "number", "mass of (who)|massa de (who)|masa de (who)", {who: who(ME)}, "me.rover.mass_of($~who)")
+  get("load", "number", "weight over me in [u]|peso sobre mim em [u]|peso sobre mí en [u]", {u: pick("kg", "kg=kg;g=g;N=N")}, "me.rover.load(\"$u\")")
+
+  # ==================== charts ====================
+  group = "graph"
+  part = T("The numbers|Os números|Los números")
+  go("kind", "turn this actor into a chart of [k]|transformar este ator num gráfico de [k]|convertir este actor en un gráfico de [k]", {k: pick("bars", CHARTS.map(c => [c[0], T(c[1])]))}, "me.chart.kind(\"$k\")", {look: {icon: "bar_chart"}})
+  go("data", "data of the chart: values (v), names (n)|dados do gráfico: valores (v), rótulos (n)|datos del gráfico: valores (v), rótulos (n)", {v: any("12, 8, 15, 6"), n: any("Ana, Beto, Cris, Davi")}, "me.chart.data($~v, $~n)", tip("A list, or a text with commas.|Uma lista, ou um texto com vírgulas.|Una lista, o un texto con comas."))
+  go("series", "series (s) with the values (v)|série (s) com os valores (v)|serie (s) con los valores (v)", {s: txt("girls|meninas|niñas"), v: any("5, 9, 7, 11")}, "me.chart.series($~s, $~v)")
+  go("names", "names of the chart (n)|rótulos do gráfico (n)|rótulos del gráfico (n)", {n: any("Mon, Tue, Wed, Thu|Seg, Ter, Qua, Qui|Lun, Mar, Mié, Jue")}, "me.chart.names($~n)")
+  go("add", "add the value (v) with the name (n) to the series (s)|adicionar o valor (v) com o rótulo (n) à série (s)|añadir el valor (v) con el rótulo (n) a la serie (s)", {v: num(10), n: any(""), s: txt("")}, "me.chart.add($~v, $~n, $~s)", tip("Leave the series empty to use the first one.|Deixe a série vazia para usar a primeira.|Deja la serie vacía para usar la primera."))
+  go("set", "change the value (i) of the series (s) to (v)|mudar o valor (i) da série (s) para (v)|cambiar el valor (i) de la serie (s) a (v)", {i: num(1), s: txt(""), v: num(20)}, "me.chart.set($~i, $~s, $~v)")
+  go("change", "add (v) to the value of the name (n)|somar (v) ao valor do rótulo (n)|sumar (v) al valor del rótulo (n)", {v: num(1), n: any("Ana")}, "me.chart.change($~n, $~v)")
+  go("window", "show only the last (n) values|mostrar só os últimos (n) valores|mostrar solo los últimos (n) valores", {n: num(20)}, "me.chart.window($~n)")
+  go("clear", "erase the data of the chart|apagar os dados do gráfico|borrar los datos del gráfico", {}, "me.chart.clear()")
+  get("get", "number", "[w] of the series (s)|[w] da série (s)|[w] de la serie (s)", {w: pick("sum", "sum=sum|a soma|la suma;mean=average|a média|el promedio;max=biggest value|o maior valor|el mayor valor;min=smallest value|o menor valor|el menor valor;count=how many values|quantos valores|cuántos valores;last=last value|o último valor|el último valor"), s: txt("")}, "me.chart.get(\"$w\", $~s)")
+  get("value", "number", "value (i) of the series (s)|valor (i) da série (s)|valor (i) de la serie (s)", {i: num(1), s: txt("")}, "me.chart.value($~i, $~s)")
+  part = T("How it looks|Aparência|Apariencia")
+  go("title", "title of the chart (x)|título do gráfico (x)|título del gráfico (x)", {x: any("Points|Pontos|Puntos")}, "me.chart.title($~x)")
+  go("theme", "theme of the chart [k]|tema do gráfico [k]|tema del gráfico [k]", {k: pick("light", keys(THEMES).map(q => [q, T(THEMES[q].names)]))}, "me.chart.theme(\"$k\")")
+  go("color", "color of the series (s) (c)|cor da série (s) (c)|color de la serie (s) (c)", {s: txt(""), c: col("#e8590c")}, "me.chart.color($~s, $~c)")
+  go("size", "size of the chart: width (w), height (h)|tamanho do gráfico: largura (w), altura (h)|tamaño del gráfico: ancho (w), alto (h)", {w: num(300), h: num(200)}, "me.chart.size($~w, $~h)")
+  go("show", "[w] of the chart [on]|[w] do gráfico [on]|[w] del gráfico [on]", {w: pick("values", "values=numbers|números|números;legend=legend|legenda|leyenda;grid=lines behind|linhas de fundo|líneas de fondo;moving=soft movement|movimento suave|movimiento suave;points=points|pontos|puntos"), on: on()}, "me.chart.show(\"$w\", $on)")
+  go("scale", "scale from (a) to (b)|escala dos valores de (a) até (b)|escala de los valores de (a) a (b)", {a: num(0), b: num(100)}, "me.chart.scale($~a, $~b)", tip("Two equal numbers: the scale adjusts by itself.|Dois números iguais: a escala se ajusta sozinha.|Dos números iguales: la escala se ajusta sola."))
+  go("unit", "unit of the values (u)|unidade dos valores (u)|unidad de los valores (u)", {u: txt("kg")}, "me.chart.unit($~u)")
+  get("kind_now", "text", "kind of the chart|tipo do gráfico|tipo del gráfico", {}, "me.chart.now")
+  go("off", "stop being a chart|deixar de ser gráfico|dejar de ser gráfico", {}, "me.chart.off()")
+}

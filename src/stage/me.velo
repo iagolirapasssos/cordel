@@ -5,6 +5,10 @@ use "../ai/agents" as agents
 use "./synth" { note_number, read_tune }
 use "./deep/script" { WorldTalk, HeroTalk, AimTalk, BagTalk, FormTalk, ThingTalk, RobotTalk, CityTalk }
 use "./turns" { SidesTalk }
+use "./flat/chart" { ChartTalk }
+use "./flat/drive" { RideTalk, SmartTalk, EightTalk }
+use "./flat/rover" { RoverTalk }
+use "./flat/tiles" { TileTalk }
 use "./art" { rgb_of, hex_of, turn_hue }
 
 let DEG = Math.PI / 180
@@ -596,7 +600,7 @@ fn door(name, kind) {
   return Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Door()), "enter").value
 }
 # Each one is made the first time that a script uses it.
-let TALKS = {world: WorldTalk, hero: HeroTalk, aim: AimTalk, bag: BagTalk, form: FormTalk, things: ThingTalk, robot: RobotTalk, city: CityTalk, sides: SidesTalk}
+let TALKS = {world: WorldTalk, hero: HeroTalk, aim: AimTalk, bag: BagTalk, form: FormTalk, things: ThingTalk, robot: RobotTalk, city: CityTalk, sides: SidesTalk, chart: ChartTalk, ride: RideTalk, smart: SmartTalk, eight: EightTalk, rover: RoverTalk, tiles: TileTalk}
 let mine = Object.getPrototypeOf(Me(nil, nil, nil))
 for name, kind in TALKS {
   var proto = Object.getPrototypeOf(kind(nil))

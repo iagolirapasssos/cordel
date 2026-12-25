@@ -442,6 +442,35 @@ check("3D: a world is changed in its room, a character becomes an actor, and bot
     test.equal(await page.evaluate("(p => [p.scenes[0].world.things.length, p.models.length, p.cities.length])(JSON.parse(JSON.stringify(studio.p)))"), [1, 2, 1])
   })
 })
+check("2D: a map is painted in its room, and the actors stand on it, take coins and find the way", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    await page.evaluate("(() => \{ studio.p.ext = ['flat']; studio.changed(\{names: true\}); studio.kit.groups.find(g => g.id == 'flat').buttons[0].run() \})()")
+    await until(page, "window.room?.tiles != null && document.querySelector('.d3-view canvas').width > 200")
+    await page.waitForTimeout(250)
+    # a floor with the box tool, from cell 0 to cell 9 in the second row
+    await page.evaluate("""(() => \{
+      const v = document.querySelector('.d3-view canvas'), r = v.getBoundingClientRect(), k = room.view.k
+      const go = (t, x, y) => v.dispatchEvent(new PointerEvent(t, \{clientX: r.left + r.width / 2 + (x - room.view.x) * k, clientY: r.top + r.height / 2 - (y - room.view.y) * k, buttons: 1, pointerId: 1, bubbles: true\}))
+      const X = i => room.tiles.x0() + (i + .5) * 32, Y = j => room.tiles.y0() + (j + .5) * 32
+      document.querySelector('.d3-tool[data-tool=rect]').click(); go('pointerdown', X(0), Y(1)); go('pointermove', X(9), Y(1)); go('pointerup', X(9), Y(1))
+      document.querySelector('.d3-tool[data-tool=thing]').click(); go('pointerdown', X(4), Y(5)); go('pointerup', X(4), Y(5))
+    \})()""")
+    test.equal(await page.evaluate("[room.def().layers[0].cells.filter(c => c == 1).length, room.def().things.length]"), [10, 1])
+    await page.keyboard.press("Escape")
+    test.equal(await page.evaluate("(m => [m.w > 10, m.things[0].pic])(studio.scene().map)"), [true, "crate"])
+    # the platform game: it falls on the grass, and the coins and the spikes work
+    await page.evaluate("studio.open_example('valley'); studio.play()")
+    let game = page.frames().find(f => f.url().includes("player.html"))
+    await until(game, "window.stage?.game?.running && stage.game.extras?.tiles?.on == true")
+    let play = "(n => \{ for (let i = 0; i < n; i++) stage.game.step(1 / 30) \})"
+    test.equal(await game.evaluate("(g => \{ window.requestAnimationFrame = () => 0; const a = g.actors[0]; {play}(60); const floor = a.grounded && Math.abs(a.edges().b - (-180 + 96)) < 3; a.go(-320 + 6.5 * 32, -10); {play}(8); const data = Object.values(g.data); a.go(-320 + 34 * 32, -120); {play}(4); return [floor, data[0] >= 1, Object.values(g.data)[1]] \})(stage.game)"), [true, true, 2])
+    # the guard goes around the walls
+    await page.evaluate("studio.stop(); studio.open_example('museum'); studio.play()")
+    await until(game, "window.stage?.game?.extras?.motion != null")
+    test.ok(await game.evaluate("(g => \{ const a = g.actors.find(a => a.def.name == 'Bip the robot') ?? g.actors[1]; const way = g.extras.motion.way(a, -190, -130); if (!way || way.length < 2) return false; let p = [a.x, a.y]; for (const q of way) \{ for (let i = 1; i < 20; i++) if (g.extras.tiles.wall_at(p[0] + (q[0] - p[0]) * i / 20, p[1] + (q[1] - p[1]) * i / 20)) return false; p = q \} return true \})(stage.game)"))
+  })
+})
 check("the drawing comes closer, up to 1600%, and the space bar moves it", async () => {
   await on_page("studio.html?lang=en", async page => {
     await until(page, "window.studio?.frame != null")
