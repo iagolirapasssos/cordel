@@ -24,7 +24,7 @@ let CSS = r"""
 .ex-form input[type=text]{border:1.5px solid var(--cd-line);border-radius:9px;background:var(--cd-paper);color:var(--cd-ink);padding:7px 10px;font:inherit}
 .ex-icon{width:84px;height:84px;border-radius:20px;border:0;padding:0;cursor:pointer;box-shadow:0 2px 9px var(--cd-shade);display:grid;place-items:center;overflow:hidden;background:none}.ex-icon img{width:84px;height:84px;display:block}
 .ex-cols{display:flex;flex-direction:column;gap:9px;flex:1;min-width:230px}.ex-sw{width:36px;height:30px;border-radius:9px;border:2px solid var(--cd-card);box-shadow:0 0 0 1.3px var(--cd-line)}
-.ex-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px}
+.ex-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px;align-items:start}
 .ex-t{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;padding:12px 13px;border:1.5px solid var(--cd-line);border-radius:14px;background:var(--cd-card)}.ex-t>.cd-icon{grid-row:span 2;color:var(--cd-accent)}.ex-t b{font-size:14.5px}.ex-t p{margin:0;grid-column:2/4;font-size:12.5px;color:var(--cd-soft)}
 .ex-key{grid-column:1/4;display:flex;gap:10px;align-items:center;font-size:12px;color:var(--cd-soft);border-top:1px solid var(--cd-line);margin-top:8px;padding-top:8px}.ex-key .cd-btn{flex:none}
 .ex-t progress{grid-column:1/4;width:100%;height:6px;accent-color:var(--cd-accent);margin-top:6px}.ex-note{margin:0;font-size:13px;color:var(--cd-soft)}
