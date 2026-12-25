@@ -6,12 +6,14 @@
 #   s.play(programs)     programs: {actor id: javascript made by Velo}
 use "./engine" { Game }
 use "./sound" { Player }
+use "./synth" { make_sound }
 use "./art" { load_pictures }
+use "./menus" { Menus }
 
 pub let SCREEN = r"""
 .st{position:relative;overflow:hidden;background:#fff;touch-action:none;user-select:none;-webkit-user-select:none;margin:auto;container-type:size}
 .st>canvas{display:block;width:100%;height:100%;outline:0}
-.st .st-vals{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+.st .st-vals[hidden]{display:none}.st .st-vals{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .st .st-val{position:absolute;display:flex;align-items:center;gap:6px;font:600 12px/1 "Atkinson Hyperlegible",system-ui,sans-serif;color:#1c2230;background:#ffffffee;border:1px solid #1c223030;border-radius:8px;padding:4px 5px 4px 8px;white-space:nowrap}
 .st .st-val b{background:var(--c,#d9622b);color:#fff;border-radius:5px;padding:3px 7px;min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
 .st .st-val.st-big{background:none;border:0;padding:0;font-size:30px;font-weight:800;color:#fff;text-shadow:0 2px 0 #0008,0 0 5px #0008}.st .st-val.st-big span{display:none}.st .st-val.st-big b{background:none;padding:0;text-shadow:inherit}
@@ -27,6 +29,8 @@ pub let SCREEN = r"""
 """
 let ARROWS = {left: "M15 5 8 12l7 7", right: "M9 5l7 7-7 7", up: "M5 15l7-7 7 7", down: "M5 9l7 7 7-7"}
 let SVG = "http://www.w3.org/2000/svg"
+let PAUSE = "M615-200q-24.75 0-42.37-17.63Q555-235.25 555-260v-440q0-24.75 17.63-42.38Q590.25-760 615-760h55q24.75 0 42.38 17.62Q730-724.75 730-700v440q0 24.75-17.62 42.37Q694.75-200 670-200h-55Zm-325 0q-24.75 0-42.37-17.63Q230-235.25 230-260v-440q0-24.75 17.63-42.38Q265.25-760 290-760h55q24.75 0 42.38 17.62Q405-724.75 405-700v440q0 24.75-17.62 42.37Q369.75-200 345-200h-55Z"
+let CLICK = {wave: "sine", f: [520, 760], t: 0.07, d: 5, gain: 0.5}
 let Program = Object.getPrototypeOf(async fn() { return nil }).constructor
 
 fn tag(name, cls = "", kids = []) {
@@ -34,6 +38,14 @@ fn tag(name, cls = "", kids = []) {
   if cls != "" { e.className = cls }
   for k in kids { e.append(k) }
   return e
+}
+fn svg_of(d, box = "0 -960 960 960") {
+  let s = document.createElementNS(SVG, "svg")
+  s.setAttribute("viewBox", box)
+  let p = document.createElementNS(SVG, "path")
+  p.setAttribute("d", d)
+  s.append(p)
+  return s
 }
 pub fn show_value(v) {
   if is_float(v) { return str(round(v, 2)) }
@@ -59,6 +71,22 @@ pub class Screen {
     el.classList.add("st")
     el.replaceChildren(self.canvas, self.vals, self.box)
     self.pad = nil
+    self.kept = opts.kept ?? {}
+    # what people chose in the menus: it stays when the game starts again
+    self.chosen = {}
+    self.menus = Menus({
+      el: el, show: show_value, chosen: self.chosen, keep: (k, v) => {
+        self.kept[k] = v
+        opts.keep?.(k, v)
+      },
+      focus: () => self.canvas.focus?.({preventScroll: true}),
+      click: () => self.audio.play(self.audio.keep("menu/click", () => self.audio.from_points(make_sound(CLICK))), {volume: 45}),
+    })
+    self.stop_button = tag("button", "st-stop", [svg_of(PAUSE)])
+    self.stop_button.type = "button"
+    self.stop_button.hidden = true
+    self.stop_button.addEventListener("click", () => self.game?.pause_game())
+    el.append(self.stop_button)
     self.sharp = 1
     self.touch = window.matchMedia?.("(pointer: coarse)")?.matches == true
     self.listen()
@@ -67,6 +95,11 @@ pub class Screen {
       if self.game != nil {
         self.game.frame(now)
         self.show_values()
+        self.menus.fresh()
+        let playing = self.game.playing()
+        let hide = not playing or not self.menus.has("pause") or self.project.pause_button == false
+        if self.stop_button.hidden != hide { self.stop_button.hidden = hide }
+        if self.pad != nil and self.pad.hidden == playing { self.pad.hidden = not playing }
       }
       requestAnimationFrame(again)
     }
@@ -87,6 +120,7 @@ pub class Screen {
         self.stop()
         o.ended?.()
       },
+      again: home => self.again(home), close: () => self.close(), phase: o.phase,
       asking: (text, done) => self.ask(text, done),
       sharp: () => self.sharp,
       sharpen: x => {
@@ -96,11 +130,15 @@ pub class Screen {
       },
     })
     window.game = self.game
+    self.menus.load(self.game, self.project.menus)
     self.vals.replaceChildren()
     self.val_els = new Map()
     self.fit()
   }
-  async fn play(programs) {
+  # home: begin at the first menu, when there is one. fresh: forget what was chosen in the menus
+  async fn play(programs, home = true, fresh = true) {
+    self.programs = programs
+    if fresh { for k in keys(self.chosen) { Reflect.deleteProperty(self.chosen, k) } }
     self.audio.wake()
     self.game?.stop()
     self.fresh_game()
@@ -112,9 +150,26 @@ pub class Screen {
       try { await self.run(code) } catch e { self.opts.error?.(str(e?.message ?? e), g.role(id).def.name) }
       if not Object.is(self.game, g) { return nil }
     }
-    g.start()
-    self.canvas.focus?.({preventScroll: true})
+    for what in ["sound", "music"] { if self.kept["cordel." + what] != nil { self.audio.set_wish(what, self.kept["cordel." + what]) } }
+    for id, v in self.chosen {
+      let x = self.menus.var_of(id)
+      if x != nil { x.home[x.key] = v }
+    }
+    # some script starts the game, so the app waits for it
+    g.front = self.menus.has("app") or values(programs).some(c => str(c).includes("me.start_game("))
+    if g.front and home { g.open() } else { g.start() }
+    if self.menus.now() == nil { self.canvas.focus?.({preventScroll: true}) }
     self.show_pad()
+  }
+  # The same game from the beginning. home: from its first menu
+  fn again(home) {
+    if self.programs == nil { return nil }
+    self.play(self.programs, home, false)
+  }
+  # The end of the app. The page around says how: a window closes, the Studio goes back to work.
+  fn close() {
+    self.stop()
+    if self.opts.close != nil { self.opts.close() } else { self.opts.ended?.() }
   }
   # Runs a few blocks of one actor, with the game stopped or going.
   async fn try_(id, code) {
@@ -186,7 +241,14 @@ pub class Screen {
       })
     }
     window.addEventListener("keydown", e => {
-      if self.game?.running != true or e.target?.tagName == "INPUT" or e.ctrlKey or e.metaKey or e.altKey { return nil }
+      if self.game?.running != true or e.ctrlKey or e.metaKey or e.altKey { return nil }
+      if e.key == "Escape" and not e.repeat and self.menus.escape() {
+        # nobody else should stop the game with this key
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        return nil
+      }
+      if e.target?.tagName == "INPUT" or self.menus.now() != nil { return nil }
       self.game.key_press(e.key)
       if [" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Backspace"].includes(e.key) { e.preventDefault() }
     })
@@ -219,6 +281,7 @@ pub class Screen {
   # ---------- the values on the stage ----------
   fn show_values() {
     let g = self.game
+    self.vals.hidden = g.running and g.phase == "ready"
     var y = 6
     for v in self.project.vars ?? [] {
       var it = self.val_els.get(v.id)

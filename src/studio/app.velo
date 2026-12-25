@@ -1,5 +1,6 @@
 # The Studio: one editor of blocks, a stage that is always alive, and the project around them.
 use "../cordel/view/editor" { Editor }
+use "../cordel/view/find" { find_blocks }
 use "../cordel/view/el" { h, icon, icon_button }
 use "../cordel/core/history" { History }
 use "../cordel/core/util" { uid, clone, pick }
@@ -18,6 +19,8 @@ use "./games" { open_game }
 use "./tunes" as tunes
 use "./paint" { Paint }
 use "./sounds" { SoundRoom }
+use "./menus" { MenuRoom }
+use "../stage/menus" { item_name }
 
 pub class Studio {
   fn init(target, lang) {
@@ -31,7 +34,7 @@ pub class Studio {
     self.running = false
     self.view = recall("stage.view") ?? "big"
     self.memory = {}          # undo steps and view of each actor
-    self.kit = stage_kit({project: () => self.p, actor: () => self.now(), make: (kind, done) => dialogs.make(self, kind, done), manage: () => dialogs.manage(self), message: name => self.new_message(name).id, variable: (key, of, kind) => self.new_var(key, of)})
+    self.kit = stage_kit({project: () => self.p, actor: () => self.now(), make: (kind, done) => dialogs.make(self, kind, done), manage: () => dialogs.manage(self), menus: () => self.open_tab("menus"), message: name => self.new_message(name).id, variable: (key, of, kind) => self.new_var(key, of)})
     tunes.install(self.kit)
     self.kit.show_for(false, [])
     self.top = h("div", {class: "sd-top"})
@@ -40,11 +43,13 @@ pub class Studio {
       panels: [{id: "stage", label: {en: "Stage", pt: "Palco", es: "Escenario"}, icon: "theaters", draw: (ed, el) => stage_panel(self, el)}],
       rail_items: [{label: {en: "Extensions", pt: "Extensões", es: "Extensiones"}, icon: "extension", run: ed => dialogs.extensions(self)}],
       block_menu: [{label: self.say("try_these"), icon: "play_circle", run: (ed, id) => self.try_blocks(id)}],
-      starter: "start.flag",
+      starter: "start.flag", find: "page",
     })
     let ed = self.ed
     ed.root.classList.add("sd")
     ed.run = () => self.play()
+    ed.before_find = () => { if self.tab != "blocks" { self.open_tab("blocks") } }
+    ed.find_elsewhere = text => [...self.p.actors, self.p.stage].filter(a => a.id != self.at and a.doc != nil).map(a => ({label: a.id == "stage" ? self.say("stage") : a.name, count: self.as_if(a, () => find_blocks(self.kit, a.doc, self.lang, text).length), run: () => self.show_actor(a.id)})).filter(x => x.count > 0)
     ed.stop = () => self.stop()
     ed.save_file = () => self.save_file()
     ed.open_text = (text, name) => self.open_text(text)
@@ -53,6 +58,7 @@ pub class Studio {
     ed.main.insertBefore(self.room, ed.side)
     self.paint = Paint(self)
     self.sound_room = SoundRoom(self)
+    self.menu_room = MenuRoom(self)
     dialogs.bar(self)
     self.quiet = true
     ed.on("change", e => { if not self.quiet { self.touched() } })
@@ -346,6 +352,17 @@ pub class Studio {
     self.p.vars.push(v)
     return v
   }
+  fn new_value(done) { dialogs.make(self, "value", done) }
+  # "When this button is used": the blocks go to the actor that is open.
+  fn blocks_for_menu(m, it) {
+    self.kit.show_for(self.on_stage(), self.p.ext)
+    let name = item_name(m, it)
+    self.open_tab("blocks")
+    let have = self.ed.doc.sheets[0].threads.find(t => t.blocks[0].type == "app.menu" and t.blocks[0].vals.i == it.id)
+    if have == nil { self.add_code("actor.on_menu(" + JSON.stringify(name) + ", async fn(me) \{\n\})") }
+    let id = (have ?? self.ed.doc.sheets[0].threads.find(t => t.blocks[0].type == "app.menu" and t.blocks[0].vals.i == it.id))?.blocks[0].id
+    if id != nil { self.ed.select?.([id]) }
+  }
   fn add_message(name) {
     let have = self.p.messages.find(m => m.name == name)
     if have != nil { return have }
@@ -371,6 +388,7 @@ pub class Studio {
     if self.room == nil { return nil }
     if self.tab == "drawings" { self.paint.open(self.room) } else { self.paint.close() }
     if self.tab == "sounds" { self.sound_room.open(self.room) } else { self.sound_room.close() }
+    if self.tab == "menus" { self.menu_room.open(self.room) } else { self.menu_room.close() }
   }
 
   # ---------- the stage ----------
@@ -429,9 +447,20 @@ pub class Studio {
         self.ed.close_pop()
         self.ed.close_shelf?.()
       }
+      "find" => {
+        window.focus()
+        self.ed.before_find()
+        self.ed.open_find()
+      }
       "keys" => { if m.key == "Escape" { self.stop() } else { self.toggle() } }
       _ => {}
     }
+  }
+  # the kit reads names from the actor that is open: here, for a moment, it is another one
+  fn as_if(a, f) {
+    let old = self.at
+    self.at = a.id
+    try { return f() } finally { self.at = old }
   }
   fn code_of(a, doc = nil) {
     let old = self.at
@@ -456,14 +485,15 @@ pub class Studio {
     return codes
   }
   fn toggle() { if self.running { self.stop() } else { self.play() } }
-  fn play() {
+  # o.menu: name of a menu to look at first
+  fn play(o = nil) {
     self.show_error(nil)
     let codes = self.compile_all()
     if codes == nil { return nil }
     if self.view == "none" { self.set_view("big") }
     if self.ed.root.classList.contains("cd--narrow") or not self.ed.side.classList.contains("cd--open") { self.ed.open_side("stage") }
     self.set_running(true)
-    self.send({kind: "load", project: for_player(self.p), codes: codes, kept: self.saved_values()})
+    self.send({kind: "load", project: for_player(self.p), codes: codes, kept: self.saved_values(), menu: o?.menu})
     self.frame?.focus()
   }
   fn stop() {

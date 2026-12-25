@@ -1,0 +1,562 @@
+# The menu room: make the screens of a game by touching them.
+use "../cordel/view/el" { h, icon, icon_button }
+use "../cordel/view/icons" { ICONS }
+use "../cordel/core/util" { uid, clone }
+use "../stage/menus" { draw_menu, fit_menu, fill_text, paint_looks, LOOKS, MENU }
+use "../stage/art" { Costume }
+use "../stage/actor" { animations }
+use "./project" { unique, tidy_name }
+use "./looks" { thumb, picture_of }
+use "./menu_sets" { SETS, SET_ICONS, set_name, menu_set }
+
+let W = {
+  add: ["Add a menu", "Pôr um menu", "Añadir un menú"], set: ["The whole set: start, pause, end and settings", "O conjunto: início, pausa, fim e ajustes", "El conjunto: inicio, pausa, fin y ajustes"],
+  none: ["This game has no menus yet.", "Este jogo ainda não tem menus.", "Este juego todavía no tiene menús."], none_about: ["With a start screen, a pause and settings, a game looks like a finished app. Begin with a whole set and change what you like, or make each screen yourself.", "Com tela de início, pausa e ajustes, o jogo fica com cara de app pronto. Comece com um conjunto e mude o que quiser, ou faça cada tela você mesmo.", "Con pantalla de inicio, pausa y ajustes, un juego parece una app terminada. Empieza con un conjunto y cambia lo que quieras, o haz cada pantalla a tu manera."],
+  opens: ["Opens", "Abre", "Se abre"], when_app: ["when the app opens", "quando o app abre", "cuando se abre la app"], when_pause: ["when the game pauses", "quando o jogo pausa", "cuando se pausa el juego"], when_end: ["when the game ends", "quando o jogo acaba", "cuando termina el juego"], when_none: ["only when asked", "só quando pedirem", "solo cuando lo pidan"],
+  look: ["Look", "Visual", "Aspecto"], color: ["Color", "Cor", "Color"], behind: ["Behind it", "Atrás dele", "Detrás"], back_none: ["the game", "o jogo", "el juego"], back_dim: ["the game, darker", "o jogo, mais escuro", "el juego, más oscuro"], back_color: ["a color", "uma cor", "un color"],
+  panel: ["Inside a box", "Dentro de um painel", "Dentro de un panel"], place: ["Place", "Lugar", "Lugar"], center: ["middle", "meio", "centro"], left: ["left", "esquerda", "izquierda"], right: ["right", "direita", "derecha"], top: ["top", "em cima", "arriba"], bottom: ["bottom", "embaixo", "abajo"],
+  width: ["Width", "Largura", "Ancho"], enter: ["Entrance", "Entrada", "Entrada"], pop: ["growing", "crescendo", "creciendo"], rise: ["from below", "de baixo", "desde abajo"], slide: ["from the side", "de lado", "desde un lado"], fade: ["fading in", "surgindo", "apareciendo"], enter_none: ["at once", "na hora", "de golpe"],
+  waits: ["The game waits while it is open", "O jogo espera enquanto ele está aberto", "El juego espera mientras está abierto"], corner: ["Pause button in the corner of the game", "Botão de pausa no canto do jogo", "Botón de pausa en la esquina del juego"],
+  this_menu: ["This menu", "Este menu", "Este menú"], put: ["Add", "Pôr", "Añadir"],
+  k_title: ["Title", "Título", "Título"], k_text: ["Text", "Texto", "Texto"], k_button: ["Button", "Botão", "Botón"], k_picture: ["Picture", "Imagem", "Imagen"], k_switch: ["Switch", "Chave", "Interruptor"], k_slider: ["Slider", "Controle", "Deslizador"], k_choice: ["Choice", "Opções", "Opciones"], k_input: ["Text box", "Caixa de texto", "Caja de texto"], k_levels: ["Levels", "Fases", "Niveles"], k_value: ["Value", "Valor", "Valor"], k_space: ["Space", "Espaço", "Espacio"],
+  words: ["Words", "Texto", "Texto"], live: ["[$n] shows the value of the variable.", "[$n] mostra o valor da variável.", "[$n] muestra el valor de la variable."],
+  does: ["When pressed", "Ao apertar", "Al pulsar"], a_start: ["start the game", "iniciar o jogo", "iniciar el juego"], a_resume: ["continue the game", "continuar o jogo", "continuar el juego"], a_pause: ["pause the game", "pausar o jogo", "pausar el juego"], a_restart: ["start over", "recomeçar", "reiniciar"], a_home: ["go to the first screen", "ir para a primeira tela", "ir a la primera pantalla"], a_close: ["close the app", "fechar o app", "cerrar la app"], a_open: ["open the menu", "abrir o menu", "abrir el menú"], a_back: ["go back", "voltar", "volver"], a_send: ["send the message", "enviar a mensagem", "enviar el mensaje"], a_full: ["full screen on or off", "ligar ou desligar tela cheia", "pantalla completa sí o no"], a_none: ["only what the blocks say", "só o que os blocos mandarem", "solo lo que digan los bloques"],
+  blocks: ["Blocks for this", "Blocos para isto", "Bloques para esto"], blocks_done: ["Blocks added to the stage.", "Blocos postos no palco.", "Bloques añadidos al escenario."],
+  style: ["Style", "Estilo", "Estilo"], main: ["highlighted", "em destaque", "destacado"], normal: ["normal", "normal", "normal"], bare: ["only words", "só o texto", "solo texto"], bar: ["bar", "barra", "barra"], number: ["number", "número", "número"],
+  size: ["Size", "Tamanho", "Tamaño"], small: ["small", "pequeno", "pequeño"], large: ["large", "grande", "grande"], icon: ["Icon", "Ícone", "Icono"], no_icon: ["No icon", "Sem ícone", "Sin icono"],
+  bind: ["Changes", "Muda", "Cambia"], shows: ["Shows", "Mostra", "Muestra"], b_none: ["nothing yet", "nada ainda", "nada todavía"], b_sound: ["volume of the sounds", "volume dos sons", "volumen de los sonidos"], b_music: ["volume of the music", "volume da música", "volumen de la música"], b_full: ["full screen", "tela cheia", "pantalla completa"], b_var: ["variable: ", "variável: ", "variable: "], b_new: ["New variable...", "Nova variável...", "Nueva variable..."],
+  options: ["Options, one per line", "Opções, uma por linha", "Opciones, una por línea"], options_new: ["Easy\nMedium\nHard", "Fácil\nMédio\nDifícil", "Fácil\nMedio\nDifícil"], from: ["From", "De", "De"], to: ["to", "até", "hasta"], tall: ["Height", "Altura", "Altura"], count: ["How many", "Quantas", "Cuántos"], columns: ["In each row", "Em cada linha", "En cada fila"], until: ["Open up to", "Liberadas até", "Abiertos hasta"], all_open: ["all of them", "todas", "todos"],
+  who: ["Actor", "Ator", "Actor"], drawing: ["Drawing", "Desenho", "Dibujo"], anim: ["animation: ", "animação: ", "animación: "], beside: ["Next to the one before", "Ao lado do anterior", "Al lado del anterior"], own_color: ["Color of its own", "Cor própria", "Color propio"], alias: ["Name in the blocks", "Nome nos blocos", "Nombre en los bloques"],
+  up: ["Move up", "Subir", "Subir"], down: ["Move down", "Descer", "Bajar"], try: ["Try this menu", "Testar este menu", "Probar este menú"], hint: ["Click a part to change it. Drag it to another place.", "Clique em uma parte para mudar. Arraste para trocar de lugar.", "Haz clic en una parte para cambiarla. Arrástrala para moverla."],
+  l_clean: ["Clean", "Limpo", "Limpio"], l_candy: ["Candy", "Bala", "Caramelo"], l_arcade: ["Neon", "Neon", "Neón"], l_wood: ["Wood", "Madeira", "Madera"], l_cordel: ["Cordel", "Cordel", "Cordel"], l_glass: ["Glass", "Vidro", "Cristal"], l_royal: ["Kingdom", "Reino", "Reino"], l_space: ["Space", "Espaço", "Espacio"], l_leaf: ["Forest", "Floresta", "Bosque"],
+}
+let CSS = r"""
+.sd-room:has(.mr){container:mr/inline-size}.mr{display:flex;flex:1;min-width:0;min-height:0}.mr-list{width:158px;flex:none;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:7px;border-inline-end:1px solid var(--cd-line);background:var(--cd-panel)}
+.mr-list .sd-card{flex:none;flex-direction:row;padding:8px;gap:8px}.mr-list .sd-card span{text-align:start}.mr-list .sd-card div{min-width:0;flex:1;display:flex;flex-direction:column}.mr-list .sd-card small{color:var(--cd-soft);font-size:11px;line-height:1.2}
+.mr-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;container-type:size;overflow:hidden}
+.mr-parts{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}.mr-parts button{display:flex;align-items:center;gap:5px;border:1.5px solid var(--cd-line);border-radius:9px;background:var(--cd-card);color:var(--cd-ink);font-size:12.5px;font-weight:600;padding:5px 9px}.mr-parts button:hover{border-color:var(--cd-accent)}.mr-parts .cd-icon{color:var(--cd-accent)}
+.mr-main{justify-content:flex-start}.mr-see{position:relative;container-type:size;aspect-ratio:var(--ratio);width:min(100cqw,(100cqh - 118px)*var(--ratio));border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px var(--cd-line);background:#fff center/cover;flex:none}
+.mr-see .mn *{pointer-events:none}.mr-see .mn [data-item]{pointer-events:auto;cursor:grab;touch-action:none}.mr-see .mn-space{outline:1px dashed #fff9}.mr-see .cd--on{outline:3px solid #2f8cff!important;outline-offset:2px;border-radius:4px}.mr-see .cd--off{opacity:.4}
+.mr-hint{margin:0;color:var(--cd-soft);font-size:12.5px;text-align:center}
+.mr-props{width:262px;flex:none;overflow:auto;padding:12px;border-inline-start:1px solid var(--cd-line);background:var(--cd-panel);display:flex;flex-direction:column;gap:10px;font-size:13px}
+.mr-props h3{display:flex;align-items:center;gap:7px;margin:0;font-size:14px}.mr-props h3 .cd-ib{margin-inline-start:auto}.mr-props h3 .cd-ib+.cd-ib{margin:0}
+.mr-props label{display:flex;flex-direction:column;gap:4px;color:var(--cd-soft);font-weight:600}.mr-props label.mr-one{flex-direction:row;align-items:center;gap:8px;color:var(--cd-ink)}.mr-props label.mr-one input[type=color]{margin-inline-start:auto}
+.mr-props input:not([type=checkbox]):not([type=color]):not([type=range]),.mr-props select,.mr-props textarea{width:100%;box-sizing:border-box;border:1.5px solid var(--cd-line);border-radius:9px;background:var(--cd-paper);color:var(--cd-ink);padding:6px 9px;font:inherit;font-weight:500}.mr-props input[type=color]{width:38px;height:28px;padding:0;border:0;background:none}
+.mr-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mr-looks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.mr-looks button{position:relative;height:50px;border:2px solid var(--cd-line);border-radius:10px;overflow:hidden;padding:0;background:#4f6d8f;container-type:size}.mr-looks button.cd--on{border-color:var(--cd-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--cd-accent) 30%,transparent)}.mr-looks .mn{font-size:10px;padding:0}.mr-looks .mn-box{padding:0;width:6.4em}.mr-looks .mn-b{padding:.4em;min-height:0}
+.mr-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:5px;max-height:340px;overflow:auto}.mr-icons button{height:40px;border:1.5px solid var(--cd-line);border-radius:9px;background:var(--cd-card);color:var(--cd-ink);display:grid;place-items:center}.mr-icons button:hover{border-color:var(--cd-accent)}
+.mr-none{max-width:440px;margin:auto;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}.mr-none h2{margin:0;font-size:20px}.mr-none p{margin:0;color:var(--cd-soft)}
+@container mr (max-width:800px){.mr-list{width:122px}.mr-props{width:216px;padding:10px}.mr-parts span{display:none}.mr-parts button{padding:6px 8px}.mr-see{width:min(100cqw,(100cqh - 90px)*var(--ratio))}}
+.cd--narrow .mr{flex-direction:column}.cd--narrow .mr-list{width:auto;flex-direction:row;border:0;border-bottom:1px solid var(--cd-line)}.cd--narrow .mr-list>*{flex:none;max-width:170px}.cd--narrow .mr-props{width:auto;height:38%;border:0;border-top:1px solid var(--cd-line)}.cd--phone .mr-parts span{display:none}
+"""
+let PARTS = [["title", "title"], ["text", "notes"], ["button", "rectangle"], ["picture", "image"], ["switch", "switch"], ["slider", "tune"], ["choice", "swap_horiz"], ["input", "input"], ["levels", "chips"], ["value", "score"], ["space", "height"]]
+let PICK_ICONS = "play_arrow pause replay resume home close logout undo tune music_note volume_up volume_off fullscreen star favorite lock key flag celebration sports_esports rocket_launch diamond bolt local_fire_department lightbulb help menu_book school science psychology person group pets robot smart_toy map landscape public waves eco potted_plant sunny dark_mode timer event trending_up format_list_numbered brush palette movie photo_camera mic forum mark_email_unread search visibility save build construction add check arrow_upward forward skip_next fast_forward send casino chips category speed directions_car directions_walk sports_basketball cookie water_drop flip_to_front print work".split(" ")
+
+pub class MenuRoom {
+  fn init(app) {
+    self.app = app
+    self.root = nil
+    self.at = nil     # id of the menu
+    self.on = nil     # id of the item
+    self.was = []
+    self.next = []
+    self.films = []
+  }
+  fn w(k) = W[k][{en: 0, pt: 1, es: 2}[self.app.lang] ?? 0]
+  fn list() {
+    if self.app.p.menus == nil { self.app.p.menus = [] }
+    return self.app.p.menus
+  }
+  fn menu() = self.list().find(m => m.id == self.at) ?? self.list().at(0)
+  fn item() = self.menu()?.items.find(i => i.id == self.on)
+  fn open(room) {
+    if self.root == nil {
+      for css in [MENU, CSS] {
+        let s = document.createElement("style")
+        s.textContent = css
+        document.head.append(s)
+      }
+      self.root = h("div", {class: "mr"})
+      self.root.addEventListener("keydown", e => {
+        if e.key == "Delete" and self.item() != nil and not ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) { self.drop_item() }
+      })
+    }
+    if not Object.is(self.root.parentElement, room) { room.replaceChildren(self.root) }
+    # another project: another past
+    if self.of != self.app.p.id {
+      self.of = self.app.p.id
+      self.was = []
+      self.next = []
+    }
+    self.shown = true
+    self.draw()
+  }
+  fn close() {
+    if self.shown == true { self.root.remove() }
+    self.shown = false
+    self.still()
+  }
+  fn still() {
+    if self.clock != nil { clearInterval(self.clock) }
+    self.clock = nil
+  }
+
+  # ---------- changes, with undo ----------
+  # same: changes with the same word join in one step (typing, dragging a color)
+  fn change(f, same = nil, names = false) {
+    if same == nil or same != self.same { self.was.push(JSON.stringify(self.list())) }
+    if self.was.length > 120 { self.was.shift() }
+    self.same = same
+    self.next = []
+    f()
+    self.app.changed({names: names})
+    self.show()
+  }
+  fn go(from, to) {
+    if from.length == 0 { return nil }
+    to.push(JSON.stringify(self.list()))
+    self.app.p.menus = JSON.parse(from.pop())
+    self.same = nil
+    self.app.changed({names: true})
+    self.draw()
+  }
+  fn undo() { self.go(self.was, self.next) }
+  fn redo() { self.go(self.next, self.was) }
+  fn can_undo() = self.was.length > 0
+  fn can_redo() = self.next.length > 0
+
+  # ---------- menus ----------
+  fn set_options() {
+    let p = self.app.p
+    let first = self.list().at(0)
+    let hero = p.actors.reduce((a, b) => keys(animations(b.costumes)).length > keys(animations(a?.costumes ?? [])).length ? b : a, p.actors.at(0))
+    let ids = {}
+    for m in self.list() { for k in SETS { if m.made == k { ids[k] = m.id } } }
+    return {look: first?.look, color: first?.color, title: p.name == "" ? self.app.say("untitled") : p.name, of: hero?.id, anim: keys(animations(hero?.costumes ?? [])).at(0), costume: hero?.costumes?.at(0)?.id, score: p.vars.find(v => v.kind == "value" and v.of == nil)?.name, menus: ids}
+  }
+  fn make(which, more = nil) {
+    let m = menu_set(which, self.app.lang, {...self.set_options(), ...(more ?? {})})
+    m.made = which
+    m.name = unique(m.name, self.list().map(x => x.name))
+    # only one menu for each moment
+    if m.opens != "" and self.list().some(x => x.opens == m.opens) { m.opens = "" }
+    self.list().push(m)
+    return m
+  }
+  fn add(which) {
+    self.change(() => {
+      if which == "set" {
+        for k in ["settings", "start", "pause", "end"] { self.make(k) }
+        let order = ["start", "pause", "end", "settings"]
+        self.app.p.menus.sort((a, b) => (order.includes(a.made) ? order.indexOf(a.made) : 9) - (order.includes(b.made) ? order.indexOf(b.made) : 9))
+        self.at = self.list()[0].id
+      } else { self.at = self.make(which).id }
+      self.on = nil
+    }, nil, true)
+    self.draw()
+  }
+  # Used by the block "open the menu": a menu to change later.
+  fn quick() {
+    let m = self.make("empty")
+    self.app.changed({names: true})
+    return m
+  }
+  fn drop_menu(m) {
+    let i = self.list().indexOf(m)
+    self.change(() => self.list().splice(i, 1), nil, true)
+    self.on = nil
+    self.at = self.list().at(max(0, i - 1))?.id
+    self.draw()
+    self.app.offer(self.app.say("removed", m.name), () => self.undo())
+  }
+  fn copy_menu(m) {
+    self.change(() => {
+      let b = clone(m)
+      b.id = uid("n")
+      b.opens = ""
+      b.name = unique(b.name, self.list().map(x => x.name))
+      b.items = b.items.map(i => ({...i, id: uid("i")}))
+      self.list().push(b)
+      self.at = b.id
+    }, nil, true)
+    self.draw()
+  }
+
+  # ---------- parts ----------
+  fn add_item(kind) {
+    let m = self.menu()
+    let text = kind == "picture" or kind == "space" ? "" : self.w("k_" + kind)
+    let it = {id: uid("i"), kind: kind, text: text}
+    if kind == "button" { it.act = {do: "none", to: ""} }
+    if kind == "levels" {
+      it.count = 10
+      it.columns = 5
+      it.name = text
+      it.text = ""
+      it.act = {do: "start", to: ""}
+    }
+    if kind == "slider" or kind == "value" { it.range = [0, 100] }
+    if kind == "choice" { it.options = self.w("options_new").split("\n") }
+    if kind == "picture" {
+      let o = self.set_options()
+      Object.assign(it, {name: self.w("k_picture"), of: o.of, anim: o.anim, look: o.costume, tall: 6})
+    }
+    self.change(() => {
+      let i = m.items.findIndex(x => x.id == self.on)
+      m.items.splice(i < 0 ? m.items.length : i + 1, 0, it)
+      self.on = it.id
+    }, nil, true)
+    self.draw()
+  }
+  fn drop_item() {
+    let m = self.menu()
+    let i = m.items.findIndex(x => x.id == self.on)
+    if i < 0 { return nil }
+    self.change(() => m.items.splice(i, 1), nil, true)
+    self.on = m.items.at(min(i, m.items.length - 1))?.id
+    self.draw()
+  }
+  fn copy_item() {
+    let m = self.menu()
+    let i = m.items.findIndex(x => x.id == self.on)
+    let b = {...clone(m.items[i]), id: uid("i")}
+    self.change(() => {
+      m.items.splice(i + 1, 0, b)
+      self.on = b.id
+    }, nil, true)
+    self.draw()
+  }
+  fn move_item(to) {
+    let m = self.menu()
+    let i = m.items.findIndex(x => x.id == self.on)
+    if to < 0 or to >= m.items.length or to == i { return nil }
+    self.change(() => m.items.splice(to, 0, ...m.items.splice(i, 1)))
+    self.draw()
+  }
+
+  # ---------- the room ----------
+  fn draw() {
+    if self.shown != true { return nil }
+    let app = self.app
+    let m = self.menu()
+    self.at = m?.id
+    let add = h("button", {type: "button", class: "cd-btn small main"}, icon("add", 17), self.w("add"))
+    add.addEventListener("click", () => app.ed.menu(add, [{label: self.w("set"), icon: "dashboard_customize", run: () => self.add("set")}, {line: true}, ...SETS.map(k => ({label: set_name(k, app.lang), icon: SET_ICONS[k], run: () => self.add(k)}))]))
+    if m == nil {
+      self.still()
+      let b = h("button", {type: "button", class: "cd-btn main"}, icon("dashboard_customize", 19), self.w("set"))
+      b.addEventListener("click", () => self.add("set"))
+      self.root.replaceChildren(h("div", {class: "mr-main"}, h("div", {class: "mr-none"}, icon("web", 46), h("h2", {}, self.w("none")), h("p", {}, self.w("none_about")), b, add)))
+      app.fresh_bar()
+      return nil
+    }
+    let cards = self.list().map(x => {
+      let b = h("div", {class: "sd-card" + (x.id == m.id ? " on" : ""), role: "button", tabindex: "0", title: x.name}, icon({app: "home", pause: "pause_circle", end: "flag"}[x.opens] ?? "web", 20), h("div", {}, h("span", {}, x.name), x.opens == "" ? nil : h("small", {}, self.w("when_" + x.opens))))
+      let go = () => {
+        self.at = x.id
+        self.on = nil
+        self.draw()
+      }
+      b.addEventListener("click", go)
+      b.addEventListener("keydown", e => { if e.key == "Enter" { go() } })
+      return b
+    })
+    self.see = h("div", {class: "mr-see"})
+    self.see.style.setProperty("--ratio", str(app.p.size[0] / app.p.size[1]))
+    self.see.style.backgroundImage = "url({self.backdrop()})"
+    self.see.addEventListener("click", e => { if e.target.closest("[data-item]") == nil { self.choose(nil) } })
+    let parts = h("div", {class: "mr-parts", role: "group", "aria-label": self.w("put")}, ...PARTS.map(k => {
+      let b = h("button", {type: "button", title: self.w("k_" + k[0])}, icon(k[1], 16), h("span", {}, self.w("k_" + k[0])))
+      b.addEventListener("click", () => self.add_item(k[0]))
+      return b
+    }))
+    let trial = h("button", {type: "button", class: "cd-btn small"}, icon("play_arrow", 17), self.w("try"))
+    trial.addEventListener("click", () => app.play({menu: m.name}))
+    self.props = h("div", {class: "mr-props"})
+    let keep = self.root.querySelector(".mr-list")?.scrollTop ?? 0
+    self.root.replaceChildren(h("div", {class: "mr-list"}, ...cards, add), h("div", {class: "mr-main"}, parts, self.see, h("p", {class: "mr-hint"}, self.w("hint")), trial), self.props)
+    self.root.querySelector(".mr-list").scrollTop = keep
+    self.show()
+    self.draw_props()
+  }
+  # The scene with the actors in their places, as people see it behind the menu.
+  fn backdrop() {
+    let p = self.app.p
+    let s = self.app.scene()
+    let shapes = s.art.shapes.slice()
+    for a in p.actors {
+      if a.visible == false or (a.scenes ?? []).length > 0 and not a.scenes.includes(s.id) { continue }
+      let k = (a.size ?? 100) / 100
+      for x in a.costumes.at(a.costume ?? 0)?.art.shapes ?? [] { shapes.push({...x, x: a.x + (x.x ?? 0) * k, y: (x.y ?? 0) * k - a.y, sx: (x.sx ?? 1) * k, sy: (x.sy ?? 1) * k}) }
+    }
+    return picture_of({shapes: shapes}, 960, round(960 * p.size[1] / p.size[0]), {fill: s.fill ?? "#fff", size: p.size})
+  }
+  fn ctx() {
+    let p = self.app.p
+    let var_ = id => p.vars.find(v => v.id == id)
+    return {
+      edit: true, show: v => str(v ?? ""), icon: n => is_str(ICONS[n]) ? ICONS[n] : nil,
+      words: t => fill_text(t, n => p.vars.find(v => v.name.toLowerCase() == n.toLowerCase())?.value, v => is_list(v) ? v.join(", ") : str(v)),
+      get: it => it.bind == "sound" or it.bind == "music" ? 80 : (var_(it.bind)?.value ?? it.value ?? (it.kind == "levels" ? 1 : (it.kind == "choice" ? it.options?.at(0) : (it.kind == "input" ? "" : 50)))),
+      set: () => nil, run: () => nil, open_until: it => it.until == nil or it.until == "" ? nil : max(1, Number(var_(it.until)?.value ?? 1)),
+      picture: it => self.picture(it),
+    }
+  }
+  fn picture(it) {
+    let cv = document.createElement("canvas")
+    let a = self.app.p.actors.find(x => x.id == it.of) ?? self.app.p.actors.at(0)
+    let anims = animations(a?.costumes ?? [])
+    let list = anims[it.anim ?? ""] != nil ? anims[it.anim].map(i => a.costumes[i]) : [a?.costumes?.find(c => c.id == it.look) ?? a?.costumes?.at(0)].filter(x => x != nil)
+    if list.length == 0 { return cv }
+    let looks = list.map(c => Costume(c.art))
+    var i = 0
+    paint_looks(cv, looks, 0)
+    if looks.length > 1 {
+      self.films.push(() => {
+        i = (i + 1) % looks.length
+        paint_looks(cv, looks, i)
+      })
+    }
+    return cv
+  }
+  fn show() {
+    if self.shown != true or self.see == nil or self.menu() == nil { return nil }
+    self.still()
+    self.films = []
+    let d = draw_menu(self.menu(), self.ctx())
+    for id, x in d.items {
+      x.fresh()
+      x.el.classList.toggle("cd--on", id == self.on)
+      x.el.tabIndex = -1
+      for f in x.el.querySelectorAll("button,input") { f.tabIndex = -1 }
+      x.el.addEventListener("pointerdown", e => self.grab(e, id, d))
+    }
+    self.see.replaceChildren(d.el)
+    fit_menu(d)
+    if self.films.length > 0 { self.clock = setInterval(() => { for f in self.films { f() } }, 140) }
+    self.app.fresh_bar()
+  }
+  fn choose(id) {
+    if self.on == id { return nil }
+    self.on = id
+    self.show()
+    self.draw_props()
+  }
+  # A press chooses. Moving takes the part to another place in the menu.
+  fn grab(e, id, d) {
+    if e.button != 0 { return nil }
+    e.preventDefault()
+    e.stopPropagation()
+    let el = d.items[id].el
+    let y0 = e.clientY
+    var moved = false
+    let ids = self.menu().items.map(i => i.id)
+    let place = y => ids.filter(k => k != id).filter(k => {
+      let r = d.items[k].el.getBoundingClientRect()
+      return y > r.top + r.height / 2
+    }).length
+    el.setPointerCapture(e.pointerId)
+    let move = v => {
+      if not moved and abs(v.clientY - y0) < 6 { return nil }
+      moved = true
+      el.classList.add("cd--off")
+      el.style.transform = "translateY({v.clientY - y0}px)"
+    }
+    let end = v => {
+      el.removeEventListener("pointermove", move)
+      el.removeEventListener("pointerup", end)
+      el.removeEventListener("pointercancel", end)
+      if moved and v.type == "pointerup" {
+        self.on = id
+        let to = place(v.clientY)
+        if to != ids.indexOf(id) { return self.move_item(to) }
+      }
+      self.on = id
+      self.show()
+      self.draw_props()
+    }
+    el.addEventListener("pointermove", move)
+    el.addEventListener("pointerup", end)
+    el.addEventListener("pointercancel", end)
+  }
+
+  # ---------- what can be changed ----------
+  # Small forms: each one writes in o[key].
+  fn line(o, key, label, more = nil) {
+    let area = more?.area == true
+    let i = area ? h("textarea", {rows: "2"}) : h("input", {type: more?.number != nil ? "number" : "text", maxlength: "200"})
+    i.value = str(more?.value ?? o[key] ?? "")
+    if more?.number != nil {
+      i.min = str(more.number[0])
+      i.max = str(more.number[1])
+    }
+    i.addEventListener("input", () => {
+      if more?.number != nil {
+        if i.value == "" or not Number.isFinite(Number(i.value)) { return nil }
+        self.change(() => { o[key] = clamp(Number(i.value), more.number[0], more.number[1]) }, "{o.id}.{key}")
+      } else { self.change(() => { if more?.put != nil { more.put(i.value) } else { o[key] = i.value } }, "{o.id}.{key}") }
+    })
+    i.addEventListener("change", () => {
+      self.same = nil
+      self.app.changed({names: true})
+    })
+    return h("label", {}, label, i)
+  }
+  # list: [[value, label]]
+  fn pick(o, key, label, list, more = nil) {
+    let now = more?.value ?? o[key] ?? list[0][0]
+    let s = h("select", {}, ...list.map(x => {
+      let e = h("option", {value: str(x[0])}, x[1])
+      e.selected = x[0] == now
+      return e
+    }))
+    s.addEventListener("change", () => {
+      if more?.first?.(s.value) == true { return nil }
+      self.change(() => { if more?.put != nil { more.put(s.value) } else { o[key] = s.value } }, nil, true)
+      self.draw()
+    })
+    return h("label", {}, label, s)
+  }
+  fn tick(o, key, label, start) {
+    let i = h("input", {type: "checkbox"})
+    i.checked = o[key] ?? start
+    i.addEventListener("change", () => {
+      self.change(() => { o[key] = i.checked })
+      self.draw_props()
+    })
+    return h("label", {class: "mr-one"}, i, label)
+  }
+  fn paint(o, key, label, start) {
+    let i = h("input", {type: "color", value: o[key] == nil or o[key] == "" ? start : o[key], "aria-label": label})
+    i.addEventListener("input", () => self.change(() => { o[key] = i.value }, "{o.id}.{key}"))
+    i.addEventListener("change", () => { self.same = nil })
+    return h("label", {class: "mr-one"}, label, i)
+  }
+  fn var_choice(o, key, label, fixed) {
+    let vars = self.app.p.vars.filter(v => v.kind == "value")
+    return self.pick(o, key, label, [...fixed, ...vars.map(v => [v.id, self.w("b_var") + v.name]), ["+", self.w("b_new")]], {first: v => {
+      if v != "+" { return false }
+      self.app.new_value(id => {
+        self.change(() => { o[key] = id })
+        self.draw()
+      })
+      self.draw_props()
+      return true
+    }})
+  }
+
+  fn draw_props() {
+    if self.props == nil { return nil }
+    let m = self.menu()
+    let it = self.item()
+    let app = self.app
+    if it == nil {
+      let looks = h("div", {class: "mr-looks", role: "group", "aria-label": self.w("look")}, ...LOOKS.map(k => {
+        let small = draw_menu({look: k, color: m.color, back: "none", panel: false, items: [{id: "x", kind: "button", look: "main", text: self.w("l_" + k)}]}, self.ctx())
+        small.items.x.fresh()
+        for b in small.el.querySelectorAll("button") { b.replaceWith(h("div", {class: b.className}, b.textContent)) }
+        let b = h("button", {type: "button", class: m.look == k ? "on" : "", title: self.w("l_" + k), "aria-pressed": m.look == k ? "true" : "false"}, small.el)
+        b.addEventListener("click", () => {
+          self.change(() => { m.look = k })
+          self.draw_props()
+        })
+        return b
+      }))
+      self.props.replaceChildren(
+        h("h3", {}, icon("web", 18), self.w("this_menu"), icon_button("content_copy", app.say("copy"), () => self.copy_menu(m), "tiny"), icon_button("delete", app.say("remove"), () => self.drop_menu(m), "tiny")),
+        self.line(m, "name", app.say("name"), {put: v => { m.name = unique(tidy_name(v, m.name), self.list().filter(x => x.id != m.id).map(x => x.name)) }}),
+        self.pick(m, "opens", self.w("opens"), [["", self.w("when_none")], ["app", self.w("when_app")], ["pause", self.w("when_pause")], ["end", self.w("when_end")]], {put: v => {
+          for x in self.list() { if x.opens == v { x.opens = "" } }
+          m.opens = v
+        }}),
+        h("label", {}, self.w("look"), looks), self.paint(m, "color", self.w("color"), "#e4572e"),
+        self.pick(m, "back", self.w("behind"), [["dim", self.w("back_dim")], ["none", self.w("back_none")], ["color", self.w("back_color")]]),
+        m.back == "color" ? self.paint(m, "back_color", self.w("back_color"), "#2b2d6e") : "",
+        self.tick(m, "panel", self.w("panel"), false),
+        h("div", {class: "mr-two"}, self.pick(m, "place", self.w("place"), ["center", "left", "right", "top", "bottom"].map(k => [k, self.w(k)])), self.line(m, "width", self.w("width"), {number: [6, 40], value: m.width ?? 15})),
+        self.pick(m, "enter", self.w("enter"), [["pop", self.w("pop")], ["rise", self.w("rise")], ["slide", self.w("slide")], ["fade", self.w("fade")], ["none", self.w("enter_none")]]),
+        m.opens == "" ? self.tick(m, "waits", self.w("waits"), true) : "",
+        m.opens == "pause" ? self.tick(app.p, "pause_button", self.w("corner"), true) : "",
+      )
+      return nil
+    }
+    let i = m.items.indexOf(it)
+    let out = [h("h3", {}, icon(PARTS.find(k => k[0] == it.kind)[1], 18), self.w("k_" + it.kind),
+      icon_button("arrow_upward", self.w("up"), () => self.move_item(i - 1), "tiny"), icon_button("arrow_downward", self.w("down"), () => self.move_item(i + 1), "tiny"),
+      icon_button("content_copy", app.say("copy"), () => self.copy_item(), "tiny"), icon_button("delete", app.say("remove"), () => self.drop_item(), "tiny"))]
+    if not ["picture", "space", "levels"].includes(it.kind) {
+      out.push(self.line(it, "text", self.w("words"), {area: it.kind == "text" or it.kind == "title"}))
+      let v = app.p.vars.find(x => x.kind == "value")
+      if v != nil and (it.kind == "text" or it.kind == "title") { out.push(h("p", {class: "mr-hint"}, self.w("live").replace("$n", () => v.name))) }
+    }
+    let sizes = [["", self.w("normal")], ["small", self.w("small")], ["large", self.w("large")]]
+    if it.kind == "button" or it.kind == "levels" {
+      let act = it.act ?? {do: "none", to: ""}
+      out.push(self.pick(it, "act", self.w("does"), ["start", "resume", "pause", "restart", "home", "close", "open", "back", "send", "full", "none"].map(k => [k, self.w("a_" + k)]), {value: act.do, put: v => {
+        it.act = {do: v, to: v == "open" ? (self.list().find(x => x.id != m.id)?.id ?? "") : (v == "send" ? (app.p.messages.at(0)?.id ?? app.new_message(it.text).id) : "")}
+      }}))
+      if act.do == "open" { out.push(self.pick(act, "to", self.w("a_open"), self.list().map(x => [x.id, x.name]))) }
+      if act.do == "send" { out.push(self.pick(act, "to", self.w("a_send"), app.p.messages.map(x => [x.id, x.name]))) }
+      let b = h("button", {type: "button", class: "cd-btn small"}, icon("widgets", 16), self.w("blocks"))
+      b.addEventListener("click", () => app.blocks_for_menu(m, it))
+      out.push(b)
+    }
+    match it.kind {
+      "title" | "text" => {
+        out.push(self.pick(it, "size", self.w("size"), sizes), self.paint(it, "color", self.w("own_color"), "#ffffff"))
+      }
+      "button" => {
+        let b = h("button", {type: "button", class: "cd-btn small"}, icon(it.icon == nil or it.icon == "" ? "add" : it.icon, 18), self.w("icon"))
+        b.addEventListener("click", () => self.pick_icon(it))
+        out.push(h("div", {class: "mr-two"}, self.pick(it, "look", self.w("style"), [["", self.w("normal")], ["main", self.w("main")], ["bare", self.w("bare")]]), self.pick(it, "size", self.w("size"), sizes)), b)
+      }
+      "picture" => {
+        let a = app.p.actors.find(x => x.id == it.of) ?? app.p.actors.at(0)
+        let films = keys(animations(a?.costumes ?? []))
+        out.push(self.pick(it, "of", self.w("who"), app.p.actors.map(x => [x.id, x.name]), {put: v => {
+          it.of = v
+          it.anim = nil
+          it.look = app.p.actors.find(x => x.id == v)?.costumes.at(0)?.id
+        }}))
+        if a != nil {
+          out.push(self.pick(it, "look", self.w("drawing"), [...films.map(n => ["~" + n, self.w("anim") + n]), ...a.costumes.map(c => [c.id, c.name])], {value: it.anim != nil and it.anim != "" ? "~" + it.anim : it.look, put: v => {
+            it.anim = v.startsWith("~") ? v.slice(1) : nil
+            if not v.startsWith("~") { it.look = v }
+          }}))
+        }
+        out.push(self.line(it, "tall", self.w("tall"), {number: [1, 30], value: it.tall ?? 5}))
+      }
+      "switch" => { out.push(self.var_choice(it, "bind", self.w("bind"), [["", self.w("b_none")], ["music", self.w("b_music")], ["sound", self.w("b_sound")], ["full", self.w("b_full")]])) }
+      "slider" => { out.push(self.var_choice(it, "bind", self.w("bind"), [["", self.w("b_none")], ["music", self.w("b_music")], ["sound", self.w("b_sound")]])) }
+      "value" => { out.push(self.var_choice(it, "bind", self.w("shows"), [["", self.w("b_none")]]), self.pick(it, "look", self.w("style"), [["", self.w("number")], ["bar", self.w("bar")]])) }
+      "choice" => { out.push(self.var_choice(it, "bind", self.w("bind"), [["", self.w("b_none")]]), self.line(it, "options", self.w("options"), {area: true, value: (it.options ?? []).join("\n"), put: v => { it.options = v.split("\n").map(x => x.trim()).filter(x => x != "") }})) }
+      "input" => { out.push(self.var_choice(it, "bind", self.w("bind"), [["", self.w("b_none")]])) }
+      "levels" => {
+        out.push(h("div", {class: "mr-two"}, self.line(it, "count", self.w("count"), {number: [1, 60]}), self.line(it, "columns", self.w("columns"), {number: [1, 12]})), self.var_choice(it, "bind", self.w("bind"), [["", self.w("b_none")]]), self.var_choice(it, "until", self.w("until"), [["", self.w("all_open")]]))
+      }
+      "space" => { out.push(self.line(it, "tall", self.w("tall"), {number: [0, 20], value: it.tall ?? 1})) }
+      _ => {}
+    }
+    if (it.kind == "slider" and it.bind != "music" and it.bind != "sound") or (it.kind == "value" and it.look == "bar") {
+      if it.range == nil { it.range = [0, 100] }
+      out.push(h("div", {class: "mr-two"}, self.line(it.range, "0", self.w("from"), {number: [-1000000, 1000000]}), self.line(it.range, "1", self.w("to"), {number: [-1000000, 1000000]})))
+    }
+    if i > 0 { out.push(self.tick(it, "beside", self.w("beside"), false)) }
+    if it.kind != "space" { out.push(self.line(it, "name", self.w("alias"), {put: v => { it.name = v.trim() == "" ? nil : v.trim() }})) }
+    self.props.replaceChildren(...out)
+  }
+  fn pick_icon(it) {
+    var win = nil
+    let done = n => {
+      self.change(() => { it.icon = n })
+      self.draw_props()
+      win.close()
+    }
+    let none = h("button", {type: "button", class: "cd-btn small"}, self.w("no_icon"))
+    none.addEventListener("click", () => done(""))
+    win = self.app.ed.dialog(self.w("icon"), h("div", {class: "sd-form"}, none, h("div", {class: "mr-icons"}, ...PICK_ICONS.filter(n => is_str(ICONS[n])).map(n => {
+      let b = h("button", {type: "button", title: n.replaceAll("_", " "), "aria-label": n.replaceAll("_", " ")}, icon(n, 22))
+      b.addEventListener("click", () => done(n))
+      return b
+    }))), [{label: self.app.say("close")}])
+  }
+}

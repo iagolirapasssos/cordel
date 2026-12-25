@@ -14,6 +14,7 @@ pub let GAMES = all.map(g => ({id: g.id, kind: ARCADE.includes(g) or SHOW.includ
 
 # words that many games use, for names of variables
 let WORDS = {
+  difficulty: ["difficulty", "dificuldade", "dificultad"], seconds: ["seconds", "segundos", "segundos"],
   score: ["score", "pontos", "puntos"], lives: ["lives", "vidas", "vidas"], best: ["best", "recorde", "récord"], speed: ["speed", "velocidade", "velocidad"], crates: ["crates", "caixotes", "cajas"], coins: ["coins", "moedas", "monedas"], meters: ["meters", "metros", "metros"], crossings: ["crossings", "travessias", "cruces"], time: ["time", "tempo", "tiempo"], laps: ["laps", "voltas", "vueltas"], goals: ["goals", "gols", "goles"], kicks: ["kicks", "chutes", "tiros"],
   tries: ["tries", "tentativas", "intentos"], pairs: ["pairs", "pares", "pares"], open_cards: ["open cards", "cartas abertas", "cartas abiertas"], deck: ["deck", "baralho", "baraja"], busy: ["busy", "ocupado", "ocupado"], board: ["board", "tabuleiro", "tablero"], turn: ["turn", "vez", "turno"], winner: ["winner", "vencedor", "ganador"], lines: ["lines", "linhas", "líneas"], choice: ["choice", "escolha", "elección"], length: ["length", "comprimento", "largo"], key: ["key", "chave", "llave"], moves: ["moves", "jogadas", "jugadas"], gap: ["gap", "vazio", "hueco"], right: ["right places", "certas", "correctas"], ready: ["ready", "pronto", "listo"],
   questions: ["questions", "perguntas", "preguntas"], answers: ["answers", "respostas", "respuestas"], a: ["a", "a", "a"], b: ["b", "b", "b"], words: ["words", "palavras", "palabras"], secret: ["secret", "segredo", "secreto"], shown: ["shown", "mostrada", "mostrada"], used: ["used letters", "letras usadas", "letras usadas"], round: ["round", "rodada", "ronda"], tune: ["tune", "melodia", "melodía"], clicked: ["clicked", "clicada", "pulsada"], playing: ["playing", "jogando", "jugando"], target: ["target", "meta", "meta"], total: ["total", "total", "total"], level: ["level", "fase", "nivel"],
@@ -42,7 +43,7 @@ pub fn build_game(id, lang, world) {
   var n = 0
   for k, v in g.vars {
     let name = WORDS[k][l]
-    let val = is_list(v.value) ? v.value.map(x => is_str(x) ? translate(x) : x) : (v.value ?? 0)
+    let val = is_list(v.value) ? v.value.map(x => is_str(x) ? translate(x) : x) : (is_str(v.value) ? translate(v.value) : v.value ?? 0)
     p.vars.push({id: uid("v"), name: name, key: var_key(name, p.vars.map(x => x.key)), word: k, kind: v.kind ?? "value", of: nil, show: v.show != false, look: v.look, range: v.range, value: v.kind == "list" and v.value == nil ? [] : val, color: COLORS[n % COLORS.length]})
     n += 1
   }
@@ -51,6 +52,10 @@ pub fn build_game(id, lang, world) {
     costumes: looks_of(a, l).map(c => ({id: uid("c"), rev: 0, name: c.name, art: {shapes: c.shapes}})), costume: 0,
     sounds: (a.sounds ?? []).map(s => ({id: uid("z"), name: pick(SOUNDS.find(x => x.id == s).name, lang), synth: SOUNDS.find(x => x.id == s).synth})), scenes: (a.scenes ?? []).map(s => p.scenes.find(x => x.name == scene_names[s]).id), doc: nil,
   }))
+  # menus of the game: {id, name, opens, ..., items}, with texts in three languages. A button that opens a menu says its id.
+  p.menus = (g.menus ?? []).map(m => ({back: "dim", place: "center", enter: "pop", panel: false, opens: "", ...m, name: translate(m.name), items: m.items.map((x, i) => ({id: "{m.id}{i}", text: "", ...x, text: translate(x.text ?? "").replace(RegExp("@([a-z_]+)@", "g"), (q, w) => p.vars.find(v => v.word == w)?.name ?? w), name: x.name == nil ? nil : translate(x.name),
+    of: x.of == nil ? nil : p.actors.find(a => a.name == names[x.of])?.id, anim: x.anim == nil ? nil : translate(x.anim), options: x.options?.map(o => translate(o)),
+    bind: ["music", "sound", "full"].includes(x.bind) ? x.bind : (x.bind == nil ? nil : p.vars.find(v => v.word == x.bind)?.id)}))}))
   let words = code => {
     var t = translate(code)
     t = t.replace(RegExp("@([a-z_]+)@", "g"), (m, w) => p.vars.find(v => v.word == w)?.key ?? var_key(WORDS[w][l], []))
@@ -63,7 +68,13 @@ pub fn build_game(id, lang, world) {
     let song = song_from(g.music, lang)
     p.stage.sounds = [song]
     world.set(p, "stage")
-    p.stage.doc = code_to_doc(world.kit, words(r"""
+    var front = ""
+    if g.menu_music != nil {
+      let other = song_from(g.menu_music, lang)
+      p.stage.sounds.push(other)
+      front = "actor.on_open(async fn(me) \{\n  me.music_volume = 45\n  me.music(" + JSON.stringify(other.name) + ")\n\})\n"
+    }
+    p.stage.doc = code_to_doc(world.kit, front + words(r"""
 actor.on_flag(async fn(me) {
   me.music_volume = LOUD
   me.music(NAME)

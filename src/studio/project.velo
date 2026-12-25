@@ -4,6 +4,8 @@ use "../cordel/core/doc" { new_doc, read_doc }
 use "../cordel/langs/velo" { velo }
 use "./library" { ACTORS, SCENES, SOUNDS }
 use "./songbook" { SONGS }
+use "../stage/menus" { ACTIONS, KINDS as ITEM_KINDS, LOOKS }
+use "../cordel/view/icons" { ICONS }
 
 pub let FORMAT = "cordel-stage"
 let TAKEN = set("mouse random center edge any me none stage next previous".split(" "))
@@ -65,7 +67,7 @@ pub fn song_from(id, lang, used = []) {
 pub fn new_project(lang, size = [480, 360]) {
   let a = actor_from("tito", lang)
   return {
-    format: FORMAT, version: 1, id: uid("p"), name: "", lang: lang, size: size, ext: [], packs: [], vars: [], messages: [],
+    format: FORMAT, version: 1, id: uid("p"), name: "", lang: lang, size: size, ext: [], packs: [], vars: [], messages: [], menus: [],
     scenes: [scene_from("hills", lang, [], size)], scene: 0, stage: {id: "stage", doc: new_doc(), sounds: [sound_from("pop", lang)]}, actors: [a],
   }
 }
@@ -74,6 +76,9 @@ let is_words = x => is_str(x) and x.length < 200
 let clean_art = art => ({shapes: (is_list(art?.shapes) ? art.shapes : []).filter(s => is_map(s) and ["path", "rect", "oval", "text", "image"].includes(s.k) and (s.k != "image" or RegExp("^data:image/(png|jpeg|gif|webp|svg\\+xml);").test(str(s.src ?? ""))))})
 let clean_look = c => ({...c, id: is_words(c?.id) ? c.id : uid("c"), rev: 0, name: tidy_name(c?.name, "1"), art: clean_art(c?.art)})
 let clean_sound = s => ({...s, song: is_map(s?.song) and is_map(s.song.parts) ? s.song : nil, id: is_words(s?.id) ? s.id : uid("z"), name: tidy_name(s?.name, "1")})
+let clean_item = it => ({...it, id: is_words(it?.id) ? it.id : uid("i"), kind: ITEM_KINDS.includes(it?.kind) ? it.kind : "text", text: str(it?.text ?? "").slice(0, 600), act: is_map(it?.act) and ACTIONS.includes(it.act.do) ? {do: it.act.do, to: str(it.act.to ?? "")} : nil,
+  options: is_list(it?.options) ? it.options.map(o => str(o).slice(0, 60)).slice(0, 40) : nil, range: is_list(it?.range) and it.range.length == 2 ? it.range.map(n => Number.isFinite(Number(n)) ? Number(n) : 0) : nil})
+let clean_menu = m => ({...m, id: is_words(m?.id) ? m.id : uid("n"), name: tidy_name(m?.name, "Menu"), opens: ["app", "pause", "end"].includes(m?.opens) ? m.opens : "", look: LOOKS.includes(m?.look) ? m.look : "clean", items: (is_list(m?.items) ? m.items : []).filter(is_map).slice(0, 80).map(clean_item)})
 # Opens the text of a .cordel file. Anything strange is left out, never run.
 pub fn read_project(data) {
   let p = is_str(data) ? JSON.parse(data) : data
@@ -82,7 +87,7 @@ pub fn read_project(data) {
   let sprite = a => ({...a, doc: read_doc(a.doc ?? new_doc()), sounds: (a.sounds ?? []).map(clean_sound)})
   let out = {
     ...p, version: 1, id: is_words(p.id) ? p.id : uid("p"), name: str(p.name ?? "").slice(0, 80), size: size, ext: (p.ext ?? []).filter(is_str), packs: is_list(p.packs) ? p.packs : [],
-    vars: (p.vars ?? []).filter(v => is_words(v?.id) and is_words(v?.key)), messages: (p.messages ?? []).filter(m => is_words(m?.id)), scenes: (p.scenes ?? []).map(clean_look), scene: 0,
+    vars: (p.vars ?? []).filter(v => is_words(v?.id) and is_words(v?.key)), messages: (p.messages ?? []).filter(m => is_words(m?.id)), menus: (is_list(p.menus) ? p.menus : []).filter(is_map).slice(0, 60).map(clean_menu), scenes: (p.scenes ?? []).map(clean_look), scene: 0,
     stage: sprite({...(p.stage ?? {}), id: "stage"}),
     actors: p.actors.map(a => sprite({...a, id: is_words(a.id) ? a.id : uid("a"), name: tidy_name(a.name), costumes: (a.costumes ?? []).map(clean_look)})),
   }
@@ -91,9 +96,16 @@ pub fn read_project(data) {
   return out
 }
 
+# the drawings of the icons that the menus use
+fn menu_icons(menus) {
+  let out = {}
+  for m in menus { for it in m.items { if it.icon != nil and is_str(ICONS[it.icon]) { out[it.icon] = ICONS[it.icon] } } }
+  return out
+}
 # Only what a game needs to run: the blocks stay in the project.
 pub fn for_player(p) = {
   id: p.id, name: p.name, lang: p.lang, size: p.size, vars: p.vars, scenes: p.scenes, scene: p.scene, around: p.around,
+  menus: p.menus ?? [], messages: p.messages, pause_button: p.pause_button, icons: menu_icons(p.menus ?? []),
   stage: {sounds: p.stage.sounds}, actors: p.actors.map(a => ({...a, doc: nil})),
 }
 

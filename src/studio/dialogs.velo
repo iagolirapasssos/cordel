@@ -28,15 +28,15 @@ pub fn bar(app) {
   let saved = h("span", {class: "sd-saved"})
   let tabs = h("div", {class: "sd-tabs", role: "tablist"})
   let tab_buttons = {}
-  for t in [["blocks", "widgets"], ["drawings", "brush"], ["sounds", "music_note"]] {
+  for t in [["blocks", "widgets"], ["drawings", "brush"], ["sounds", "music_note"], ["menus", "web"]] {
     let b = h("button", {type: "button", role: "tab"}, icon(t[1], 18), h("span", {}, say(t[0])))
     b.title = say(t[0])
     b.addEventListener("click", () => app.open_tab(t[0]))
     tab_buttons[t[0]] = b
     tabs.append(b)
   }
-  let undo = icon_button("undo", say("undo"), () => { if app.tab == "drawings" { app.paint.undo() } else { ed.undo() } })
-  let redo = icon_button("redo", say("redo"), () => { if app.tab == "drawings" { app.paint.redo() } else { ed.redo() } })
+  let undo = icon_button("undo", say("undo"), () => { if app.tab == "drawings" { app.paint.undo() } else if app.tab == "menus" { app.menu_room.undo() } else { ed.undo() } })
+  let redo = icon_button("redo", say("redo"), () => { if app.tab == "drawings" { app.paint.redo() } else if app.tab == "menus" { app.menu_room.redo() } else { ed.redo() } })
   let wide = (name, label, f, main = false) => {
     let b = h("button", {type: "button", class: "cd-btn small sd-extra" + (main ? " main" : ""), title: label}, icon(name, 17), h("span", {}, label))
     b.addEventListener("click", f)
@@ -82,8 +82,8 @@ pub fn bar(app) {
       b.classList.toggle("cd--on", app.tab == k)
       b.setAttribute("aria-selected", app.tab == k ? "true" : "false")
     }
-    undo.disabled = app.tab == "drawings" ? not app.paint.can_undo() : (app.tab == "sounds" or ed.hist.back.length == 0)
-    redo.disabled = app.tab == "drawings" ? not app.paint.can_redo() : (app.tab == "sounds" or ed.hist.ahead.length == 0)
+    undo.disabled = app.tab == "menus" ? not app.menu_room.can_undo() : app.tab == "drawings" ? not app.paint.can_undo() : (app.tab == "sounds" or ed.hist.back.length == 0)
+    redo.disabled = app.tab == "menus" ? not app.menu_room.can_redo() : app.tab == "drawings" ? not app.paint.can_redo() : (app.tab == "sounds" or ed.hist.ahead.length == 0)
   }
 }
 
@@ -336,6 +336,11 @@ pub fn make(app, kind, done) {
       }
       if done != nil { done((same ?? z).id) }
     })
+  }
+  if kind == "menu" {
+    let m = app.menu_room.quick()
+    if done != nil { done(m.id) }
+    return nil
   }
   if kind == "message" {
     return app.ed.ask_text(say("new_message"), "", name => {

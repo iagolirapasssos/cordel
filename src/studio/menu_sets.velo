@@ -1,0 +1,35 @@
+# Menus that are ready to use. Each one is data, like the menus that people make.
+use "../cordel/core/util" { uid }
+
+let T = {
+  start: ["Start screen", "Tela de início", "Pantalla de inicio"], pause: ["Pause", "Pausa", "Pausa"], end: ["The end", "Fim de jogo", "Fin del juego"], settings: ["Settings", "Ajustes", "Ajustes"], levels: ["Levels", "Fases", "Niveles"], help: ["How to play", "Como jogar", "Cómo jugar"], credits: ["Credits", "Créditos", "Créditos"], empty: ["Menu", "Menu", "Menú"],
+  play: ["Play", "Jogar", "Jugar"], go_on: ["Continue", "Continuar", "Continuar"], again: ["Play again", "Jogar de novo", "Jugar otra vez"], over: ["Start over", "Recomeçar", "Reiniciar"], first: ["First screen", "Tela inicial", "Pantalla inicial"], leave: ["Quit", "Sair", "Salir"], back: ["Back", "Voltar", "Volver"],
+  music: ["Music", "Música", "Música"], sound: ["Sounds", "Sons", "Sonidos"], full: ["Full screen", "Tela cheia", "Pantalla completa"], pick_level: ["Choose a level", "Escolha uma fase", "Elige un nivel"],
+  how: ["Use the arrows to walk\nand the space bar to jump.", "Use as setas para andar\ne o espaço para pular.", "Usa las flechas para caminar\ny la barra espaciadora para saltar."], by: ["Made by you,\nwith Cordel Studio.", "Feito por você,\ncom o Cordel Studio.", "Hecho por ti,\ncon Cordel Studio."],
+  score: ["You made [$n] points", "Você fez [$n] pontos", "Hiciste [$n] puntos"], nice: ["Well played!", "Muito bem!", "¡Bien jugado!"],
+}
+pub let SETS = ["start", "pause", "end", "settings", "levels", "help", "credits", "empty"]
+pub let SET_ICONS = {start: "home", pause: "pause_circle", end: "flag", settings: "tune", levels: "chips", help: "help", credits: "favorite", empty: "web"}
+
+pub fn set_name(which, lang) = T[which][{en: 0, pt: 1, es: 2}[lang] ?? 0]
+
+# o: {look, color, title: of the game, of: actor of the picture, anim, score: name of a variable, menus: ids of the ones that exist {settings, help...}}
+pub fn menu_set(which, lang, o = {}) {
+  let w = k => T[k][{en: 0, pt: 1, es: 2}[lang] ?? 0]
+  let item = (kind, more) => ({id: uid("i"), kind: kind, text: "", ...more})
+  let button = (k, act, more = nil) => item("button", {text: w(k), act: act, ...(more ?? {})})
+  let go = (k, to, more) => (o.menus ?? {})[to] == nil ? nil : button(k, {do: "open", to: o.menus[to]}, more)
+  let back = () => button("back", {do: "back", to: ""}, {look: "main", icon: "undo"})
+  let m = {id: uid("n"), name: w(which), opens: ["start", "pause", "end"].includes(which) ? {start: "app", pause: "pause", end: "end"}[which] : "", look: o.look ?? "candy", color: o.color ?? "#e4572e", back: "dim", panel: which != "start", place: "center", enter: "pop", width: which == "start" ? 20 : 15, items: []}
+  m.items = match which {
+    "start" => [item("title", {text: o.title ?? "", size: "large"}), o.of == nil ? nil : item("picture", {of: o.of, anim: o.anim, look: o.costume, tall: 5, name: w("start")}), button("play", {do: "start", to: ""}, {look: "main", size: "large", icon: "play_arrow"}), go("levels", "levels", {icon: "chips"}), go("settings", "settings", {icon: "tune"}), go("help", "help", {icon: "help", beside: o.menus?.settings != nil}), button("leave", {do: "close", to: ""}, {icon: "logout", beside: o.menus?.settings != nil or o.menus?.help != nil})]
+    "pause" => [item("title", {text: w("pause")}), button("go_on", {do: "resume", to: ""}, {look: "main", icon: "play_arrow"}), button("over", {do: "restart", to: ""}, {icon: "replay"}), go("settings", "settings", {icon: "tune"}), button("first", {do: "home", to: ""}, {icon: "home"})]
+    "end" => [item("title", {text: w("end")}), item("text", {text: o.score == nil ? w("nice") : w("score").replace("$n", () => o.score), size: "large"}), button("again", {do: "restart", to: ""}, {look: "main", icon: "replay"}), button("first", {do: "home", to: ""}, {icon: "home"})]
+    "settings" => [item("title", {text: w("settings")}), item("slider", {text: w("music"), bind: "music", range: [0, 100]}), item("slider", {text: w("sound"), bind: "sound", range: [0, 100]}), item("switch", {text: w("full"), bind: "full"}), back()]
+    "levels" => [item("title", {text: w("pick_level")}), item("levels", {name: w("levels"), count: 10, columns: 5, bind: o.level ?? "", act: {do: "start", to: ""}}), back()]
+    "help" => [item("title", {text: w("help")}), item("text", {text: w("how")}), back()]
+    "credits" => [item("title", {text: w("credits")}), item("text", {text: w("by")}), back()]
+    _ => [item("title", {text: w("empty")}), button("back", {do: "back", to: ""}, {look: "main"})]
+  }.filter(x => x != nil)
+  return m
+}

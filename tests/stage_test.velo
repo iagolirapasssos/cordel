@@ -126,6 +126,7 @@ test.run("the library: names in three languages, no repeated ids, a drawing for 
 test.run("animations are costumes with the same name and a number", () => {
   test.equal(animations([{name: "stand"}, {name: "walk 1"}, {name: "jump"}, {name: "walk 2"}, {name: "7"}]), {walk: [1, 3]})
   let game = {time: 0, dirty: false}
+  game.clock = () => game.time
   let a = Actor(game, {def: {costumes: ["stand", "walk 1", "walk 2", "walk 3"].map(n => ({name: n}))}, data: {}})
   let seen = []
   for i in 0..6 {
@@ -169,6 +170,7 @@ test.run("a song has the right length, is not silent and does not break the spea
   test.ok(points.some(v => abs(v) > 0.1) and points.every(v => abs(v) < 0.97))
 })
 use "../src/cordel/core/to_blocks" { code_to_doc }
+use "../src/studio/project" { new_project }
 let SAMPLE = """
 use random
 let game = window.game
@@ -223,6 +225,46 @@ actor.on_when(fn(me) = me.timer > 10, async fn(me) \{
   me.effect("ghost", 50)
 \})
 """.trimStart()
+test.run("blocks that start, pause and close the game run while the game waits, and come back from code", () => {
+  let p = new_project("en")
+  p.menus = [{id: "m1", name: "Pause", opens: "pause", items: [{id: "i1", kind: "button", text: "Go on"}, {id: "i2", kind: "text", text: "Hi"}]}]
+  let k = stage_kit({project: () => p, actor: () => p.actors[0]})
+  let code = r"""
+actor.on_key("p", async fn(me) {
+  me.toggle_pause()
+}, true)
+
+actor.on_menu("Pause: Go on", async fn(me) {
+  me.menu_text("Pause: Hi", "Bye")
+  me.menu_enable("Pause: Go on", false)
+  await me.open_menu("Pause")
+  if me.game_is("paused") {
+    me.close_app()
+  }
+})
+
+actor.on_open(async fn(me) {
+  me.start_game()
+})
+
+actor.on_phase("over", async fn(me) {
+  me.restart_game()
+})
+
+actor.on_key("space", async fn(me) {
+  await me.pause_game()
+  me.stop("over")
+})
+""".trim()
+  let doc = code_to_doc(k, code)
+  walk_doc(k, doc, (b, z) => { test.ok(not b.type.startsWith("code."), b.type) })
+  let back = generate(k, doc, "velo", {words: "en"}).code
+  let parts = t => t.split("\n\n").map(x => x.trim()).filter(x => not x.startsWith("let ")).sort()
+  test.equal(parts(back), parts(code))
+  # another name for the button is another name in the code
+  p.menus[0].items[0].text = "Resume"
+  test.ok(generate(k, doc, "velo", {words: "en"}).code.includes("Pause: Resume"))
+})
 test.run("the code of an actor opens as blocks, and comes back the same", () => {
   let doc = code_to_doc(kit, SAMPLE)
   walk_doc(kit, doc, (b, p) => { if b.type.startsWith("code.") { print("raw:", b.vals.code) } })

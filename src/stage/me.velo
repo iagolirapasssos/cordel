@@ -28,6 +28,7 @@ pub class Me {
   }
 
   # ---------- time ----------
+  fn now() = self.game.clock(self.th.awake)
   # The end of each round of a loop. A round that changes how this actor looks shows on the screen.
   # Rounds that only calculate do not wait for a picture.
   fn tick() {
@@ -37,20 +38,46 @@ pub class Me {
   }
   fn frame() = self.game.hold(self.th)
   fn wait(secs) {
-    let end = self.game.time + max(0, num_(secs))
-    return self.game.hold(self.th, () => self.game.time >= end)
+    let end = self.now() + max(0, num_(secs))
+    return self.game.hold(self.th, () => self.now() >= end)
   }
   fn until(cond) = self.game.hold(self.th, cond)
   # Run a block of your own without showing each step.
   fn hurry(on) { self.th.hurry = max(0, self.th.hurry + (on ? 1 : -1)) }
   # what: "this", "others" or "all"
   fn stop(what = "this") {
-    if what == "all" { self.game.stop(true) }
+    if what == "all" or what == "over" { self.game.end_game() }
     else if what == "others" { self.game.kill(t => Object.is(t.actor, self.a) and not Object.is(t, self.th)) }
     else { self.th.dead = true }
     self.game.finish(self.th, what != "others")
     return what == "others" ? nil : new Promise(done => nil)
   }
+
+  # ---------- the game and its menus ----------
+  # A script of the game that pauses it goes on after the pause.
+  fn start_game() { self.game.start_game(self.th) }
+  fn pause_game() {
+    self.game.pause_game()
+    return self.th.awake ? nil : self.game.hold(self.th)
+  }
+  fn resume_game() { self.game.resume_game() }
+  fn toggle_pause() { if self.game.phase == "paused" { self.game.resume_game() } else { self.game.pause_game() } }
+  fn restart_game() { self.game.host.again?.(false) }
+  fn go_home() { self.game.host.again?.(true) }
+  fn close_app() { self.game.host.close?.() }
+  fn game_is(phase) = self.game.phase == phase
+  fn open_menu(name) {
+    self.game.menus?.open(str(name))
+    return self.th.awake or self.game.phase == "playing" ? nil : self.game.hold(self.th)
+  }
+  fn close_menu() { self.game.menus?.leave() }
+  fn get_menu() = self.game.menus?.now()?.name ?? ""
+  # item: "Menu: Button"
+  fn menu_text(item, text) { self.game.menus?.set_text(str(item), text) }
+  fn menu_show(item, on) { self.game.menus?.set_shown(str(item), on == true) }
+  fn menu_enable(item, on) { self.game.menus?.set_enabled(str(item), on == true) }
+  fn menu_value(item) = self.game.menus?.value(str(item)) ?? ""
+  fn full_screen(on) { self.game.menus?.full(on == true) }
 
   # ---------- moving ----------
   fn get_x() = self.a.x
@@ -81,10 +108,10 @@ pub class Me {
     let y0 = a.y
     let x1 = num_(x)
     let y1 = num_(y)
-    let t0 = self.game.time
+    let t0 = self.now()
     let long = num_(secs)
     return self.game.hold(self.th, () => {
-      let k = long <= 0 ? 1 : min(1, (self.game.time - t0) / long)
+      let k = long <= 0 ? 1 : min(1, (self.now() - t0) / long)
       let e = ease(how, k)
       a.go(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e)
       return k >= 1
@@ -108,9 +135,9 @@ pub class Me {
     let a = self.a
     a.speak(text, how)
     let mine = a.bubble
-    let end = self.game.time + num_(secs)
+    let end = self.now() + num_(secs)
     return self.game.hold(self.th, () => {
-      if self.game.time < end { return false }
+      if self.now() < end { return false }
       if Object.is(a.bubble, mine) { a.speak("", "say") }
       return true
     })
@@ -118,9 +145,9 @@ pub class Me {
   fn wear(which) { self.a.wear(which) }
   fn next_costume() { self.a.set_costume(self.a.costume + 1) }
   # name: "walk" plays the costumes "walk 1", "walk 2"... "every" plays all of them
-  fn animate(name, speed = 8) { self.a.animate(str(name), num_(speed)) }
+  fn animate(name, speed = 8) { self.a.animate(str(name), num_(speed), false, self.th.awake) }
   fn animate_once(name, speed = 8) {
-    let it = self.a.animate(str(name), num_(speed), true)
+    let it = self.a.animate(str(name), num_(speed), true, self.th.awake)
     return self.game.hold(self.th, () => it == nil or not Object.is(self.a.anim, it))
   }
   fn stop_animation() { self.a.anim = nil }
@@ -191,11 +218,11 @@ pub class Me {
   # Notes keep their own clock, so a tune stays in time even when the pictures are slow.
   fn beat(n) {
     let secs = clamp(num_(n), 0, 100) * 60 / self.game.tempo
-    let now = self.game.time
+    let now = self.now()
     let from = self.th.beat != nil and now - self.th.beat < 0.12 and now >= self.th.beat ? self.th.beat : now
     self.th.beat = from + secs
     let end = self.th.beat
-    return {secs: secs, late: from - now, done: () => self.game.hold(self.th, () => self.game.time >= end - 0.001)}
+    return {secs: secs, late: from - now, done: () => self.game.hold(self.th, () => self.now() >= end - 0.001)}
   }
   fn note(which, beats = 1) {
     let k = note_number(which)
@@ -216,9 +243,9 @@ pub class Me {
   fn instrument(name) { self.a.instrument = name }
 
   # ---------- messages and copies ----------
-  fn send(msg) { self.game.send(msg) }
+  fn send(msg) { self.game.send(msg, self.th.awake) }
   fn send_wait(msg) {
-    let list = self.game.send(msg)
+    let list = self.game.send(msg, self.th.awake)
     return self.game.hold(self.th, () => list.every(t => t.done or t.dead))
   }
   fn copy(who = nil) { self.game.copy(who == nil or who == "me" ? self.a : self.game.find(who)) }

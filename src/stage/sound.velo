@@ -37,6 +37,31 @@ pub class Player {
     self.band_gain = nil
     self.loud = 100
     self.pace = 100
+    # what the person chose in the settings of a game, from 0 to 1
+    self.wish = {sound: 1, music: 1}
+    self.aside = nil
+  }
+  # what: "sound" or "music". v: 0 to 100
+  fn set_wish(what, v) {
+    self.wish[what] = clamp(v, 0, 100) / 100
+    if self.ctx == nil { return nil }
+    if what == "sound" { self.effects.gain.value = self.wish.sound } else { self.set_music_volume(self.loud) }
+  }
+  # The game waits: its song is put aside, and comes back after, so a menu can have its own.
+  fn hold(on) {
+    if on {
+      if self.band == nil or self.band.paused { return nil }
+      self.pause_music()
+      self.aside = self.band
+      self.band = nil
+      return nil
+    }
+    let b = self.aside
+    self.aside = nil
+    if b == nil { return nil }
+    self.stop_music()
+    self.band = b
+    self.resume_music()
   }
   fn wake() {
     if self.ctx == nil {
@@ -45,8 +70,11 @@ pub class Player {
       self.ctx = new Ctx()
       self.master = self.ctx.createGain()
       self.master.connect(self.ctx.destination)
+      self.effects = self.ctx.createGain()
+      self.effects.gain.value = self.wish.sound
+      self.effects.connect(self.master)
       self.band_gain = self.ctx.createGain()
-      self.band_gain.gain.value = self.loud / 100 * BAND
+      self.band_gain.gain.value = self.loud / 100 * BAND * self.wish.music
       self.band_gain.connect(self.master)
     }
     if self.ctx.state == "suspended" { self.ctx.resume() }
@@ -117,7 +145,7 @@ pub class Player {
       g.connect(p)
       last = p
     }
-    last.connect(self.master)
+    last.connect(self.effects)
     let it = {node: n, gain: g, who: opts.who}
     it.done = new Promise(done => {
       it.end = () => {
@@ -217,7 +245,7 @@ pub class Player {
     let was = g.value
     g.cancelScheduledValues(now)
     g.setValueAtTime(was, now)
-    g.linearRampToValueAtTime(self.loud / 100 * BAND, now + max(0.03, secs))
+    g.linearRampToValueAtTime(self.loud / 100 * BAND * self.wish.music, now + max(0.03, secs))
   }
   fn set_music_speed(v) {
     let p = clamp(v, 25, 400)
@@ -235,11 +263,13 @@ pub class Player {
   fn stop(who = nil) {
     if who == nil {
       self.stop_music()
+      self.aside?.end(nil)
+      self.aside = nil
       self.loud = 100
       self.pace = 100
       if self.band_gain != nil {
         self.band_gain.gain.cancelScheduledValues(0)
-        self.band_gain.gain.value = BAND
+        self.band_gain.gain.value = BAND * self.wish.music
       }
     }
     for it in [...self.playing] { if who == nil or it.who == who { it.stop() } }

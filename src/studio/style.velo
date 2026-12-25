@@ -3,7 +3,7 @@ pub let STYLE = r"""
 html,body{height:100%;margin:0;overflow:hidden}#app{height:100%}
 .cd.sd{min-height:0}
 .sd .cd-bar{gap:4px;padding:5px 10px}
-.sd-brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;color:var(--cd-ink);text-decoration:none;padding:4px 6px;border-radius:8px}.sd-brand img{width:26px;height:26px}
+.sd-brand{white-space:nowrap;display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;color:var(--cd-ink);text-decoration:none;padding:4px 6px;border-radius:8px}.sd-brand img{width:26px;height:26px}
 .sd-tabs{display:flex;gap:2px;margin-inline:6px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--cd-ink) 7%,transparent)}
 .sd-tabs button{display:flex;align-items:center;gap:6px;border:0;background:none;padding:6px 12px;border-radius:9px;color:var(--cd-soft);font-weight:600}
 .sd-tabs button.cd--on{background:var(--cd-card);color:var(--cd-ink);box-shadow:0 1px 3px var(--cd-shade)}
@@ -64,6 +64,6 @@ html,body{height:100%;margin:0;overflow:hidden}#app{height:100%}
 @container(max-width:345px){.sd-play span{display:none}.sd-play{padding:7px 10px}}
 @container(max-width:400px){.sd-xy{display:none}.sd-props input.sd-name{width:100px}}
 @container(max-height:430px){.sd-props label:nth-of-type(n+3){display:none}}
-@media(max-width:1080px){.sd-tabs span,.sd-extra span,.sd-saved{display:none}.sd-tabs button{padding:7px 11px}}
+@media(max-width:1250px){.sd-tabs span,.sd-extra span,.sd-saved{display:none}.sd-tabs button{padding:7px 11px}}
 .cd.sd.cd--narrow .sd-wide-only{display:none}.cd.sd.cd--phone .sd-tabs{margin-inline:2px}.cd.sd.cd--phone .sd-tabs button{padding:7px 9px}.cd.sd.cd--phone .sd-brand span{display:none}.cd.sd.cd--phone .cd-side{max-width:100%;width:100%}
 """

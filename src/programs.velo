@@ -33,6 +33,7 @@ let read_widths = () => {
   try { return JSON.parse(recall("widths") ?? "\{\}") } catch e { return {} }
 }
 let editor = cordel.mount("#app", {
+  find: "page",
   lang: lang, theme: recall("theme") ?? "auto", skin: recall("skin") ?? "paper", sound: recall("sound") == "true", widths: read_widths(),
   side: ["run", "code", "look", "problems", "history"],
   bar_items: [

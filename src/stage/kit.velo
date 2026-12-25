@@ -9,6 +9,7 @@ use "../cordel/langs/velo" { quote }
 use "./reader" { install_reader }
 use "./actor" { animations }
 use "./synth" { INSTRUMENTS, DRUMS }
+use "./menus" { item_name }
 
 # The extra drawers that people turn on when they need them.
 pub let EXTENSIONS = [
@@ -27,6 +28,9 @@ let CHANGE = [["cut", t("at once", "na hora", "al instante")], ["fade", t("fadin
 let EFFECTS = [["color", t("color", "cor", "color")], ["brightness", t("light", "brilho", "brillo")], ["ghost", t("transparency", "transparência", "transparencia")], ["pixelate", t("big pixels", "pixels grandes", "píxeles grandes")], ["whirl", t("whirl", "redemoinho", "remolino")], ["fisheye", t("fisheye", "olho de peixe", "ojo de pez")], ["mosaic", t("mosaic", "mosaico", "mosaico")]]
 pub let INSTRUMENT_NAMES = {piano: t("piano", "piano", "piano"), sanfona: t("accordion", "sanfona", "acordeón"), viola: t("ten-string guitar", "viola caipira", "viola"), guitar: t("guitar", "violão", "guitarra"), bass: t("bass", "baixo", "bajo"), flute: t("flute", "flauta", "flauta"), violin: t("violin", "violino", "violín"), trumpet: t("trumpet", "trompete", "trompeta"), marimba: t("marimba", "marimba", "marimba"), box: t("music box", "caixinha de música", "caja de música"), bell: t("bell", "sino", "campana"), organ: t("organ", "órgão", "órgano"), choir: t("choir", "coral", "coro"), chip: t("video game", "videogame", "videojuego"), lead: t("synthesizer", "sintetizador", "sintetizador"), pad: t("soft pad", "colchão suave", "colchón suave")}
 let DRUM_NAMES = {kick: t("bass drum", "bumbo", "bombo"), snare: t("snare", "caixa", "caja"), hat: t("closed hat", "chimbal fechado", "platillo cerrado"), open_hat: t("open hat", "chimbal aberto", "platillo abierto"), clap: t("clap", "palma", "palmada"), tom: t("tom", "tom", "tom"), crash: t("cymbal", "prato", "platillo"), zabumba: t("zabumba", "zabumba", "zabumba"), triangle: t("triangle", "triângulo", "triángulo"), pandeiro: t("pandeiro", "pandeiro", "pandeiro"), shaker: t("shaker", "chocalho", "maraca"), wood: t("wood block", "bloco de madeira", "bloque de madera"), cowbell: t("cowbell", "agogô", "cencerro")}
+
+# Scripts with these steps also run while the game waits: a key that goes on after a pause, an actor that is a start button.
+let AWAKE = RegExp("me\\.(start_game|resume_game|toggle_pause|restart_game|go_home|close_app|open_menu|close_menu)\\(")
 
 pub let MESSAGE_NAMES = t("start round", "começar rodada", "empezar ronda")
 
@@ -53,11 +57,15 @@ pub fn stage_kit(ctx) {
     sound: () => [...(actor().sounds ?? []), ...(on_stage() ? [] : project().stage?.sounds ?? [])].map(c => [c.id, c.name]),
     music: () => songs().map(c => [c.id, c.name]),
     message: () => (project().messages ?? []).map(m => [m.id, m.name]),
+    menu: () => (project().menus ?? []).map(m => [m.id, m.name]),
+    menu_item: () => (project().menus ?? []).flatMap(m => m.items.filter(i => i.kind != "space").map(i => [i.id, item_name(m, i)])),
+    menu_button: () => (project().menus ?? []).flatMap(m => m.items.filter(i => ["button", "switch", "slider", "choice", "input", "levels"].includes(i.kind)).map(i => [i.id, item_name(m, i)])),
     value: () => seen_vars("value").map(v => [v.id, v.name]),
     list: () => seen_vars("list").map(v => [v.id, v.name]),
   }
-  let empty = {actor: t("(no other actor)", "(nenhum outro ator)", "(ningún otro actor)"), costume: "?", scene: "?", animation: "?", sound: t("(no sound)", "(nenhum som)", "(ningún sonido)"), music: t("(no music)", "(nenhuma música)", "(ninguna música)"), message: t("(new message)", "(nova mensagem)", "(nuevo mensaje)"), value: t("(new variable)", "(nova variável)", "(nueva variable)"), list: t("(new list)", "(nova lista)", "(nueva lista)")}
-  let make_words = {music: t("Choose a song...", "Escolher uma música...", "Elegir una música..."), message: t("New message...", "Nova mensagem...", "Nuevo mensaje..."), value: t("New variable...", "Nova variável...", "Nueva variable..."), list: t("New list...", "Nova lista...", "Nueva lista...")}
+  let no_menu = t("(no menu yet)", "(nenhum menu ainda)", "(ningún menú todavía)")
+  let empty = {menu: no_menu, menu_item: no_menu, menu_button: no_menu, actor: t("(no other actor)", "(nenhum outro ator)", "(ningún otro actor)"), costume: "?", scene: "?", animation: "?", sound: t("(no sound)", "(nenhum som)", "(ningún sonido)"), music: t("(no music)", "(nenhuma música)", "(ninguna música)"), message: t("(new message)", "(nova mensagem)", "(nuevo mensaje)"), value: t("(new variable)", "(nova variável)", "(nueva variable)"), list: t("(new list)", "(nova lista)", "(nueva lista)")}
+  let make_words = {menu: t("Make a menu...", "Criar um menu...", "Crear un menú..."), music: t("Choose a song...", "Escolher uma música...", "Elegir una música..."), message: t("New message...", "Nova mensagem...", "Nuevo mensaje..."), value: t("New variable...", "Nova variável...", "Nueva variable..."), list: t("New list...", "Nova lista...", "Nueva lista...")}
   let options = (kind, extra) => (b, doc) => {
     let all = [...(extra ?? []), ...lists[kind]()]
     return all.length > 0 ? all : [["", empty[kind]]]
@@ -71,7 +79,7 @@ pub fn stage_kit(ctx) {
   let pick_ = (kind, extra = nil) => ({field: "choice", ref: kind, options: options(kind, extra), more: more_of(kind)})
   # What the code calls it: the name, for people to read.
   let name_of = (kind, id) => {
-    let all = {actor: project().actors, costume: on_stage() ? project().scenes : actor().costumes, scene: project().scenes, animation: lists.animation().map(x => ({id: x[0], name: x[1]})), sound: [...(actor().sounds ?? []), ...(project().stage?.sounds ?? [])], music: songs(), message: project().messages}[kind] ?? []
+    let all = {actor: project().actors, costume: on_stage() ? project().scenes : actor().costumes, scene: project().scenes, animation: lists.animation().map(x => ({id: x[0], name: x[1]})), sound: [...(actor().sounds ?? []), ...(project().stage?.sounds ?? [])], music: songs(), message: project().messages, menu: project().menus, menu_item: lists.menu_item().map(x => ({id: x[0], name: x[1]})), menu_button: lists.menu_item().map(x => ({id: x[0], name: x[1]}))}[kind] ?? []
     let it = all.find(x => x.id == id)
     if it != nil { return it.name }
     let first = lists[kind]().at(0)
@@ -101,6 +109,8 @@ pub fn stage_kit(ctx) {
 
   # ---------- drawers ----------
   kit.group("start", {label: t("Start", "Início", "Inicio"), icon: "flag", color: "#d6456b"})
+  kit.group("app", {label: t("Game and menus", "Jogo e menus", "Juego y menús"), icon: "sports_esports", color: "#5b4bd4",
+    buttons: [{label: t("Make menus", "Criar menus", "Crear menús"), icon: "web", run: ed => ctx.menus?.()}]})
   kit.group("move", {label: t("Move", "Mover", "Mover"), icon: "open_with", color: "#1f6feb", actor_only: true})
   kit.group("looks", {label: t("Looks", "Aparência", "Apariencia"), icon: "checkroom", color: "#8449c9"})
   kit.group("sound", {label: t("Sound", "Som", "Sonido"), icon: "music_note", color: "#b0307c"})
@@ -115,10 +125,11 @@ pub fn stage_kit(ctx) {
 
   let step = (id, say, parts, code, more = nil) => kit.define(id, {group: id.split(".")[0], say: say, parts: parts, code: code, waits: is_str(code) and code.startsWith("await"), ...(more ?? {})})
   let value = (id, gives, say, parts, code, more = nil) => kit.define(id, {group: id.split(".")[0], gives: gives, say: say, parts: parts, code: is_str(code) ? [code, POST] : code, ...(more ?? {})})
-  let hat = (id, say, parts, icon, call) => kit.define(id, {group: "start", role: "start", say: say, parts: parts, look: {icon: icon}, code: {velo: (b, g, rest) => {
+  let icon_of = {"start.key": "key", "start.click": "click", "start.message": "message"}
+  let hat = (id, say, parts, icon, call, more = nil) => kit.define(id, {group: id.split(".")[0], role: "start", say: say, parts: parts, look: {icon: icon}, code: {velo: (b, g, rest) => {
     let body = g.later(() => g.steps(rest))
-    return "actor.{call(b, g)}async fn(me) {g.lang.wrap(body)})"
-  }}})
+    return "actor.{call(b, g)}async fn(me) {g.lang.wrap(body)}{["key", "click", "message"].includes(icon_of[id]) and AWAKE.test(body) ? ", true" : ""})"
+  }}, ...(more ?? {})})
   let only = {actor_only: true}
 
   # ---------- start ----------
@@ -139,6 +150,30 @@ pub fn stage_kit(ctx) {
   kit.define("start.copy", {group: "copies", role: "start", say: t("when I start as a copy", "quando eu começar como cópia", "cuando empiece como copia"), look: {icon: "group_add"}, actor_only: true, code: {velo: (b, g, rest) => "actor.on_copy(async fn(me) {g.lang.wrap(g.later(() => g.steps(rest)))})"}})
   step("start.send", t("send the message (m)", "enviar a mensagem (m)", "enviar el mensaje (m)"), {m: menu("message")}, "me.send($~m)", {look: {icon: "send"}})
   step("start.send_wait", t("send the message (m) and wait", "enviar a mensagem (m) e esperar", "enviar el mensaje (m) y esperar"), {m: menu("message")}, "await me.send_wait($~m)", {tip: t("Goes on when everything that the message started has finished.", "Continua quando tudo que a mensagem começou terminar.", "Sigue cuando termina todo lo que el mensaje empezó.")})
+
+  # ---------- the life of the game, and its menus ----------
+  hat("app.open", t("when the app opens, before the game", "quando o app abrir, antes do jogo", "cuando se abra la app, antes del juego"), {}, "home", (b, g) => "on_open(",
+    {tip: t("For a first screen made with actors. The game waits for the block \"start the game\".", "Para uma primeira tela feita com atores. O jogo espera pelo bloco \"iniciar o jogo\".", "Para una primera pantalla hecha con actores. El juego espera al bloque \"iniciar el juego\".")})
+  hat("app.phase", t("when the game [p]", "quando o jogo [p]", "cuando el juego [p]"), {p: choice("paused", [["paused", t("pauses", "pausar", "se pause")], ["playing", t("starts or goes on", "iniciar ou continuar", "empiece o siga")], ["over", t("ends", "acabar", "termine")]])}, "pause_circle", (b, g) => "on_phase({quote(g.field(b, "p"))}, ")
+  hat("app.menu", t("when [i] is used in the menu", "quando usarem [i] no menu", "cuando usen [i] en el menú"), {i: pick_("menu_button")}, "ads_click", (b, g) => "on_menu({named(g, b, "i")}, ")
+  let act = (id, say, code, ico, tip = nil) => step("app." + id, say, {}, code, {look: {icon: ico}, tip: tip})
+  act("start", t("start the game", "iniciar o jogo", "iniciar el juego"), "me.start_game()", "play_arrow", t("When some script has this block, the app opens and waits for it.", "Quando algum bloco destes existe, o app abre e espera por ele.", "Cuando existe este bloque, la app se abre y lo espera."))
+  act("pause", t("pause the game", "pausar o jogo", "pausar el juego"), "await me.pause_game()", "pause", t("Everything stops where it is, and the pause menu opens when there is one.", "Tudo para onde está, e o menu de pausa abre, se houver um.", "Todo se detiene donde está, y se abre el menú de pausa si hay uno."))
+  act("resume", t("continue the game", "continuar o jogo", "continuar el juego"), "me.resume_game()", "resume")
+  act("toggle", t("pause, or continue if paused", "pausar, ou continuar se estiver pausado", "pausar, o continuar si está en pausa"), "me.toggle_pause()", "pause_circle", t("Good for one key or one button.", "Bom para uma tecla só ou um botão só.", "Bueno para una sola tecla o un solo botón."))
+  act("restart", t("start the game over", "recomeçar o jogo", "reiniciar el juego"), "me.restart_game()", "replay")
+  act("home", t("go back to the first screen", "voltar para a primeira tela", "volver a la primera pantalla"), "me.go_home()", "home")
+  act("end", t("end the game", "terminar o jogo", "terminar el juego"), "me.stop(\"over\")", "flag", t("Opens the menu of the end, when there is one.", "Abre o menu de fim de jogo, se houver um.", "Abre el menú del final, si hay uno."))
+  act("close", t("close the app", "fechar o app", "cerrar la app"), "me.close_app()", "logout", t("Closes the program on computers and on Android. A web page cannot always close itself, and an iPhone does not let apps close: there a goodbye screen appears.", "Fecha o programa no computador e no Android. Uma página da web nem sempre pode se fechar, e o iPhone não deixa os apps se fecharem: nesses casos aparece uma tela para abrir de novo.", "Cierra el programa en computadoras y Android. Una página web no siempre puede cerrarse, y el iPhone no deja que las apps se cierren: allí aparece una pantalla para abrir de nuevo."))
+  value("app.is", "bool", t("is the game [p]?", "o jogo está [p]?", "¿el juego está [p]?"), {p: choice("paused", [["paused", t("paused", "pausado", "en pausa")], ["playing", t("being played", "sendo jogado", "en marcha")], ["ready", t("waiting to start", "esperando para começar", "esperando para empezar")], ["over", t("over", "acabado", "terminado")]])}, "me.game_is(\"$p\")")
+  step("app.open_menu", t("open the menu (m)", "abrir o menu (m)", "abrir el menú (m)"), {m: menu("menu")}, "await me.open_menu($~m)", {look: {icon: "web"}, tip: t("The game waits while a menu is open.", "O jogo espera enquanto um menu está aberto.", "El juego espera mientras un menú está abierto.")})
+  act("close_menu", t("close the menu", "fechar o menu", "cerrar el menú"), "me.close_menu()", "close")
+  step("app.text", t("write (text) in (i)", "escrever (text) em (i)", "escribir (text) en (i)"), {text: {type: "any", value: t("Hello!", "Olá!", "¡Hola!")}, i: menu("menu_item")}, "me.menu_text($~i, $~text)")
+  step("app.show", t("[on] (i) in the menu", "[on] (i) no menu", "[on] (i) en el menú"), {on: choice("true", [["true", t("show", "mostrar", "mostrar")], ["false", t("hide", "esconder", "esconder")]]), i: menu("menu_item")}, "me.menu_show($~i, $on)", {label: t("show or hide in the menu", "mostrar ou esconder no menu", "mostrar o esconder en el menú")})
+  step("app.enable", t("[on] the button (i)", "[on] o botão (i)", "[on] el botón (i)"), {on: choice("true", [["true", t("unlock", "liberar", "desbloquear")], ["false", t("lock", "bloquear", "bloquear")]]), i: menu("menu_button")}, "me.menu_enable($~i, $on)", {label: t("unlock or lock a button", "liberar ou bloquear um botão", "desbloquear o bloquear un botón")})
+  value("app.value", "any", t("what is chosen in (i)", "o que foi escolhido em (i)", "lo elegido en (i)"), {i: menu("menu_button")}, "me.menu_value($~i)")
+  value("app.menu_now", "text", t("name of the open menu", "nome do menu aberto", "nombre del menú abierto"), {}, "me.menu")
+  step("app.full", t("full screen [on]", "tela cheia [on]", "pantalla completa [on]"), {on: {field: "switch", value: true}}, "me.full_screen($on)")
 
   # ---------- move ----------
   let places = [["mouse", t("the pointer", "o ponteiro", "el puntero")], ["random", t("a random place", "um lugar sorteado", "un lugar al azar")], ["center", t("the center", "o centro", "el centro")]]
@@ -307,7 +342,7 @@ pub fn stage_kit(ctx) {
   value("learn.sure", "number", t("how sure was the last guess (0 to 100)", "certeza do último palpite (0 a 100)", "seguridad de la última respuesta (0 a 100)"), {}, "me.sure")
   step("learn.forget", t("forget every example", "esquecer todos os exemplos", "olvidar todos los ejemplos"), {}, "me.forget()")
 
-  let order = ["start", "move", "looks", "sound", "time", "copies", "decide", "repeat", "sense", "number", "text", "data", "list", "mine", "code", ...EXTENSIONS.map(x => x.id)]
+  let order = ["start", "app", "move", "looks", "sound", "time", "copies", "decide", "repeat", "sense", "number", "text", "data", "list", "mine", "code", ...EXTENSIONS.map(x => x.id)]
   kit.groups.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
   install_reader(kit, ctx, lists)
   # What to offer: the stage cannot walk, and extensions only show when they are on.

@@ -3,6 +3,7 @@
 #   In a finished game: the page holds the game in <script type="application/json" id="cordel-game">,
 #   or next to it in game.json, as {project, codes}.
 use "./stage/screen" { Screen, SCREEN }
+use "./stage/menus" { MENU }
 
 let SHELL = r"""
 html,body{height:100%;margin:0;background:var(--bg,#14181f);overflow:hidden;overscroll-behavior:none}
@@ -34,6 +35,7 @@ fn icon(d, box = "0 0 24 24") {
 }
 css(SHELL)
 css(SCREEN)
+css(MENU)
 let root = document.createElement("div")
 root.id = "stage"
 document.body.append(root)
@@ -100,6 +102,7 @@ fn inside_studio() {
         await s.load(m.project)
         send({kind: "loaded"})
         if m.codes != nil { await s.play(m.codes) }
+        if m.menu != nil { s.menus.open(m.menu) }
       }
       "play" => { await s.play(m.codes) }
       "try" => { await s.try_(m.id, m.code) }
@@ -120,6 +123,13 @@ fn inside_studio() {
   })
   # clicking inside the stage closes menus of the Studio
   window.addEventListener("pointerdown", () => send({kind: "touched"}))
+  # the search of the Studio, not the one of the browser
+  window.addEventListener("keydown", e => {
+    if (e.ctrlKey or e.metaKey) and not e.altKey and not e.shiftKey and e.key.toLowerCase() == "f" {
+      e.preventDefault()
+      send({kind: "find"})
+    }
+  }, true)
   window.addEventListener("keydown", e => { if (e.ctrlKey or e.metaKey) and e.key == "Enter" or e.key == "Escape" { send({kind: "keys", key: e.key}) } })
   send({kind: "ready"})
 }
@@ -150,7 +160,10 @@ async fn finished_game() {
       setTimeout(() => e.remove(), 7000)
     },
     ended: () => { go.hidden = false },
+    close: () => leave(p, s, data),
   })
+  # an app with menus of its own opens at them, without the button of the player
+  let own = (p.menus ?? []).some(m => m.opens == "app") or values(data.codes ?? {}).some(c => str(c).includes("me.start_game("))
   let go = document.createElement("button")
   go.className = "pl-start"
   go.type = "button"
@@ -174,12 +187,38 @@ async fn finished_game() {
     bar.append(b)
   }
   let pt = str(p.lang ?? "en").slice(0, 2)
-  button("again", {pt: "Recomeçar", es: "Reiniciar"}[pt] ?? "Start again", play)
+  if not own { button("again", {pt: "Recomeçar", es: "Reiniciar"}[pt] ?? "Start again", play) }
   if document.documentElement.requestFullscreen != nil {
     button("full", {pt: "Tela cheia", es: "Pantalla completa"}[pt] ?? "Full screen", () => { if document.fullscreenElement != nil { document.exitFullscreen() } else { document.documentElement.requestFullscreen() } })
   }
   document.body.append(go, bar)
   await s.load(p)
+  # phones and computers: the game waits when people go to another app
+  document.addEventListener("visibilitychange", () => { if document.hidden and s.menus.has("pause") { s.game?.pause_game() } })
+  if own { play() }
+}
+
+# "Close the app". Each kind of app has its way. A page that cannot close itself says goodbye.
+fn leave(p, s, data) {
+  # the program for computers, and Android
+  try { window.CordelApp?.close?.() } catch e { e }
+  try { window.Capacitor?.nativePromise?.("CordelApp", "close", {})?.catch?.(() => nil) } catch e { e }
+  setTimeout(() => window.close(), 60)
+  setTimeout(() => {
+    if document.querySelector(".pl-start:not([hidden])") != nil { return nil }
+    let b = document.createElement("button")
+    b.className = "pl-start"
+    b.type = "button"
+    b.style.background = "#0d1017"
+    b.append(icon("M60 4a56 56 0 1 0 0 112A56 56 0 0 0 60 4zm-14 32 42 24-42 24z", "0 0 120 120"), p.name)
+    b.querySelector("path").setAttribute("fill-rule", "evenodd")
+    b.querySelector("svg").style.fill = "#fff"
+    b.addEventListener("click", () => {
+      b.remove()
+      s.play(data.codes)
+    })
+    document.body.append(b)
+  }, 500)
 }
 
 # How loud the room is, 0 to 100. The microphone is only asked for when a script uses it.

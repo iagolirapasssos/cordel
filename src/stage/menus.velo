@@ -1,0 +1,591 @@
+# The menus of a game: screens with titles, buttons, switches and pictures on top of the stage.
+#
+# A project keeps them as data:
+#   menus: [{id, name, opens: "app" | "pause" | "end" | "", look, color, back, place, enter, items: [...]}]
+#   item:  {id, kind, text, beside (in the line of the item before), look, icon, act: {do, to}, bind, ...}
+#
+# The Studio draws the same menus while somebody makes them: draw_menu(menu, ctx).
+
+let SVG = "http://www.w3.org/2000/svg"
+# Actions of a button. The Studio has names for them.
+pub let ACTIONS = ["start", "resume", "pause", "restart", "home", "close", "open", "back", "send", "full", "none"]
+pub let KINDS = ["title", "text", "button", "picture", "switch", "slider", "choice", "input", "levels", "value", "space"]
+pub let LOOKS = ["clean", "candy", "arcade", "wood", "cordel", "glass", "royal", "space", "leaf"]
+
+pub let MENU = r"""
+.mn{position:absolute;inset:0;z-index:5;display:flex;overflow:hidden;box-sizing:border-box;padding:.9em;--mf:"Atkinson Hyperlegible",system-ui,sans-serif;--mi:#1c2230;--mp:#fff;--ml:#1c223022;--mr:.7em;font:600 calc(min(4.5cqh,6.4cqw)*var(--fit,1))/1.25 var(--mf);color:var(--mi);align-items:center;justify-content:center;touch-action:manipulation}
+.mn *{box-sizing:border-box}.mn:before{content:"";position:absolute;inset:0;background:var(--mb,transparent);z-index:-1}
+.mn[data-place=left]{justify-content:flex-start}.mn[data-place=right]{justify-content:flex-end}.mn[data-place=top]{align-items:flex-start}.mn[data-place=bottom]{align-items:flex-end}
+.mn-box{position:relative;display:flex;flex-direction:column;gap:.5em;width:min(var(--mw,15em),100%);max-height:100%;overflow:auto;scrollbar-width:none;padding:.35em}
+.mn-row{display:flex;gap:.5em;align-items:center;flex:none}.mn-row>*{flex:1;min-width:0}.mn-row>.mn-pic{flex:none}
+.mn[data-panel="1"] .mn-box{background:var(--mp);border-radius:calc(var(--mr)*1.6);padding:1.1em;box-shadow:0 .4em 1.8em #0006}
+.mn-title{margin:0;text-align:center;font-size:2.15em;line-height:1.08;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere;text-wrap:balance}.mn-title.mn-s{font-size:1.45em}.mn-title.mn-l{font-size:2.9em}
+.mn-text{margin:0;text-align:center;font-weight:500;white-space:pre-line;overflow-wrap:anywhere}.mn-text.mn-s{font-size:.8em}.mn-text.mn-l{font-size:1.35em;font-weight:700}
+.mn button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mn-b{display:flex;align-items:center;justify-content:center;gap:.45em;padding:.55em .9em;border:0;border-radius:var(--mr);background:var(--mbb,#fff);color:var(--mbi,var(--mi))!important;box-shadow:0 0 0 1.5px var(--ml);transition:transform .1s,filter .1s,box-shadow .1s;min-height:2.3em;text-align:center;line-height:1.1}
+.mn-b.mn-main{background:var(--a);color:var(--ai)!important;box-shadow:none;font-weight:800}.mn-b.mn-s{font-size:.8em}.mn-b.mn-l{font-size:1.25em}.mn-b.mn-bare{background:none;box-shadow:none;text-decoration:underline;text-underline-offset:.2em}
+.mn-b:hover{filter:brightness(1.06)}.mn-b:active{transform:translateY(.08em) scale(.98)}.mn button:focus-visible,.mn input:focus-visible{outline:.16em solid var(--mfo,#fff);outline-offset:.12em;box-shadow:0 0 0 .3em #0008}
+.mn button:disabled{opacity:.45;cursor:default;filter:grayscale(.6)}.mn-b svg,.mn-lv svg{width:1.25em;height:1.25em;fill:currentColor;flex:none}.mn-b.mn-only{padding:.55em}
+.mn-pic{display:flex;justify-content:center;height:var(--h,5em)}.mn-pic canvas{height:100%;max-width:100%;object-fit:contain}
+.mn-line{display:flex;align-items:center;gap:.7em;padding:.35em .7em;border-radius:var(--mr);background:var(--mbb,#fff);color:var(--mbi,var(--mi));box-shadow:0 0 0 1.5px var(--ml);min-height:2.3em}.mn-line>span{flex:1;min-width:0;overflow-wrap:anywhere}.mn-line b{font-variant-numeric:tabular-nums}
+.mn-line input[type=range]{flex:1.3;min-width:4em;height:1.2em;accent-color:var(--a);margin:0}.mn-line input[type=text]{flex:1.6;min-width:3em;font:inherit;color:#1c2230;background:#fff;border:1.5px solid #1c223040;border-radius:.4em;padding:.25em .5em}
+.mn-sw{position:relative;width:2.7em;height:1.5em;border:0;border-radius:1em;background:#0003;flex:none;padding:0;transition:background .15s}.mn-sw:after{content:"";position:absolute;left:.18em;top:.18em;width:1.14em;height:1.14em;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0006;transition:left .15s}.mn-sw[aria-checked=true]{background:var(--a)}.mn-sw[aria-checked=true]:after{left:1.38em}
+.mn-ch{display:flex;align-items:center;gap:.2em;flex:1.3}.mn-ch b{flex:1;text-align:center}.mn-ch button{width:1.7em;height:1.7em;border:0;border-radius:.5em;background:var(--a);color:var(--ai);padding:0;display:grid;place-items:center;flex:none}.mn-ch svg{width:1.2em;height:1.2em;fill:currentColor}
+.mn-levels{display:grid;grid-template-columns:repeat(var(--n,5),1fr);gap:.45em}.mn-lv{aspect-ratio:1;border:0;border-radius:var(--mr);background:var(--mbb,#fff);color:var(--mbi,var(--mi))!important;box-shadow:0 0 0 1.5px var(--ml);font-weight:800!important;display:grid;place-items:center;padding:0}.mn-lv[aria-pressed=true]{background:var(--a);color:var(--ai)!important}
+.mn-bar{flex:1.3;height:.8em;border-radius:1em;background:#0003;overflow:hidden}.mn-bar i{display:block;height:100%;background:var(--a);border-radius:inherit;transition:width .2s}
+.mn [hidden]{display:none!important}
+
+.mn[data-look=candy]{--mf:ui-rounded,"Arial Rounded MT Bold","Nunito","Atkinson Hyperlegible",system-ui,sans-serif;--mr:1.4em;--mi:#3b2358}.mn[data-look=candy] .mn-title{color:#fff;-webkit-text-stroke:.16em var(--ad);paint-order:stroke fill;text-shadow:0 .1em 0 var(--ad)}
+.mn[data-look=candy] .mn-b,.mn[data-look=candy] .mn-lv{box-shadow:inset 0 -.22em 0 #0000002e,inset 0 .12em 0 #ffffff70,0 .16em .4em #0004}.mn[data-look=candy] .mn-b:active{box-shadow:inset 0 -.06em 0 #0000002e;transform:translateY(.12em)}.mn[data-look=candy]:not([data-panel="1"]) .mn-text{color:#fff;text-shadow:0 .06em .15em #000a}
+.mn[data-look=arcade]{--mf:ui-monospace,"Cascadia Mono",Consolas,monospace;--mr:0;--mi:#eafcff;--mbb:#0a0d1ee0;--mbi:#eafcff;--ml:var(--a);--mp:#070a18ee}.mn[data-look=arcade] .mn-title{text-transform:uppercase;color:#fff;text-shadow:0 0 .1em #fff,0 0 .35em var(--a),0 0 .9em var(--a)}.mn[data-look=arcade] .mn-b{text-transform:uppercase;letter-spacing:.05em;box-shadow:inset 0 0 0 .1em var(--a),0 0 .7em color-mix(in srgb,var(--a) 45%,transparent)}.mn[data-look=arcade] .mn-b:hover{background:var(--a);color:var(--ai)!important}.mn[data-look=arcade][data-panel="1"] .mn-box{box-shadow:0 0 0 .12em var(--a),0 0 2em var(--a)}
+.mn[data-look=wood]{--mf:Rockwell,"Roboto Slab",Georgia,serif;--mr:.45em;--mi:#fff3d9;--mp:repeating-linear-gradient(#8d5a2b 0 2.2em,#83521f 2.2em 2.3em);--mbb:linear-gradient(#c98d4b,#a86d30);--mbi:#fff6e0;--ml:#5b3512}.mn[data-look=wood] .mn-title{color:#ffe7b0;text-shadow:0 .07em 0 #5b3512,0 .13em .2em #0008}.mn[data-look=wood][data-panel="1"] .mn-box{border:.3em solid #5b3512;box-shadow:inset 0 0 0 .12em #d9a25e,0 .5em 1.4em #0007}.mn[data-look=wood] .mn-b{box-shadow:inset 0 .1em 0 #ffffff40,inset 0 -.18em 0 #0003,0 0 0 .1em #5b3512;text-shadow:0 .05em 0 #0006}.mn[data-look=wood] .mn-b.mn-main{background:var(--a)}
+.mn[data-look=cordel]{--mf:"Bookman Old Style",Rockwell,Georgia,serif;--mr:0;--mi:#1d1712;--mp:#f3e4c4;--mbb:#fbf1da;--ml:#1d1712}.mn[data-look=cordel][data-panel="1"] .mn-box{border:.22em solid #1d1712;outline:.08em solid #1d1712;outline-offset:-.55em;box-shadow:.35em .35em 0 #0005;padding:1.4em}.mn[data-look=cordel] .mn-title{text-transform:uppercase;font-weight:900}.mn[data-look=cordel]:not([data-panel="1"]) .mn-title{background:#f3e4c4;padding:.15em .3em;border:.08em solid #1d1712}.mn[data-look=cordel] .mn-b{box-shadow:0 0 0 .13em #1d1712,.2em .24em 0 #1d1712}.mn[data-look=cordel] .mn-b:active{transform:translate(.14em,.16em);box-shadow:0 0 0 .13em #1d1712}
+.mn[data-look=glass]{--mr:1em;--mi:#fff;--mp:#ffffff24;--mbb:#ffffff2b;--mbi:#fff;--ml:#ffffff50}.mn[data-look=glass][data-panel="1"] .mn-box{backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);box-shadow:inset 0 0 0 1.5px #ffffff50,0 .6em 2em #0005}.mn[data-look=glass] .mn-title,.mn[data-look=glass] .mn-text{text-shadow:0 .05em .3em #0008}
+.mn[data-look=royal]{--mf:"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;--mr:.3em;--mi:#f6e7c1;--mp:linear-gradient(#2a1a3ff2,#160d24f2);--mbb:linear-gradient(#3b2657,#26163c);--mbi:#f6e7c1;--ml:#c9a24b}.mn[data-look=royal] .mn-title{background:linear-gradient(#fff3c4,#e2b33e 55%,#a87516);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 .06em .06em #000c)}.mn[data-look=royal][data-panel="1"] .mn-box{border:.14em solid #c9a24b;outline:.05em solid #c9a24b99;outline-offset:-.5em;padding:1.4em}.mn[data-look=royal] .mn-b{box-shadow:inset 0 0 0 .09em #c9a24b,0 .15em .5em #0008}.mn[data-look=royal] .mn-b.mn-main{background:linear-gradient(color-mix(in srgb,var(--a) 82%,#fff),var(--a) 55%,var(--ad))}
+.mn[data-look=space]{--mr:2em;--mi:#e8f0ff;--mp:linear-gradient(160deg,#1b1547f0,#0a0c26f0);--mbb:#ffffff14;--mbi:#e8f0ff;--ml:#7f9cff80}.mn[data-look=space] .mn-title{color:#fff;text-shadow:0 0 .5em var(--a);letter-spacing:.04em}.mn[data-look=space][data-panel="1"] .mn-box{border-radius:1.4em;box-shadow:inset 0 0 0 .08em #7f9cff70,0 0 3em #3d3bd680}
+.mn[data-look=leaf]{--mf:ui-rounded,"Trebuchet MS",system-ui,sans-serif;--mr:1em .3em 1em .3em;--mi:#17381f;--mp:#eef8dc;--mbb:#fff;--ml:#4d8b3a55}.mn[data-look=leaf] .mn-title{color:#fff;-webkit-text-stroke:.14em #2b6a32;paint-order:stroke fill}.mn[data-look=leaf]:not([data-panel="1"]) .mn-text{color:#fff;text-shadow:0 .06em .2em #0b2a10}.mn[data-look=leaf][data-panel="1"] .mn-box{border:.22em solid #5fa347}
+.mn[data-look=clean]:not([data-panel="1"]) .mn-title,.mn[data-look=clean]:not([data-panel="1"]) .mn-text{color:#fff;text-shadow:0 .06em .35em #000b}
+
+@keyframes mn-pop{from{opacity:0;transform:scale(.6)}70%{transform:scale(1.06)}}@keyframes mn-rise{from{opacity:0;transform:translateY(1.6em)}}@keyframes mn-slide{from{opacity:0;transform:translateX(-3em)}}@keyframes mn-fade{from{opacity:0}}
+@media(prefers-reduced-motion:no-preference){.mn[data-enter] .mn-box>*{animation:.42s cubic-bezier(.2,.8,.3,1) backwards calc(var(--i)*55ms)}.mn[data-enter=pop] .mn-box>*{animation-name:mn-pop}.mn[data-enter=rise] .mn-box>*{animation-name:mn-rise}.mn[data-enter=slide] .mn-box>*{animation-name:mn-slide}.mn[data-enter=fade] .mn-box>*{animation-name:mn-fade}.mn[data-enter]:not([data-enter=none]):before{animation:mn-fade .3s}}
+.st-stop{position:absolute;z-index:4;top:max(1.6cqh,env(safe-area-inset-top));right:max(1.6cqh,env(safe-area-inset-right));width:max(30px,9cqmin);height:max(30px,9cqmin);border:0;border-radius:28%;background:#0d1017a0;color:#fff;display:grid;place-items:center;cursor:pointer;opacity:.75;padding:0}.st-stop:hover,.st-stop:focus-visible{opacity:1}.st-stop svg{width:62%;fill:currentColor}.st-stop[hidden]{display:none}
+"""
+let SHAPES = {left: "M15 5 8 12l7 7", right: "M9 5l7 7-7 7"}
+let LOCK = "M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 0 1 6 0v3z"
+
+fn tag(name, cls = "", ...kids) {
+  let e = document.createElement(name)
+  if cls != "" { e.className = cls }
+  for k in kids { if k != nil { e.append(k) } }
+  return e
+}
+fn svg(d, box = "0 -960 960 960") {
+  let s = document.createElementNS(SVG, "svg")
+  s.setAttribute("viewBox", box)
+  s.setAttribute("aria-hidden", "true")
+  let p = document.createElementNS(SVG, "path")
+  p.setAttribute("d", d)
+  s.append(p)
+  return s
+}
+let safe = c => RegExp("^#[0-9a-fA-F]\{6\}$").test(str(c ?? "")) ? c : "#e4572e"
+fn light(c) {
+  let n = i => Number.parseInt(c.slice(i, i + 2), 16)
+  return n(1) * 0.3 + n(3) * 0.59 + n(5) * 0.11
+}
+let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
+
+# A menu with many parts gets smaller until everything fits. Below a size that people can read, it scrolls.
+pub fn fit_menu(d) {
+  fit_now(d)
+  # and again when the stage changes size
+  new window.ResizeObserver(() => fit_now(d)).observe(d.el)
+}
+fn fit_now(d) {
+  let box = d.box
+  for k in [1, 0.94, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58, 0.53] {
+    d.el.style.setProperty("--fit", str(k))
+    if box.scrollHeight <= box.clientHeight + 1 { return nil }
+  }
+}
+# How a person and the blocks call an item: "Menu: Button"
+pub fn item_name(m, it) = "{m.name}: {it.name ?? it.text ?? it.id}"
+
+# ctx: {words(text) -> text with the values in it, picture(item) -> element, get(item), set(item, value),
+#       run(item, level), icon(name) -> path, edit: bool, off(item), hidden(item)}
+# Gives {el, items: {id: {el, fresh()}}}
+pub fn draw_menu(m, ctx) {
+  let a = safe(m.color)
+  let root = tag("div", "mn")
+  root.dataset.look = LOOKS.includes(m.look) ? m.look : "clean"
+  root.dataset.place = m.place ?? "center"
+  root.dataset.panel = m.panel == true ? "1" : "0"
+  if not ctx.edit and (m.enter ?? "pop") != "none" { root.dataset.enter = m.enter ?? "pop" }
+  root.style.setProperty("--a", a)
+  root.style.setProperty("--ai", light(a) > 150 ? "#1c1408" : "#ffffff")
+  root.style.setProperty("--ad", "color-mix(in srgb, {a} 62%, #14061f)")
+  root.style.setProperty("--mw", "{clamp(num(m.width ?? 15), 6, 40)}em")
+  let back = m.back ?? "dim"
+  if back == "dim" { root.style.setProperty("--mb", "#0b0e1899") } else if back == "color" { root.style.setProperty("--mb", "linear-gradient(160deg, {safe(m.back_color ?? "#2b2d6e")}, color-mix(in srgb, {safe(m.back_color ?? "#2b2d6e")} 55%, #05030f))") }
+  let box = tag("div", "mn-box")
+  root.append(box)
+  let items = {}
+  var row = nil
+  var before = nil
+  (m.items ?? []).forEach((it, i) => {
+    let made = draw_item(m, it, ctx)
+    made.el.dataset.item = it.id
+    items[it.id] = made
+    if it.beside == true and before != nil {
+      if row == nil {
+        row = tag("div", "mn-row")
+        row.style.setProperty("--i", before.style.getPropertyValue("--i"))
+        before.replaceWith(row)
+        row.append(before)
+      }
+      row.append(made.el)
+    } else {
+      made.el.style.setProperty("--i", str(i))
+      box.append(made.el)
+      row = nil
+    }
+    before = made.el
+  })
+  return {el: root, box: box, items: items}
+}
+
+fn draw_item(m, it, ctx) {
+  let words = () => ctx.words(ctx.text?.(it) ?? it.text ?? "")
+  let size = it.size == "small" ? " mn-s" : (it.size == "large" ? " mn-l" : "")
+  let live = (el, target, show) => {
+    var was = nil
+    return {el: el, fresh: () => {
+      let now = show()
+      if now != was {
+        was = now
+        target(now)
+      }
+    }}
+  }
+  let click = (el, f) => { if not ctx.edit { el.addEventListener("click", f) } }
+  let label = t => tag("span", "", t)
+  match it.kind {
+    "title" => {
+      let el = tag("h2", "mn-title" + size)
+      if it.color != nil and it.color != "" {
+        el.style.color = safe(it.color)
+        el.style.background = "none"
+      }
+      return live(el, t => { el.textContent = t }, words)
+    }
+    "text" => {
+      let el = tag("p", "mn-text" + size)
+      if it.color != nil and it.color != "" { el.style.color = safe(it.color) }
+      return live(el, t => { el.textContent = t }, words)
+    }
+    "button" => {
+      let el = tag("button", "mn-b" + size + (it.look == "main" ? " mn-main" : (it.look == "bare" ? " mn-bare" : "")))
+      el.type = "button"
+      let path = it.icon == nil or it.icon == "" ? nil : ctx.icon(it.icon)
+      if path != nil { el.append(svg(path)) }
+      let t = label("")
+      el.append(t)
+      click(el, () => ctx.run(it))
+      return live(el, x => {
+        t.textContent = x
+        t.hidden = x == ""
+        el.classList.toggle("mn-only", x == "")
+        el.setAttribute("aria-label", x == "" ? str(it.name ?? it.icon ?? "") : x)
+      }, words)
+    }
+    "picture" => {
+      let el = tag("div", "mn-pic", ctx.picture(it))
+      el.style.setProperty("--h", "{clamp(num(it.tall ?? 5), 1, 30)}em")
+      return {el: el, fresh: () => nil}
+    }
+    "switch" => {
+      let b = tag("button", "mn-sw")
+      b.type = "button"
+      b.setAttribute("role", "switch")
+      let t = label("")
+      let el = tag("div", "mn-line", t, b)
+      click(b, () => ctx.set(it, not is_on(ctx.get(it))))
+      return live(el, x => {
+        t.textContent = words()
+        b.setAttribute("aria-label", t.textContent)
+        b.setAttribute("aria-checked", is_on(ctx.get(it)) ? "true" : "false")
+      }, () => words() + "/" + is_on(ctx.get(it)))
+    }
+    "slider" => {
+      let r = tag("input")
+      r.type = "range"
+      r.min = str(it.range?.at(0) ?? 0)
+      r.max = str(it.range?.at(1) ?? 100)
+      let t = label("")
+      r.addEventListener("input", () => { if not ctx.edit { ctx.set(it, Number(r.value)) } })
+      return live(tag("div", "mn-line", t, r), x => {
+        t.textContent = words()
+        r.setAttribute("aria-label", t.textContent)
+        r.value = str(num(ctx.get(it)))
+      }, () => words() + "/" + num(ctx.get(it)))
+    }
+    "choice" => {
+      let list = (it.options ?? []).length == 0 ? ["?"] : it.options
+      let at_ = () => {
+        let v = ctx.get(it)
+        let k = list.findIndex(o => o == str(v))
+        return k < 0 ? 0 : k
+      }
+      let now = tag("b")
+      let go = by => ctx.set(it, list[(at_() + by + list.length) % list.length])
+      let arrow = (shape, by) => {
+        let s = svg(SHAPES[shape], "0 0 24 24")
+        s.style.cssText = "fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round"
+        let b = tag("button", "", s)
+        b.type = "button"
+        b.setAttribute("aria-label", by < 0 ? "<" : ">")
+        click(b, () => go(by))
+        return b
+      }
+      let t = label("")
+      return live(tag("div", "mn-line", t, tag("div", "mn-ch", arrow("left", -1), now, arrow("right", 1))), x => {
+        t.textContent = words()
+        t.hidden = t.textContent == ""
+        now.textContent = list[at_()]
+      }, () => words() + "/" + at_())
+    }
+    "input" => {
+      let i = tag("input")
+      i.type = "text"
+      i.maxLength = 40
+      let t = label("")
+      i.addEventListener("input", () => { if not ctx.edit { ctx.set(it, i.value) } })
+      return live(tag("label", "mn-line", t, i), x => {
+        t.textContent = words()
+        t.hidden = t.textContent == ""
+        if not Object.is(document.activeElement, i) { i.value = str(ctx.get(it) ?? "") }
+      }, () => words() + "/" + str(ctx.get(it) ?? ""))
+    }
+    "levels" => {
+      let el = tag("div", "mn-levels")
+      el.style.setProperty("--n", str(clamp(num(it.columns ?? 5), 1, 12)))
+      let n = clamp(num(it.count ?? 10), 1, 60)
+      let all = [1..=n].flat().map(k => {
+        let b = tag("button", "mn-lv")
+        b.type = "button"
+        click(b, () => {
+          ctx.set(it, k)
+          ctx.run(it)
+        })
+        el.append(b)
+        return b
+      })
+      return live(el, x => {
+        let open = ctx.open_until(it) ?? n
+        all.forEach((b, i) => {
+          b.disabled = i + 1 > open
+          b.setAttribute("aria-label", str(i + 1))
+          b.setAttribute("aria-pressed", num(ctx.get(it)) == i + 1 ? "true" : "false")
+          b.replaceChildren(i + 1 > open ? svg(LOCK, "0 0 24 24") : str(i + 1))
+        })
+      }, () => "{ctx.open_until(it)}/{ctx.get(it)}")
+    }
+    "value" => {
+      let t = label("")
+      let b = tag("b")
+      let bar = tag("i")
+      let range = it.range ?? [0, 100]
+      let el = tag("div", "mn-line", t, it.look == "bar" ? tag("div", "mn-bar", bar) : b)
+      return live(el, x => {
+        let v = ctx.get(it)
+        t.textContent = words()
+        b.textContent = ctx.show(v)
+        bar.style.width = "{clamp((num(v) - range[0]) / max(0.001, range[1] - range[0]) * 100, 0, 100)}%"
+      }, () => words() + "/" + ctx.show(ctx.get(it)))
+    }
+    _ => {
+      let el = tag("div", "mn-space")
+      el.style.height = "{clamp(num(it.tall ?? 1), 0, 20)}em"
+      el.style.flex = "none"
+      return {el: el, fresh: () => nil}
+    }
+  }
+}
+pub fn is_on(v) = v == true or v == "true" or (Number(v) != 0 and not Number.isNaN(Number(v)) and v != "" and v != nil and v != false)
+
+# Puts values in a text: "You made [score] points". find(name) -> value or nil
+pub fn fill_text(text, find, show) = str(text ?? "").replace(RegExp("\\[([^\\[\\]]\{1,40\})\\]", "g"), (all, name) => {
+  let v = find(name.trim())
+  return v == nil ? all : show(v)
+})
+
+# The menus of a game that is running.
+#   host: {el, show(value) -> text, keep(name, value), kept: map}
+pub class Menus {
+  fn init(host) {
+    self.host = host
+    self.stack = []       # the open menus. The last one is on the screen
+    self.on = nil         # what draw_menu gave
+    self.game = nil
+    self.list = []
+    self.own = {}         # values of controls that have no variable
+    self.said = {}        # texts changed by blocks
+    self.hid = {}
+    self.off = {}
+    self.back_to = nil
+  }
+  fn load(game, menus) {
+    self.wipe()
+    self.stack = []
+    self.game = game
+    self.list = menus ?? []
+    self.said = {}
+    self.hid = {}
+    self.off = {}
+    game.menus = self
+  }
+  fn any() = self.list.length > 0
+  fn has(when) = self.list.some(m => m.opens == when)
+  fn now() = self.stack.at(-1)
+  fn find(name) = self.list.find(m => m.name == name) ?? self.list.find(m => m.id == name)
+  # name: "Menu: Item". Without the menu, the first item with that name
+  fn item(name) {
+    for m in self.list { for it in m.items ?? [] { if item_name(m, it) == name { return it } } }
+    for m in self.list { for it in m.items ?? [] { if it.id == name or it.text == name or it.name == name { return it } } }
+    return nil
+  }
+
+  # ---------- opening and closing ----------
+  # Opens the menu that belongs to a moment: "app", "pause" or "end". Gives true when there is one.
+  fn arrive(when) {
+    let m = self.list.find(x => x.opens == when)
+    if m == nil { return false }
+    self.stack = []
+    self.show(m)
+    return true
+  }
+  fn open(name) {
+    let m = self.find(name)
+    if m == nil or self.now()?.id == m.id { return nil }
+    # a menu over a game that is going: the game waits, unless the menu says no
+    if self.stack.length == 0 and self.game.playing() and m.waits != false {
+      self.stopped = true
+      self.game.pause_game(true)
+    }
+    self.show(m)
+  }
+  fn show(m) {
+    self.stack.push(m)
+    self.draw()
+  }
+  # Closes only the menu on top: back to the one before, or to the game.
+  fn leave() {
+    let last = self.stack.pop()
+    if last == nil { return nil }
+    if self.stack.length > 0 { return self.draw() }
+    self.wipe()
+    if self.game.phase == "paused" { self.game.resume_game() } else if self.game.phase == "ready" or self.game.phase == "over" {
+      # nobody is left without a way to go on
+      if last.opens == "app" or last.opens == "end" { self.show(last) }
+    }
+  }
+  # Closes everything.
+  fn close(tell = true) {
+    self.stack = []
+    self.wipe()
+  }
+  fn wipe() {
+    let had = self.on != nil and self.on.el.contains(document.activeElement)
+    self.on?.el.remove()
+    self.on = nil
+    if had { self.host.focus?.() }
+  }
+  fn draw() {
+    self.wipe()
+    let m = self.now()
+    if m == nil { return nil }
+    self.films = []
+    self.on = draw_menu(m, self.ctx())
+    self.on.el.setAttribute("role", "dialog")
+    self.on.el.setAttribute("aria-label", m.name)
+    self.host.el.append(self.on.el)
+    self.fresh()
+    fit_menu(self.on)
+    self.spots().at(0)?.focus?.({preventScroll: true})
+    self.on.el.addEventListener("keydown", e => self.typed(e))
+  }
+  # Every picture of the screen: values and states change by themselves.
+  fn fresh() {
+    if self.on == nil { return nil }
+    for id, x in self.on.items {
+      x.fresh()
+      let hide = self.hid[id] == true
+      if x.el.hidden != hide { x.el.hidden = hide }
+      let b = x.el.tagName == "BUTTON" ? x.el : nil
+      if b != nil and b.disabled != (self.off[id] == true) { b.disabled = self.off[id] == true }
+    }
+    for f in self.films { f() }
+  }
+  fn ctx() = {
+    edit: false,
+    text: it => self.said[it.id],
+    words: t => fill_text(t, n => self.find_value(n), self.host.show),
+    show: self.host.show,
+    icon: n => (self.game.project.icons ?? {})[n],
+    get: it => self.get(it), set: (it, v) => self.set(it, v),
+    open_until: it => it.until == nil or it.until == "" ? nil : num(self.var_value(it.until)),
+    run: it => self.press(it),
+    picture: it => self.picture(it),
+  }
+
+  # ---------- values ----------
+  fn var_of(id) {
+    let v = (self.game.project.vars ?? []).find(x => x.id == id)
+    if v == nil { return nil }
+    let home = v.of == nil ? self.game.data : self.game.find(v.of)?.data
+    return home == nil ? nil : {home: home, key: v.key}
+  }
+  fn var_value(id) {
+    let v = self.var_of(id)
+    return v == nil ? 0 : v.home[v.key]
+  }
+  # The value of a variable by the name that people see
+  fn find_value(name) {
+    let v = (self.game.project.vars ?? []).find(x => x.name.toLowerCase() == name.toLowerCase())
+    return v == nil ? nil : self.var_value(v.id)
+  }
+  fn get(it) {
+    if it.bind == "sound" or it.bind == "music" {
+      let v = self.game.audio.wish[it.bind] * 100
+      return it.kind == "switch" ? v > 0 : v
+    }
+    if it.bind == "full" { return document.fullscreenElement != nil }
+    if it.bind != nil and it.bind != "" { return self.var_value(it.bind) }
+    return self.own[it.id] ?? it.value ?? (it.kind == "choice" ? it.options?.at(0) : (it.kind == "levels" ? 1 : 0))
+  }
+  fn set(it, v) {
+    if it.bind == "sound" or it.bind == "music" {
+      let n = v == true ? 100 : (v == false ? 0 : v)
+      self.game.audio.set_wish(it.bind, n)
+      self.host.keep?.("cordel." + it.bind, n)
+    } else if it.bind == "full" { self.full(v == true) } else if it.bind != nil and it.bind != "" {
+      let x = self.var_of(it.bind)
+      if x != nil {
+        x.home[x.key] = v
+        # what was chosen in a menu stays when the game starts again
+        self.host.chosen[it.bind] = v
+      }
+    } else { self.own[it.id] = v }
+    self.game.fire("menu", b => b == self.name_of(it), true, true)
+    self.fresh()
+  }
+  fn full(on) {
+    let e = document.documentElement
+    if on { e.requestFullscreen?.()?.catch?.(() => nil) } else if document.fullscreenElement != nil { document.exitFullscreen?.() }
+  }
+  fn name_of(it) {
+    let m = self.list.find(x => (x.items ?? []).some(y => y.id == it.id))
+    return m == nil ? "" : item_name(m, it)
+  }
+  fn value(name) {
+    let it = self.item(name)
+    return it == nil ? "" : self.get(it)
+  }
+  fn set_text(name, text) {
+    let it = self.item(name)
+    if it != nil { self.said[it.id] = self.host.show(text) }
+    self.fresh()
+  }
+  fn set_shown(name, on) {
+    let it = self.item(name)
+    if it != nil { self.hid[it.id] = not on }
+    self.fresh()
+  }
+  fn set_enabled(name, on) {
+    let it = self.item(name)
+    if it != nil { self.off[it.id] = not on }
+    self.fresh()
+  }
+
+  # ---------- pictures ----------
+  # {of: actor id, look: costume id or "every", anim: name of an animation}
+  fn picture(it) {
+    let c = document.createElement("canvas")
+    let list = self.game.project.actors ?? []
+    let a = list.find(x => x.id == it.of) ?? list.at(0)
+    let looks = it.anim != nil and it.anim != "" ? (a?.costumes ?? []).filter(x => x.name.replace(RegExp(" *[0-9]+$"), "") == it.anim) : []
+    let one = (a?.costumes ?? []).find(x => x.id == it.look) ?? a?.costumes?.at(0)
+    let all = looks.length > 0 ? looks : (one == nil ? [] : [one])
+    if all.length == 0 { return c }
+    let from = performance.now()
+    var was = -1
+    let paint = () => {
+      let i = floor((performance.now() - from) / 1000 * (it.speed ?? 7)) % all.length
+      if i == was { return nil }
+      was = i
+      paint_looks(c, all.map(x => self.game.costume(x)), i)
+    }
+    paint()
+    if all.length > 1 { self.films.push(paint) }
+    return c
+  }
+
+  # ---------- people ----------
+  fn press(it) {
+    if self.off[it.id] == true { return nil }
+    self.host.click?.()
+    let g = self.game
+    let name = self.name_of(it)
+    match it.act?.do ?? "none" {
+      "start" => { if g.phase == "over" { g.host.again?.(false) } else { g.start_game() } }
+      "resume" => { g.resume_game() }
+      "pause" => { g.pause_game() }
+      "restart" => { g.host.again?.(false) }
+      "home" => { g.host.again?.(true) }
+      "close" => { g.host.close?.() }
+      "open" => { self.open(str(it.act.to)) }
+      "back" => { self.leave() }
+      "send" => { g.fire("message", m => m == str(it.act.to) or m == (g.project.messages ?? []).find(x => x.id == it.act.to)?.name, true, true) }
+      "full" => { self.full(document.fullscreenElement == nil) }
+      _ => {}
+    }
+    g.fire("menu", b => b == name, true, true)
+  }
+  # everything that takes the focus, from top to bottom
+  fn spots() = self.on == nil ? [] : [...self.on.el.querySelectorAll("button:not(:disabled),input")].filter(e => e.offsetParent != nil)
+  fn typed(e) {
+    let k = {ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1}[e.key]
+    if k == nil { return nil }
+    if e.target.type == "range" and (e.key == "ArrowLeft" or e.key == "ArrowRight") or e.target.type == "text" { return nil }
+    e.preventDefault()
+    self.walk(k)
+  }
+  fn walk(by) {
+    let all = self.spots()
+    if all.length == 0 { return nil }
+    let i = all.indexOf(document.activeElement)
+    all[(i < 0 ? 0 : i + by + all.length) % all.length].focus({preventScroll: false})
+  }
+  # A key while a menu is open. Gives true when the menu used it. The gamepad comes here too.
+  fn key(k) {
+    if self.on == nil { return false }
+    if k == "down" or k == "right" { self.walk(1) } else if k == "up" or k == "left" { self.walk(-1) }
+    else if k == "enter" or k == "space" { document.activeElement?.click?.() }
+    return true
+  }
+  # Escape: back, or on with the game. Gives true when it did something.
+  fn escape() {
+    if self.on != nil {
+      if self.stack.length > 1 or self.game.phase == "paused" {
+        self.leave()
+        return true
+      }
+      return false
+    }
+    if self.game?.playing() == true and self.has("pause") {
+      self.game.pause_game()
+      return true
+    }
+    return false
+  }
+}
+
+# Draws costume i of a list in a canvas that is big enough for all of them, so an animation does not jump.
+pub fn paint_looks(c, looks, i, points = 360) {
+  let l = Math.min(...looks.map(x => x.box.x))
+  let t = Math.min(...looks.map(x => x.box.y))
+  let r = Math.max(...looks.map(x => x.box.x + x.box.w))
+  let b = Math.max(...looks.map(x => x.box.y + x.box.h))
+  let z = points / max(r - l, b - t, 1)
+  let w = max(1, round((r - l) * z))
+  let h = max(1, round((b - t) * z))
+  if c.width != w { c.width = w }
+  if c.height != h { c.height = h }
+  let g = c.getContext("2d")
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  g.clearRect(0, 0, w, h)
+  g.scale(z, z)
+  g.translate(-l, -t)
+  let p = looks[i].pic(z)
+  g.drawImage(p.cv, looks[i].box.x - 1 / p.z, looks[i].box.y - 1 / p.z, p.cv.width / p.z, p.cv.height / p.z)
+}

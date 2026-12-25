@@ -54,6 +54,10 @@ pub fn install_reader(kit, ctx, lists) {
     on_when: (b, a) => b.make("start.when", {}, {cond: a[0].body?.at(0)?.value ?? a[0].value}),
   }
 
+  hats.on_open = (b, a) => b.make("app.open")
+  hats.on_phase = (b, a) => b.make("app.phase", {p: a[0].v})
+  hats.on_menu = (b, a) => b.make("app.menu", {i: kit.id_of("menu_button", a[0].v)})
+
   kit.reader = {
     value: (n, b) => {
       let v = var_of(n)
@@ -100,7 +104,7 @@ pub fn install_reader(kit, ctx, lists) {
           return b.make("move.turn", {side: left ? "left" : "right"}, {n: a[0].t == "neg" ? a[0].a : (left ? {...a[0], v: 0 - a[0].v} : a[0])})
         }
         "say_for" => { return b.make("looks.say_for", {how: a.at(2)?.v == "think" ? "think" : "say"}, {text: a[0], s: a[1]}) }
-        "stop" => { return b.make("time.stop", {what: a.at(0)?.v ?? "this"}) }
+        "stop" => { return a.at(0)?.v == "over" ? b.make("app.end") : b.make("time.stop", {what: a.at(0)?.v ?? "this"}) }
         "tune" => { return a.at(0)?.t == "str" ? b.make("music.tune", {tune: a[0].v}) : nil }
         "show_var" => { return show_var(b, a, "show") }
         "hide_var" => { return show_var(b, a, "hide") }
@@ -118,7 +122,8 @@ pub fn install_reader(kit, ctx, lists) {
       for s in tree {
         if s.t == "set" and ["game", "actor"].includes(s.name) { continue }
         if s.t == "do" and s.value.t == "call" and s.value.f.t == "member" and s.value.f.a.t == "name" and s.value.f.a.name == "actor" and hats[s.value.f.name] != nil {
-          let args = s.value.args
+          # the kit adds "true" by itself when a script has to run while the game waits
+          let args = s.value.args.filter((x, i) => i == 0 or x.t != "bool")
           for x in args { if is_list(x.body) { x.body = clean(x.body) } }
           real.push({hat: s.value.f.name, args: args, body: args.at(-1).body ?? [], from: args.at(-1).from})
         } else if s.t == "fn" { real.push(s) }

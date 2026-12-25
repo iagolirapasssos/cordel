@@ -23,11 +23,18 @@ class Role {
   }
   fn add(kind, arg, f, more = nil) { self.scripts.push({kind: kind, arg: arg, f: f, i: self.scripts.length, ...(more ?? {})}) }
   fn on_flag(f) { self.add("flag", nil, f) }
-  fn on_key(k, f) { self.add("key", k, f) }
-  fn on_click(f) { self.add("click", nil, f) }
-  fn on_message(m, f) { self.add("message", m, f) }
+  # awake: this script also runs while the game waits (the kit asks for it when a script starts or
+  # pauses the game)
+  fn on_key(k, f, awake = false) { self.add("key", k, f, {awake: awake}) }
+  fn on_click(f, awake = false) { self.add("click", nil, f, {awake: awake}) }
+  fn on_message(m, f, awake = false) { self.add("message", m, f, {awake: awake}) }
   fn on_scene(s, f) { self.add("scene", s, f) }
   fn on_copy(f) { self.add("copy", nil, f) }
+  # The life of the game: on_open runs before the game starts, on_phase("paused" | "playing" | "over"),
+  # on_menu(button of a menu). These run even while the game waits.
+  fn on_open(f) { self.add("open", nil, f, {awake: true}) }
+  fn on_phase(which, f) { self.add("phase", which, f, {awake: true}) }
+  fn on_menu(button, f) { self.add("menu", button, f, {awake: true}) }
   # cond: fn(me) -> bool. Runs f each time it becomes true.
   fn on_when(cond, f) { self.add("when", nil, f, {cond: cond}) }
 }
@@ -53,7 +60,10 @@ pub class Game {
     self.moving = false
     self.stage = Actor(self, self.roles[0])
     self.actors = self.roles.slice(1).map(r => Actor(self, r))
-    self.time = 0
+    self.time = 0          # of the game: it stands still while the game waits
+    self.app_time = 0      # since the app opened
+    # "ready" (open, but the game did not start), "playing", "paused" or "over"
+    self.phase = "playing"
     self.timer_from = 0
     self.began = 0
     self.tempo = 100
@@ -99,8 +109,74 @@ pub class Game {
     self.time = 0
     self.began = performance.now()
     self.audio.wake()
+    self.fire("open")
     self.fire("flag")
     self.fire_scene()
+  }
+  # The app opens at its first menu, or at what the scripts show. The game waits for start_game().
+  fn open() {
+    self.running = true
+    self.phase = "ready"
+    self.began = performance.now()
+    self.audio.wake()
+    self.fire("open")
+    self.fire("phase", x => x == "ready")
+    self.menus?.arrive("app")
+  }
+  fn playing() = self.running and self.phase == "playing"
+  # Begins, or goes on when it was paused. After the end, everything starts again. t: the script that asks
+  fn start_game(t = nil) {
+    if not self.running or self.phase == "playing" { return nil }
+    if self.phase == "paused" { return self.resume_game() }
+    if self.phase == "over" { return self.host.again?.(false) }
+    self.menus?.close()
+    # what the actors were doing behind the first menu is over: they go back to their places
+    self.kill(x => x.script.kind == "open" and not Object.is(x, t))
+    self.actors = self.actors.filter(a => not a.is_copy)
+    for a in self.actors { if a.role.scripts.some(s => s.kind == "open") { a.home() } }
+    self.phase = "playing"
+    self.time = 0
+    self.timer_from = 0
+    self.dirty = true
+    self.fire("flag")
+    self.fire_scene()
+    self.fire("phase", x => x == "playing")
+    self.host.phase?.(self.phase)
+  }
+  # quiet: a menu that opened by itself is what stops the game
+  fn pause_game(quiet = false) {
+    if not self.playing() { return nil }
+    self.phase = "paused"
+    self.audio.hold(true)
+    self.keys.clear()
+    window.speechSynthesis?.pause?.()
+    if not quiet { self.menus?.arrive("pause") }
+    self.fire("phase", x => x == "paused")
+    self.host.phase?.(self.phase)
+  }
+  fn resume_game() {
+    if not self.running or self.phase != "paused" { return nil }
+    self.menus?.close()
+    self.phase = "playing"
+    self.audio.hold(false)
+    window.speechSynthesis?.resume?.()
+    self.canvas.focus?.({preventScroll: true})
+    self.fire("phase", x => x == "playing")
+    self.host.phase?.(self.phase)
+  }
+  # The game ended. An app with menus stays open.
+  fn end_game() {
+    if not self.running or self.phase == "over" { return nil }
+    let stays = self.menus?.any() == true or self.front == true or self.everyone().some(a => a.role.scripts.some(s => s.kind == "phase"))
+    if not stays { return self.stop(true) }
+    self.phase = "over"
+    self.audio.stop_music()
+    self.kill(t => not t.awake)
+    self.asks = []
+    self.host.asking?.(nil)
+    self.host.phase?.(self.phase)
+    self.fire("phase", x => x == "over")
+    if self.menus?.now() == nil and self.menus?.arrive("end") != true and self.menus?.has("app") == true { self.host.again?.(true) }
   }
   fn stop(told = false) {
     for t in self.threads { t.dead = true }
@@ -114,29 +190,34 @@ pub class Game {
     self.host.asking?.(nil)
     self.mouse.down = false
     self.keys.clear()
+    self.menus?.close(false)
     if told { self.host.ended?.() }
   }
   fn everyone() = [self.stage, ...self.actors]
   # Starts every script of this type. Gives the scripts that started.
-  fn fire(kind, fits = nil, again = true) {
+  # While the game waits, only scripts that are awake start: those of menus, those that control the
+  # game, and what they send messages to.
+  fn fire(kind, fits = nil, again = true, awake = false) {
     let out = []
     for a in self.everyone() {
       if not a.here and kind != "flag" { continue }
       for s in a.role.scripts { if s.kind == kind and (fits == nil or fits(s.arg)) {
-        let t = self.launch(a, s, again)
+        let t = self.launch(a, s, again, awake)
         if t != nil { out.push(t) }
       } }
     }
     return out
   }
-  fn launch(a, s, again = true) {
+  fn launch(a, s, again = true, awake = false) {
+    let up = awake or s.awake == true
+    if not up and self.phase != "playing" { return nil }
     let old = self.threads.find(t => Object.is(t.actor, a) and Object.is(t.script, s) and not t.dead and not t.done)
     if old != nil {
       if not again { return nil }
       old.dead = true
       old.done = true
     }
-    let t = {actor: a, script: s, dead: false, done: false, hurry: 0, beat: nil}
+    let t = {actor: a, script: s, dead: false, done: false, hurry: 0, beat: nil, awake: up}
     self.threads.push(t)
     self.fresh.push(t)
     if self.fresh.length == 1 { Promise.resolve().then(() => self.begin()) }
@@ -147,7 +228,7 @@ pub class Game {
     if not self.running or performance.now() - self.began > 9 { return nil }
     let list = self.fresh
     self.fresh = []
-    for t in list { if not t.dead { self.run(t) } }
+    for t in list { if not t.dead { if t.awake or self.phase == "playing" { self.run(t) } else { self.fresh.push(t) } } }
   }
   async fn run(t) {
     let me = Me(self, t.actor, t)
@@ -182,29 +263,40 @@ pub class Game {
     return self.hold(t, () => slot.v)
   }
 
+  # The clock of a script: menus go on while the game waits.
+  fn clock(awake) = awake == true ? self.app_time : self.time
+
   fn step(dt) {
-    self.time += dt
+    let world = self.phase == "playing"
+    self.app_time += dt
+    if world { self.time += dt }
     for a in self.actors {
       a.was_x = a.x
       a.was_y = a.y
-      if a.anim != nil { a.show_frame() }
+      if a.anim != nil and (world or a.anim.awake) { a.show_frame() }
     }
     self.cam.was_x = self.cam.x
     self.cam.was_y = self.cam.y
     self.began = performance.now()
     self.pads()
-    if self.has_bodies {
+    if self.has_bodies and world {
       let pens = self.actors.filter(a => a.pen.on and a.body != "none").map(a => ({a: a, x: a.x, y: a.y}))
       self.moving = true
       try { self.physics() } finally { self.moving = false }
       for p in pens { if p.a.x != p.x or p.a.y != p.y { self.line(p.a, p.x, p.y) } }
     }
-    self.watch()
-    self.camera_step()
+    if world {
+      self.watch()
+      self.camera_step()
+    }
     let list = self.waits
     self.waits = []
     for w in list {
       if w.t.dead { continue }
+      if not world and not w.t.awake {
+        self.waits.push(w)
+        continue
+      }
       var go = true
       if w.cond != nil { try { go = w.cond() } catch e {
         self.fail(e, w.t)
@@ -310,7 +402,7 @@ pub class Game {
     self.actors.splice(to, 0, a)
     self.dirty = true
   }
-  fn send(msg) = self.fire("message", m => m == msg)
+  fn send(msg, awake = false) = self.fire("message", m => m == msg, true, awake and self.phase != "playing")
 
   # ---------- scenes ----------
   fn set_scene(which, how = "cut") {
@@ -607,7 +699,7 @@ pub class Game {
     var sy = 0
     if self.shake != nil {
       let s = self.shake
-      if self.time >= s.end or not self.running { self.shake = nil } else {
+      if self.time >= s.end or not self.playing() { self.shake = nil } else {
         let f = s.force * (s.end - self.time) / s.long
         sx = (Math.random() - 0.5) * 2 * f
         sy = (Math.random() - 0.5) * 2 * f
@@ -768,7 +860,7 @@ pub class Game {
     let n = key_name(k)
     if self.keys.has(n) { return nil }
     self.keys.add(n)
-    if self.running { self.fire("key", x => x == "any" or key_name(x) == n, false) }
+    if self.running and self.menus?.key(n) != true { self.fire("key", x => x == "any" or key_name(x) == n, false) }
   }
   fn key_release(k) { self.keys.delete(key_name(k)) }
   fn pads() {

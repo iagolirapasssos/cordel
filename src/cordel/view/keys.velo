@@ -29,6 +29,7 @@ pub fn install(ed) {
     }},
     {keys: "N", say: "note", test: e => e.key.toLowerCase() == "n" and not ctrl(e) and ed.sel.length == 1, run: () => ed.edit_note(ed.sel[0])},
     {keys: "Shift + T", say: "tidy", test: e => e.key == "T" and e.shiftKey and not ctrl(e), run: () => ed.tidy()},
+    {keys: "Ctrl + F", say: "find_blocks", test: e => ctrl(e) and e.key.toLowerCase() == "f", run: () => ed.open_find()},
     {keys: "F", say: "zoom_fit", test: e => e.key.toLowerCase() == "f" and not ctrl(e), run: () => ed.fit_all()},
     {keys: "+  -", say: "zoom_in", test: e => ["+", "=", "-"].includes(e.key) and not ctrl(e), run: e => ed.zoom_by(e.key == "-" ? 0.85 : 1.18)},
     {keys: "?", say: "shortcuts", test: e => e.key == "?", run: () => ed.show_keys()},
@@ -62,7 +63,7 @@ pub fn install(ed) {
     if e.target.closest("button") != nil and [" ", "Enter"].includes(e.key) { return nil }
     let k = ed.keys.find(x => x.test(e))
     if k == nil { return nil }
-    if ed.opts.readonly == true and not ["walk", "zoom_fit", "zoom_in", "shortcuts", "close", "select_all"].includes(k.say) { return nil }
+    if ed.opts.readonly == true and not ["walk", "find_blocks", "zoom_fit", "zoom_in", "shortcuts", "close", "select_all"].includes(k.say) { return nil }
     e.preventDefault()
     k.run(e)
   })

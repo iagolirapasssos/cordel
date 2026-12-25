@@ -5,7 +5,40 @@ let arrow = (fill, line) => [{k: "path", d: "M-30 -10 L2 -10 L2 -26 L34 0 L2 26 
 
 pub let SHOW = [
   {id: "dragon", music: "boss", size: [640, 360], title: ["The knight and the dragon", "O cavaleiro e o dragão", "El caballero y el dragón"], about: ["Arrows to run and jump, space for the sword. Hit it when it lands!", "Setas para correr e pular, espaço para a espada. Acerte quando ele pousar!", "Flechas para correr y saltar, espacio para la espada. ¡Golpéalo cuando aterrice!"],
-    ext: ["physics", "camera"], vars: {lives: {}, dragon: {look: "bar", range: [0, 8]}}, scenes: ["volcano"],
+    ext: ["physics", "camera", "memory"], vars: {lives: {}, dragon: {look: "bar", range: [0, 8]}, difficulty: {show: false, value: "[[normal|normal|normal]]"}, seconds: {show: false}, best: {show: false}}, scenes: ["volcano"], menu_music: "castle",
+    menus: [
+      {id: "home", name: "[[Start|Início|Inicio]]", opens: "app", look: "royal", color: "#b8321f", back: "none", place: "left", width: 17, enter: "slide", items: [
+        {kind: "title", text: "[[The knight\nand the dragon|O cavaleiro\ne o dragão|El caballero\ny el dragón]]", size: "large"},
+        {kind: "text", text: "[[Best time:|Melhor tempo:|Mejor tiempo:]] [@best@] [[seconds|segundos|segundos]]", name: "[[record|recorde|récord]]", size: "small"},
+        {kind: "button", text: "[[Play|Jogar|Jugar]]", look: "main", size: "large", icon: "play_arrow", act: {do: "start", to: ""}},
+        {kind: "button", text: "[[Settings|Ajustes|Ajustes]]", icon: "tune", act: {do: "open", to: "opts"}},
+        {kind: "button", text: "[[How to play|Como jogar|Cómo jugar]]", icon: "help", beside: true, act: {do: "open", to: "help"}},
+        {kind: "button", text: "[[Quit|Sair|Salir]]", icon: "logout", size: "small", act: {do: "close", to: ""}}]},
+      {id: "wait", name: "[[Pause|Pausa|Pausa]]", opens: "pause", look: "royal", color: "#b8321f", panel: true, items: [
+        {kind: "title", text: "[[Pause|Pausa|Pausa]]"},
+        {kind: "text", text: "[[The dragon is waiting for you.|O dragão está esperando por você.|El dragón te está esperando.]]", size: "small"},
+        {kind: "button", text: "[[Continue|Continuar|Continuar]]", look: "main", icon: "play_arrow", act: {do: "resume", to: ""}},
+        {kind: "button", text: "[[Start over|Recomeçar|Reiniciar]]", icon: "replay", act: {do: "restart", to: ""}},
+        {kind: "button", text: "[[Settings|Ajustes|Ajustes]]", icon: "tune", act: {do: "open", to: "opts"}},
+        {kind: "button", text: "[[First screen|Tela inicial|Pantalla inicial]]", icon: "home", beside: true, act: {do: "home", to: ""}}]},
+      {id: "opts", name: "[[Settings|Ajustes|Ajustes]]", look: "royal", color: "#b8321f", panel: true, width: 18, items: [
+        {kind: "title", text: "[[Settings|Ajustes|Ajustes]]"},
+        {kind: "choice", text: "[[Difficulty|Dificuldade|Dificultad]]", bind: "difficulty", options: ["[[easy|fácil|fácil]]", "[[normal|normal|normal]]", "[[hard|difícil|difícil]]"]},
+        {kind: "slider", text: "[[Music|Música|Música]]", bind: "music", range: [0, 100]},
+        {kind: "slider", text: "[[Sounds|Sons|Sonidos]]", bind: "sound", range: [0, 100]},
+        {kind: "switch", text: "[[Full screen|Tela cheia|Pantalla completa]]", bind: "full"},
+        {kind: "button", text: "[[Back|Voltar|Volver]]", look: "main", icon: "undo", act: {do: "back", to: ""}}]},
+      {id: "help", name: "[[How to play|Como jogar|Cómo jugar]]", look: "royal", color: "#b8321f", panel: true, width: 19, items: [
+        {kind: "title", text: "[[How to play|Como jogar|Cómo jugar]]"},
+        {kind: "picture", of: "knight", anim: "[[attack|atacar|atacar]]", tall: 4, speed: 5, name: "[[knight|cavaleiro|caballero]]"},
+        {kind: "text", text: "[[Arrows to run and jump.\nSpace to use the sword.\nHit the dragon when it lands!|Setas para correr e pular.\nEspaço para usar a espada.\nAcerte o dragão quando ele pousar!|Flechas para correr y saltar.\nEspacio para usar la espada.\n¡Golpea al dragón cuando aterrice!]]"},
+        {kind: "button", text: "[[Back|Voltar|Volver]]", look: "main", icon: "undo", act: {do: "back", to: ""}}]},
+      {id: "over", name: "[[The end|Fim|Fin]]", opens: "end", look: "royal", color: "#b8321f", panel: true, width: 17, items: [
+        {kind: "title", text: "[[The dragon won|O dragão venceu|Ganó el dragón]]", name: "[[result|resultado|resultado]]"},
+        {kind: "text", text: "[[It was too strong this time.|Desta vez ele foi mais forte.|Esta vez fue más fuerte.]]", name: "[[message|mensagem|mensaje]]"},
+        {kind: "button", text: "[[Play again|Jogar de novo|Jugar otra vez]]", look: "main", icon: "replay", act: {do: "restart", to: ""}},
+        {kind: "button", text: "[[First screen|Tela inicial|Pantalla inicial]]", icon: "home", act: {do: "home", to: ""}}]},
+    ],
     actors: [
       {as: "ground", y: -170, size: 140, visible: true, code: r"""
 actor.on_flag(async fn(me) {
@@ -13,6 +46,14 @@ actor.on_flag(async fn(me) {
 })
 """},
       {as: "dragon", x: 200, y: 60, size: 120, sounds: ["fire", "hit", "lion"], code: r"""
+actor.on_open(async fn(me) {
+  me.dir = -90
+  me.animate("[[fly|voar|volar]]", 8)
+  loop {
+    await me.glide(1.6, 190, 90)
+    await me.glide(1.6, 150, 20)
+  }
+})
 actor.on_flag(async fn(me) {
   game.data.@dragon@ = 8
   me.dir = -90
@@ -51,8 +92,23 @@ actor.on_message("[[the end|fim|fin]]", async fn(me) {
 })
 """},
       {as: "knight", x: -220, y: -100, size: 90, sounds: ["jump", "sword", "hurt", "win", "lose"], code: r"""
+actor.on_open(async fn(me) {
+  game.data.@best@ = me.kept("[[best time|melhor tempo|mejor tiempo]]")
+  if game.data.@best@ == 0 {
+    me.menu_show("[[Start: record|Início: recorde|Inicio: récord]]", false)
+  }
+  me.go(20, -112)
+  me.dir = 90
+})
 actor.on_flag(async fn(me) {
+  me.reset_timer()
   game.data.@lives@ = 4
+  if game.data.@difficulty@ == "[[easy|fácil|fácil]]" {
+    game.data.@lives@ = 7
+  }
+  if game.data.@difficulty@ == "[[hard|difícil|difícil]]" {
+    game.data.@lives@ = 2
+  }
   me.data.[[fighting|lutando|peleando]] = 0
   me.walls(true)
   me.body("falls")
@@ -114,16 +170,22 @@ actor.on_message("[[the end|fim|fin]]", async fn(me) {
   me.play("~lose")
   me.wear("[[blink|piscar|parpadear]]")
   await me.say_for("[[It was too strong. Try again!|Ele era forte demais. Tente de novo!|Era demasiado fuerte. ¡Inténtalo otra vez!]]", 3)
-  await me.stop("all")
+  me.stop("over")
 })
 actor.on_message("[[victory|vitória|victoria]]", async fn(me) {
   me.stop("others")
+  game.data.@seconds@ = round(me.timer)
   me.effect("ghost", 0)
   me.music_stop()
   me.play("~win")
   me.animate("[[cheer|festejar|festejar]]", 5)
   await me.say_for("[[The kingdom is safe!|O reino está a salvo!|¡El reino está a salvo!]]", 3)
-  await me.stop("all")
+  me.menu_text("[[The end: result|Fim: resultado|Fin: resultado]]", "[[The kingdom is safe!|O reino está a salvo!|¡El reino está a salvo!]]")
+  me.menu_text("[[The end: message|Fim: mensagem|Fin: mensaje]]", "[[You won in|Você venceu em|Ganaste en]] [@seconds@] [[seconds|segundos|segundos]].")
+  if game.data.@best@ == 0 or game.data.@seconds@ < game.data.@best@ {
+    me.keep("[[best time|melhor tempo|mejor tiempo]]", game.data.@seconds@)
+  }
+  me.stop("over")
 })
 """},
       {key: "flame", name: ["Flame", "Chama", "Llama"], x: 0, y: 0, visible: false, looks: [flame(0), flame(1)], code: r"""

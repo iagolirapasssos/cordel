@@ -1,6 +1,6 @@
 # The words of the Studio: [English, Portuguese, Spanish]
 let W = {
-  blocks: ["Blocks", "Blocos", "Bloques"], drawings: ["Drawings", "Desenhos", "Dibujos"], sounds: ["Sounds", "Sons", "Sonidos"],
+  blocks: ["Blocks", "Blocos", "Bloques"], drawings: ["Drawings", "Desenhos", "Dibujos"], sounds: ["Sounds", "Sons", "Sonidos"], menus: ["Menus", "Menus", "Menús"],
   stage: ["Stage", "Palco", "Escenario"], cast: ["Cast", "Elenco", "Elenco"], scenes: ["Scenes", "Cenas", "Escenas"],
   play: ["Play", "Jogar", "Jugar"], stop: ["Stop", "Parar", "Parar"], full: ["Full screen", "Tela cheia", "Pantalla completa"], mute: ["Sound on or off", "Ligar ou desligar o som", "Activar o quitar el sonido"],
   add_actor: ["Add an actor", "Pôr um ator", "Añadir un actor"], add_scene: ["Add a scene", "Pôr uma cena", "Añadir una escena"], from_library: ["Choose from the library", "Escolher da biblioteca", "Elegir de la biblioteca"],

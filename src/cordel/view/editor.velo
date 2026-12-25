@@ -10,6 +10,7 @@ use "./drag" as drag
 use "./keys" as keys_
 use "./shelf" as shelf
 use "./palette" as palette
+use "./find" as finder
 use "./panels" as panels
 use "./bar" as bar
 use "./map" as map_
@@ -61,6 +62,7 @@ pub class Editor {
     actions.install(self)
     notes.install(self)
     palette.install(self)
+    finder.install(self)
     if self.opts.shelf != false { shelf.install(self) }
     drag.install(self)
     keys_.install(self)
