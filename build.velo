@@ -1,6 +1,7 @@
 # Builds the site and cordel.js into dist/. Run it with: velo run build.velo
 use fs
 use path
+use env
 use os
 use process
 use "./src/site/styles" { SITE, STUDIO, MAKER, RUNNER }
@@ -81,7 +82,9 @@ put("programs.html", page({name: "programs", title: "Studio for programs - Velo 
 put("maker.html", page({name: "maker", title: "Block maker - design your own blocks with Cordel", about: "Write a sentence, get a block. Design its look and its code, test it, and take it to your website.", body: maker_html(), css: "site.css"}))
 put("docs.html", page({name: "guide", title: "Cordel guide - for developers", about: "How to put Cordel on a website, make your own blocks, themes and languages.", body: guide_html(lang => fs.read(lang == "en" ? "docs/guide.md" : "docs/guide.{lang}.md")), css: "site.css"}))
 put("studio-guide.html", page({name: "guide", title: "Cordel Studio guide - make games with blocks", about: "How to make games and stories in Cordel Studio: actors, scenes, drawings, sounds, extensions and apps for computers and phones.", body: guide_html(lang => fs.read(lang == "en" ? "docs/studio.md" : "docs/studio.{lang}.md"), "learn"), css: "site.css"}))
-put("install.html", page({name: "install", title: "Install Cordel Studio - Windows, Mac, Linux and Raspberry Pi", about: "Download Cordel Studio for your computer and make games with blocks without internet.", body: install_html("en", fs.read("apps/VERSION").trim()), css: "site.css"}))
+# the page offers the newest version that can already be downloaded; it takes a while to make a new one
+let version = env.has("CORDEL_RELEASED") and env.get("CORDEL_RELEASED") != "" ? env.get("CORDEL_RELEASED").replace("v", "") : fs.read("apps/VERSION").trim()
+put("install.html", page({name: "install", title: "Install Cordel Studio - Windows, Mac, Linux and Raspberry Pi", about: "Download Cordel Studio for your computer and make games with blocks without internet.", body: install_html("en", version), css: "site.css"}))
 put("garden.html", page({name: "garden", title: "Robot garden - a small website made with Cordel", about: "An example of a website with its own blocks, its own look and its own rules, made with Cordel.", body: garden_html(), css: "garden.css"}))
 
 put("site.css", SITE.trim() + "\n" + MAKER.trim() + "\n")

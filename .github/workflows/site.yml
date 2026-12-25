@@ -19,7 +19,12 @@ jobs:
           node-version: 22
       - run: npm install -g velo-lang@1.4.7
       - name: Build the site
-        run: velo run build.velo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export CORDEL_RELEASED="$(gh release view --repo ${{ github.repository }} --json tagName --jq .tagName || true)"
+          echo "The download page offers $CORDEL_RELEASED"
+          velo run build.velo
       - name: Install a browser for the tests
         run: |
           npm install --no-save --no-package-lock playwright@1
