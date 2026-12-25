@@ -1,0 +1,177 @@
+# Example games played with the hands and with the face, in front of the camera.
+let part = (x, y, w, hh, r, fill) => ({k: "rect", x: x, y: y, w: w, h: hh, r: r, fill: fill})
+let ball = (x, y, w, fill, hh = nil) => ({k: "oval", x: x, y: y, w: w, h: hh ?? w, fill: fill})
+let SKIN = "#e8a77c"
+let DARK = "#c47f55"
+let finger = (x, y, h, turn = 0) => ({k: "rect", x: x, y: y, w: 17, h: h, r: 8, fill: SKIN, stroke: DARK, line: 2, turn: turn})
+let palm = [{k: "rect", x: 0, y: 26, w: 74, h: 66, r: 24, fill: SKIN, stroke: DARK, line: 2}, part(0, 68, 46, 34, 8, "#2563eb")]
+# rock, paper, scissors, and a question mark while it thinks
+let fist = [...palm, ...[-25, -8, 9, 26].map(x => ({k: "rect", x: x, y: 4, w: 18, h: 30, r: 9, fill: SKIN, stroke: DARK, line: 2})), {k: "rect", x: -6, y: 30, w: 46, h: 17, r: 8, fill: "#f0b48c", stroke: DARK, line: 2}]
+let paper = [finger(-27, -26, 62), finger(-9, -36, 74), finger(10, -34, 72), finger(28, -22, 56), {k: "rect", x: -48, y: 14, w: 46, h: 17, r: 8, fill: SKIN, stroke: DARK, line: 2}, ...palm]
+let scissors = [finger(-20, -34, 78), finger(12, -34, 78), ...palm, {k: "rect", x: 26, y: 8, w: 18, h: 30, r: 9, fill: SKIN, stroke: DARK, line: 2}, {k: "rect", x: 2, y: 32, w: 46, h: 17, r: 8, fill: "#f0b48c", stroke: DARK, line: 2}]
+let wait_art = [ball(0, 10, 104, "#ffffff"), ball(0, 10, 88, "#7c3aed"), ball(-22, 10, 13, "#ffffff"), ball(0, 10, 13, "#ffffff"), ball(22, 10, 13, "#ffffff")]
+let robot = [part(0, -46, 5, 18, 2, "#64748b"), ball(0, -58, 12, "#f59e0b"), part(0, -8, 92, 68, 16, "#94a3b8"), part(0, -8, 76, 46, 10, "#0f172a"), ball(-18, -12, 13, "#22d3ee"), ball(18, -12, 13, "#22d3ee"), part(0, 6, 26, 5, 2, "#22d3ee"), part(0, 38, 64, 22, 8, "#64748b")]
+let mouth_shut = [ball(0, 0, 70, "#d6336c", 26), part(0, 0, 58, 3, 1, "#7d1a3f")]
+let mouth_open = [ball(0, 0, 84, "#d6336c", 74), ball(0, 2, 64, "#4a0d26", 54), part(0, -18, 40, 10, 4, "#ffffff"), ball(0, 18, 36, "#f06595", 18)]
+let berry = [ball(0, 4, 40, "#e03131", 44), {k: "path", d: "M-16 -14 L0 -8 L16 -14 L8 -4 L0 -10 L-8 -4 Z", fill: "#2f9e44"}, ...[[-8, 2], [6, 0], [0, 12], [-10, 14], [10, 12]].map(p => ball(p[0], p[1], 4, "#ffd43b"))]
+let cake = [part(0, 8, 46, 26, 6, "#f8c291"), part(0, -4, 46, 12, 6, "#f06595"), ball(0, -14, 12, "#e03131")]
+let boot = [part(-6, -8, 22, 36, 5, "#6b4423"), part(4, 14, 44, 16, 7, "#6b4423"), part(4, 21, 46, 5, 2, "#2b1a0e")]
+
+pub let BODY = [
+  {id: "rps", kind: "arcade", music: "party", title: ["Rock, paper, scissors", "Pedra, papel e tesoura", "Piedra, papel o tijera"], about: ["Play against the robot with your own hand, in front of the camera. Without a camera, use the keys 1, 2 and 3.", "Jogue contra o robô com a sua mão, na frente da câmera. Sem câmera, use as teclas 1, 2 e 3.", "Juega contra el robot con tu mano, frente a la cámara. Sin cámara, usa las teclas 1, 2 y 3."],
+    ext: ["palm", "see"], vars: {you: {}, robot: {}}, scenes: [{key: "room", name: ["Arena", "Arena", "Arena"], fill: "#312e81", shapes: [ball(0, 40, 420, "#4338ca", 330), part(0, 168, 480, 24, 0, "#1e1b4b")]}],
+    actors: [
+      {key: "bot", name: ["robot", "robô", "robot"], looks: [robot], x: 160, y: 110, size: 70, sounds: ["tada", "hit", "pop"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@you@ = 0
+  game.data.@robot@ = 0
+  me.camera_show(35)
+  me.palm.show(true)
+  await me.say_for("[[Show me a fist, an open hand or two fingers!|Mostre a mão fechada, a mão aberta ou dois dedos!|¡Muestra el puño, la mano abierta o dos dedos!]]", 4)
+  while game.data.@you@ < 3 and game.data.@robot@ < 3 {
+    for n in 1..4 {
+      me.say(4 - n)
+      me.play("~pop")
+      await me.wait(0.8)
+    }
+    me.say("[[Now!|Já!|¡Ya!]]")
+    game.data.@secret@ = random.choice(["fist", "open", "victory"])
+    me.send("[[show|mostrar|mostrar]]")
+    await me.wait(1.2)
+    if game.data.@answer@ == "" {
+      await me.say_for("[[I did not see your hand.|Não vi a sua mão.|No vi tu mano.]]", 1.5)
+    } else if game.data.@answer@ == game.data.@secret@ {
+      await me.say_for("[[A draw!|Empate!|¡Empate!]]", 1.5)
+    } else if (game.data.@answer@ == "fist" and game.data.@secret@ == "victory") or (game.data.@answer@ == "open" and game.data.@secret@ == "fist") or (game.data.@answer@ == "victory" and game.data.@secret@ == "open") {
+      game.data.@you@ += 1
+      me.play("~tada")
+      await me.say_for("[[You win this one!|Você ganhou esta!|¡Ganaste esta!]]", 1.5)
+    } else {
+      game.data.@robot@ += 1
+      me.play("~hit")
+      await me.say_for("[[I win this one!|Eu ganhei esta!|¡Gané esta!]]", 1.5)
+    }
+    me.send("[[again|de novo|otra vez]]")
+  }
+  if game.data.@you@ > game.data.@robot@ {
+    await me.say_for("[[You are the champion!|Você é campeão!|¡Eres campeón!]]", 3)
+  } else {
+    await me.say_for("[[I am the champion!|Eu sou o campeão!|¡Soy el campeón!]]", 3)
+  }
+  await me.stop("all")
+})
+"""},
+      {key: "his", name: ["robot's hand", "mão do robô", "mano del robot"], looks: [wait_art, fist, paper, scissors], names: [["thinking", "pensando", "pensando"], ["fist", "fist", "fist"], ["open", "open", "open"], ["victory", "victory", "victory"]], x: 110, y: -50, code: r"""
+actor.on_flag(async fn(me) {
+  me.go(110, -50)
+  me.wear("[[thinking|pensando|pensando]]")
+})
+actor.on_message("[[show|mostrar|mostrar]]", async fn(me) {
+  me.wear(game.data.@secret@)
+})
+actor.on_message("[[again|de novo|otra vez]]", async fn(me) {
+  me.wear("[[thinking|pensando|pensando]]")
+})
+"""},
+      {key: "mine", name: ["your hand", "sua mão", "tu mano"], looks: [wait_art, fist, paper, scissors], names: [["thinking", "pensando", "pensando"], ["fist", "fist", "fist"], ["open", "open", "open"], ["victory", "victory", "victory"]], x: -110, y: -50, code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@answer@ = ""
+  me.go(-110, -50)
+  me.wear("[[thinking|pensando|pensando]]")
+  loop {
+    if me.palm.does("fist") or me.key("1") {
+      me.data.@choice@ = "fist"
+    } else if me.palm.does("open") or me.key("2") {
+      me.data.@choice@ = "open"
+    } else if me.palm.does("victory") or me.key("3") {
+      me.data.@choice@ = "victory"
+    }
+    await me.frame()
+  }
+})
+actor.on_message("[[show|mostrar|mostrar]]", async fn(me) {
+  me.data.@choice@ = ""
+  await me.wait(0.7)
+  game.data.@answer@ = me.data.@choice@
+  if game.data.@answer@ != "" {
+    me.wear(game.data.@answer@)
+  }
+})
+actor.on_message("[[again|de novo|otra vez]]", async fn(me) {
+  game.data.@answer@ = ""
+  me.wear("[[thinking|pensando|pensando]]")
+})
+"""},
+    ]},
+
+  {id: "gulp", kind: "arcade", music: "stroll", title: ["Hungry mouth", "Boca faminta", "Boca hambrienta"], about: ["Your mouth is the player: move your head and open your mouth to eat. Do not eat the boots! Without a camera, use the mouse and click.", "Sua boca é o jogador: mexa a cabeça e abra a boca para comer. Não coma as botas! Sem câmera, use o mouse e clique.", "Tu boca es el jugador: mueve la cabeza y abre la boca para comer. ¡No comas las botas! Sin cámara, usa el ratón y haz clic."],
+    ext: ["head", "see"], vars: {score: {}, time: {}}, scenes: [{key: "kitchen", name: ["Kitchen", "Cozinha", "Cocina"], fill: "#fff3d6", shapes: [part(0, 150, 480, 80, 0, "#ffd9a0"), ...[-200, -120, -40, 40, 120, 200].map(x => part(x, 112, 74, 6, 2, "#f2b05e"))]}],
+    actors: [
+      {key: "mouth", name: ["mouth", "boca", "boca"], looks: [mouth_shut, mouth_open], names: [["shut", "fechada", "cerrada"], ["open", "aberta", "abierta"]], x: 0, y: -60, sounds: ["tada"], code: r"""
+actor.on_flag(async fn(me) {
+  game.data.@score@ = 0
+  game.data.@time@ = 45
+  me.camera_show(100)
+  me.go(0, -60)
+  me.send("[[count|contar|contar]]")
+  loop {
+    if me.head.seen {
+      me.head.go("mouth")
+      if me.head.level("open") > 35 or me.mouse_down {
+        me.wear("[[open|aberta|abierta]]")
+      } else {
+        me.wear("[[shut|fechada|cerrada]]")
+      }
+    } else {
+      me.go(me.mouse_x, me.mouse_y)
+      if me.mouse_down {
+        me.wear("[[open|aberta|abierta]]")
+      } else {
+        me.wear("[[shut|fechada|cerrada]]")
+      }
+    }
+    await me.frame()
+  }
+})
+actor.on_message("[[count|contar|contar]]", async fn(me) {
+  while game.data.@time@ > 0 {
+    await me.wait(1)
+    game.data.@time@ -= 1
+  }
+  me.play("~tada")
+  await me.say_for("[[Points:|Pontos:|Puntos:]] " + game.data.@score@, 3)
+  await me.stop("all")
+})
+"""},
+      {key: "food", name: ["food", "comida", "comida"], looks: [berry, cake, boot], names: [["strawberry", "morango", "fresa"], ["cake", "bolo", "pastel"], ["boot", "bota", "bota"]], x: 0, y: 140, sounds: ["gem", "hit"], code: r"""
+actor.on_flag(async fn(me) {
+  me.hide()
+  await me.wait(1.5)
+  while game.data.@time@ > 0 {
+    me.copy("me")
+    await me.wait(1.1)
+  }
+})
+actor.on_copy(async fn(me) {
+  me.wear(random.int(1, 3))
+  me.go(random.int(-190, 190), 200)
+  me.show()
+  while me.y > -200 {
+    me.y -= 3
+    me.turn(2)
+    if me.touching("#mouth") and me.of("costume_name", "#mouth") == "[[open|aberta|abierta]]" {
+      if me.costume == 3 {
+        game.data.@score@ -= 2
+        me.play("~hit")
+      } else {
+        game.data.@score@ += 1
+        me.play("~gem")
+      }
+      await me.vanish()
+    }
+  }
+  await me.vanish()
+})
+"""},
+    ]},
+]

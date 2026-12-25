@@ -126,6 +126,28 @@ pub class Mind {
     } }
     return hits > max(1, all * 0.12)
   }
+  # To where the movement goes, in degrees of the stage: 0 up, 90 right. e: only in this box
+  fn way_of(e) {
+    self.want("camera")
+    if self.small == nil or self.before == nil { return 0 }
+    let g = self.game
+    let k = max(g.w / 320, g.h / 240)
+    let box = e == nil ? [1, 1, 62, 46] : [clamp(floor((e.l / (320 * k) + 0.5) * 64), 1, 62), clamp(floor((0.5 - e.t / (240 * k)) * 48), 1, 46), clamp(floor((e.r / (320 * k) + 0.5) * 64), 1, 62), clamp(floor((0.5 - e.b / (240 * k)) * 48), 1, 46)]
+    let [a, b] = [self.before.gray, self.small.gray]
+    # how the light changed, compared with the slope of the light (Lucas and Kanade)
+    var [xx, xy, yy, xt, yt] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    for y in box[1]..=box[3] { for x in box[0]..=box[2] {
+      let i = y * 64 + x
+      let [dx, dy, dt] = [(b[i + 1] - b[i - 1] + a[i + 1] - a[i - 1]) / 4, (b[i + 64] - b[i - 64] + a[i + 64] - a[i - 64]) / 4, b[i] - a[i]]
+      xx += dx * dx; xy += dx * dy; yy += dy * dy; xt += dx * dt; yt += dy * dt
+    } }
+    let all = xx * yy - xy * xy
+    if Math.abs(all) < 1e-7 { return self.last_way ?? 0 }
+    let u = (xy * yt - yy * xt) / all
+    let v = (xy * xt - xx * yt) / all
+    if Math.hypot(u, v) > 0.05 { self.last_way = round(Math.atan2(u, 0 - v) * 180 / Math.PI) }
+    return self.last_way ?? 0
+  }
   fn color(c, what) {
     self.want("camera")
     if self.eye == nil { return 0 }

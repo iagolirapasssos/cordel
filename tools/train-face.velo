@@ -1,0 +1,157 @@
+# Trains the face finder of src/ai/people.velo and writes src/ai/face_weights.velo.
+#   velo run tools/train-face.velo examples.json
+# examples.json: {faces: [base64 of 25 x 25 gray points], other: [the same, without faces], pictures: [{w, h, d}, ...]}
+# The pictures have no faces: the program looks for its own mistakes in them, and learns with each one.
+# The weights of this repository were made with 100 faces and 98 other pieces of the lfw_subset of
+# scikit-image, their mirror images, and pictures of things.
+use fs
+use json
+use "../src/ai/people" { cells_of, faces, CELL, SIDE }
+
+let N = SIDE * SIDE * 9
+let points = t => { let raw = globalThis.atob(t); let out = new globalThis.Float32Array(raw.length); for i in 0..raw.length { out[i] = raw.charCodeAt(i) }; return out }
+var seed = 7
+fn roll() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+# a face, a little moved, bigger or smaller, mirrored, with another light: 24 x 24 points
+fn piece(g, side, dx, dy, k, flip, light, noise, turn = 0, tall = 1) {
+  let [ct, st] = [Math.cos(turn), Math.sin(turn)]
+  let out = new globalThis.Float32Array(24 * 24)
+  for y in 0..24 { for x in 0..24 {
+    let q = flip ? 23 - x : x
+    let [px, py] = [(q + 0.5 - 12) * k, (y + 0.5 - 12) * k * tall]
+    let fx = clamp(px * ct - py * st + side / 2 + dx - 0.5, 0, side - 1.001)
+    let fy = clamp(px * st + py * ct + side / 2 + dy - 0.5, 0, side - 1.001)
+    let [i, j] = [floor(fx), floor(fy)]
+    let [u, v] = [fx - i, fy - j]
+    let s = (g[j * side + i] * (1 - u) + g[j * side + i + 1] * u) * (1 - v) + (g[(j + 1) * side + i] * (1 - u) + g[(j + 1) * side + i + 1] * u) * v
+    out[y * 24 + x] = clamp((s - 128) * light[0] + 128 + light[1] + (roll() - 0.5) * noise, 0, 255)
+  } }
+  return out
+}
+let look = p => cells_of(p, 24, 24).v
+
+let data = json.parse(fs.read(argv[0]))
+let yes = []
+let no = []
+let test_yes = []
+let test_no = []
+data.faces.forEach((t, n) => {
+  let g = points(t)
+  let last = n % 5 == 0 and argv.includes("test")
+  for i in 0..(last ? 2 : 34) {
+    let v = look(piece(g, 25, (roll() - 0.5) * (last ? 0 : 2.6), (roll() - 0.5) * (last ? 0 : 2.6), 1.0 + (roll() - 0.5) * (last ? 0 : 0.18), i % 2 == 1, [0.6 + roll() * 0.7, (roll() - 0.5) * 40], roll() * 14, last ? 0 : (roll() - 0.5) * 0.62, last ? 1 : 0.92 + roll() * 0.2))
+    if last { test_yes.push(v) } else { yes.push(v) }
+  }
+})
+data.other.forEach((t, n) => { let g = points(t); for i in 0..4 { let v = look(piece(g, 25, 0, 0, 1, i % 2 == 1, [1, 0], 2)); if n % 5 == 0 and argv.includes("test") { test_no.push(v) } else { no.push(v) } } })
+let pictures = data.pictures.map(p => ({w: p.w, h: p.h, g: points(p.d)}))
+# faces that are far from the middle are mistakes too
+for t in data.faces { let g = points(t); for d in [[9, 0], [-9, 0], [0, 9], [0, -9], [7, 7], [-7, -7]] { no.push(look(piece(g, 25, d[0], d[1], 1, false, [1, 0], 4))) }; no.push(look(piece(g, 25, 0, 0, 0.45, false, [1, 0], 4)), look(piece(g, 25, 0, -5, 0.5, true, [1, 0], 4))) }
+for p in pictures { let c = cells_of(p.g, p.w, p.h); for i in 0..60 { let x = floor(roll() * (c.cw - SIDE)); let y = floor(roll() * (c.ch - SIDE)); if x < 0 or y < 0 { continue }; no.push(cut(c, x, y)) } }
+fn cut(c, x, y) { let out = new globalThis.Float32Array(N); for j in 0..SIDE { for i in 0..SIDE * 9 { out[j * SIDE * 9 + i] = c.v[((y + j) * c.cw + x) * 9 + i] } }; return out }
+
+let w = new globalThis.Float32Array(N)
+var bias = 0.0
+fn train(rounds: int) {
+  let all = [...yes.map(v => [v, 1]), ...no.map(v => [v, -1])]
+  let heavy = no.length / yes.length
+  let slow = new globalThis.Float32Array(N)
+  var b2 = 0.0
+  var t = 0
+  for r in 0..rounds {
+    for i in 0..all.length { let j = floor(roll() * all.length); let q = all[i]; all[i] = all[j]; all[j] = q }
+    let rate: float = 0.06 / (1 + r * 0.35)
+    for q in all {
+      let v = q[0]
+      let y: float = q[1]
+      var s: float = bias
+      for i in 0..N { let a: float = v[i]; let b: float = w[i]; s += a * b }
+      # logistic loss: how wrong it is
+      let g: float = y / (1 + Math.exp(y * s)) * (y > 0 ? Math.min(6.0, heavy) : 1.0) * rate
+      let keep: float = 1 - rate * 0.0006
+      for i in 0..N { let a: float = v[i]; let b: float = w[i]; w[i] = b * keep + a * g }
+      bias += g
+    }
+  }
+}
+let score = v => { var s = bias; for i in 0..N { s += v[i] * w[i] }; return s }
+for turn in 0..6 {
+  train(turn == 5 ? 30 : 14)
+  var more = 0
+  if turn < 5 { for p in pictures {
+    let hits = faces(p.g, p.w, p.h, {weights: w, bias: bias, least: -1.0, close: -99, second: v => score(v)}).slice(0, 60)
+    # the mistakes, cut again from the picture in their size
+    for f in hits { let side = f.size; let k = side / 24; let out = new globalThis.Float32Array(24 * 24); for y in 0..24 { for x in 0..24 { let [i, j] = [clamp(floor(f.x + (x - 11.5) * k), 0, p.w - 1), clamp(floor(f.y + (y - 11.5) * k), 0, p.h - 1)]; out[y * 24 + x] = p.g[j * p.w + i] } }; no.push(look(out)); more += 1 }
+  } }
+  let wrong = [yes.filter(v => score(v) < 0).length, no.filter(v => score(v) > 0).length]
+  print("turn {turn}: {yes.length} faces, {no.length} others, wrong {wrong[0]} and {wrong[1]}, {more} new mistakes; test {test_yes.filter(v => score(v) > 0).length}/{test_yes.length} and {test_no.filter(v => score(v) > 0).length}/{test_no.length}")
+}
+
+# ---------- the second look: a small network that only sees what the first one liked ----------
+let H = 20
+let a1 = new globalThis.Float32Array(N * H)
+let b1 = new globalThis.Float32Array(H)
+let a2 = new globalThis.Float32Array(H)
+var c2 = 0.0
+for i in 0..N * H { a1[i] = (roll() - 0.5) * 0.35 }
+for i in 0..H { a2[i] = (roll() - 0.5) * 0.8 }
+let deep = v => { var s = c2; for h in 0..H { var q = b1[h]; for i in 0..N { q += v[i] * a1[h * N + i] }; s += Math.tanh(q) * a2[h] }; return s }
+fn teach(list, rounds: int, rate0: float) {
+  let yes_n = list.filter(q => q[1] > 0).length
+  let heavy: float = Math.min(8.0, (list.length - yes_n) / yes_n)
+  let out = new globalThis.Float32Array(H)
+  for r in 0..rounds {
+    for i in 0..list.length { let j = floor(roll() * list.length); let q = list[i]; list[i] = list[j]; list[j] = q }
+    let rate: float = rate0 / (1 + r * 0.25)
+    for q in list {
+      let v = q[0]
+      let y: float = q[1]
+      var s: float = c2
+      for h in 0..H {
+        var z: float = b1[h]
+        let from: int = h * N
+        for i in 0..N { let a: float = v[i]; let b: float = a1[from + i]; z += a * b }
+        let o: float = Math.tanh(z)
+        out[h] = o
+        let k: float = a2[h]
+        s += o * k
+      }
+      let g: float = y / (1 + Math.exp(y * s)) * (y > 0 ? heavy : 1.0) * rate
+      if g < 0.00002 and g > -0.00002 { continue }
+      for h in 0..H {
+        let o: float = out[h]
+        let k: float = a2[h]
+        let d: float = g * k * (1 - o * o)
+        a2[h] = k * (1 - rate * 0.0008) + g * o
+        let from: int = h * N
+        for i in 0..N { let a: float = v[i]; let b: float = a1[from + i]; a1[from + i] = b * (1 - rate * 0.0008) + a * d }
+        let e: float = b1[h]
+        b1[h] = e + d
+      }
+      c2 += g
+    }
+  }
+}
+let picks = [...no.filter(v => score(v) > -2.5)]
+for turn in 0..6 {
+  teach([...yes.map(v => [v, 1]), ...picks.map(v => [v, -1])], turn == 5 ? 30 : 10, 0.02)
+  var more = 0
+  if turn < 5 { for p in pictures { for f in faces(p.g, p.w, p.h, {weights: w, bias: bias, least: -0.5, second: deep, close: -1.5, every: true}).slice(0, 80) { picks.push(f.v); more += 1 } } }
+  print("second {turn}: {picks.length} others, wrong {yes.filter(v => deep(v) < 0).length} and {picks.filter(v => deep(v) > 0).length}, {more} new; test {test_yes.filter(v => deep(v) > 0).length}/{test_yes.length} and {test_no.filter(v => score(v) > 0 and deep(v) > 0).length}/{test_no.length}")
+}
+# small whole numbers in a text: two letters for each weight would be exact, one is enough
+let pack = l => {
+  let top = Math.max(...[...l].map(Math.abs))
+  let raw = [...l].map(v => String.fromCharCode(round(v / top * 120) + 128)).join("")
+  return "unpack({JSON.stringify(globalThis.btoa(raw))}, {round(top / 120, 7)})"
+}
+fs.write("src/ai/face_weights.velo", """# Written by tools/train-face.velo: what the face finder learned.
+let unpack = (text, k) => \{ let raw = globalThis.atob(text); let out = new globalThis.Float32Array(raw.length); for i in 0..raw.length \{ out[i] = (raw.charCodeAt(i) - 128) * k \}; return out \}
+pub let WEIGHTS = {pack(w)}
+pub let BIAS = {round(bias, 4)}
+pub let FIRST = {pack(a1)}
+pub let FIRST_BIAS = {pack(b1)}
+pub let SECOND = {pack(a2)}
+pub let SECOND_BIAS = {round(c2, 4)}
+""")
+print("bias {round(bias, 3)}")

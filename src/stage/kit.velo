@@ -13,6 +13,7 @@ use "./menus" { item_name }
 use "./kit_ai" { AI_EXTENSIONS, ai_blocks }
 use "./kit_deep" { DEEP_EXTENSIONS, deep_blocks }
 use "./kit_flat" { FLAT_EXTENSIONS, flat_blocks }
+use "./kit_body" { BODY_EXTENSIONS, body_blocks }
 
 # The extra drawers that people turn on when they need them.
 # the drawers that have an editor of their own
@@ -30,6 +31,7 @@ pub let EXTENSIONS = [
   {id: "memory", icon: "save", color: "#8a6d1f", label: t("Memory", "Memória", "Memoria"), about: t("Keep records and progress for the next time somebody plays.", "Guarda recordes e progresso para a próxima vez que alguém jogar.", "Guarda récords y progreso para la próxima vez que alguien juegue.")},
   ...FLAT_EXTENSIONS,
   ...AI_EXTENSIONS,
+  ...BODY_EXTENSIONS,
   ...DEEP_EXTENSIONS,
 ]
 
@@ -357,6 +359,7 @@ pub fn stage_kit(ctx) {
 
   ai_blocks({step: step, value: value, menu: menu, project: project, only: only})
   flat_blocks({step: step, value: value, hat: hat, menu: menu, project: project, only: only})
+  body_blocks({step: step, value: value, hat: hat, menu: menu, project: project, only: only})
   deep_blocks({step: step, value: value, hat: hat, menu: menu, project: project, only: only})
 
   let order = ["start", "app", "move", "looks", "sound", "time", "copies", "decide", "repeat", "sense", "number", "text", "data", "list", "mine", "code", ...EXTENSIONS.map(x => x.id)]

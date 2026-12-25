@@ -1,0 +1,104 @@
+# The drawers that see people: outlines, hands, face, who is it. And the voice that speaks and listens.
+use "./kit_tools" { T, extension, tools }
+
+pub let BODY_EXTENSIONS = [
+  extension("line", "gesture_select", "#0f766e", "Outlines|Contornos|Contornos", "Finds the shape of what the camera sees: by its edges, light, color or movement. Draws it, counts and touches.|Acha a forma do que a câmera vê: pelas bordas, luz, cor ou movimento. Desenha, conta e encosta.|Encuentra la forma de lo que ve la cámara: por bordes, luz, color o movimiento. Dibuja, cuenta y toca.", {ai: true}),
+  extension("palm", "pan_tool", "#c2410c", "Hands|Mãos|Manos", "Play with your hands: fingers, 21 points and eight gestures.|Jogue com as mãos: dedos, 21 pontos e oito gestos.|Juega con las manos: dedos, 21 puntos y ocho gestos.", {ai: true}),
+  extension("head", "face", "#a21caf", "Face|Rosto|Rostro", "Follow the eyes, the nose and the mouth. Smile, blink and open your mouth to play.|Siga os olhos, o nariz e a boca. Sorria, pisque e abra a boca para jogar.|Sigue los ojos, la nariz y la boca. Sonríe, parpadea y abre la boca para jugar.", {ai: true}),
+  extension("who", "badge", "#4338ca", "Who is it?|Quem é?|¿Quién es?", "Learns faces, eyes and voices and says whose they are. For games: it can be wrong, so never use it to protect something.|Aprende rostos, olhos e vozes e diz de quem são. Para jogos: pode errar, então nunca use para proteger algo.|Aprende rostros, ojos y voces y dice de quién son. Para juegos: puede fallar, no lo uses para proteger algo.", {ai: true}),
+]
+# What each event is called in blocks: [beginning, block, the fields between ":"]
+pub let BODY_EVENTS = [["line", "line.when", nil], ["palm:", "palm.when", "g"], ["face:seen", "head.when_seen", nil], ["face:", "head.when", ["w", "n"]], ["who:", "who.when", ["w", "n"]], ["word:", "voice.when", "x"]]
+
+pub fn body_blocks(k) {
+  let {at, go, get, when, pick, ask, num, txt, any, col, on, tip} = tools(k)
+  let only = k.only
+
+  # ==================== outlines ====================
+  at("line")
+  let modes = "edges=its edges|as bordas|los bordes;light=what is light|o que é claro|lo que es claro;dark=what is dark|o que é escuro|lo que es oscuro;move=what moves|o que se mexe|lo que se mueve"
+  go("look", "find outlines by [w]|achar contornos por [w]|encontrar contornos por [w]", {w: pick("edges", modes)}, "me.line.look(\"$w\")", tip("The camera has to see something different from what is behind it.|A câmera precisa ver algo diferente do que está atrás.|La cámara tiene que ver algo distinto de lo que está detrás.", {look: {icon: "gesture_select"}}))
+  go("color", "find outlines of the color (c)|achar contornos da cor (c)|encontrar contornos del color (c)", {c: col("#e5484d")}, "me.line.look(\"color\", $~c)")
+  go("stop", "stop finding outlines|parar de achar contornos|dejar de encontrar contornos", {}, "me.line.stop()")
+  go("style", "outline [s], (n) thick, color (c)|contorno [s], espessura (n), cor (c)|contorno [s], grosor (n), color (c)", {s: pick("solid", "solid=solid|contínuo|continuo;dash=dashed|tracejado|a rayas;dots=dotted|pontilhado|punteado;glow=glowing|brilhante|brillante;fill=filled|preenchido|relleno;rainbow=of many colors|colorido|de colores"), n: num(3), c: col("#22c55e")}, "me.line.style(\"$s\", $~n, $~c)")
+  go("fine", "see (n) % of the details|enxergar (n) % dos detalhes|ver (n) % de los detalles", {n: num(50)}, "me.line.fine($~n)")
+  go("show", "show the outlines [on]|mostrar os contornos [on]|mostrar los contornos [on]", {on: on()}, "me.line.show($on)")
+  go("stamp", "stamp the outlines on the scene|carimbar os contornos no cenário|estampar los contornos en la escena", {}, "me.line.stamp()", tip("They stay there until you clear the drawing.|Eles ficam lá até você apagar o desenho.|Se quedan ahí hasta que borres el dibujo."))
+  when("when", "when something shows up in the camera|quando algo aparecer na câmera|cuando algo aparezca en la cámara", {}, "center_focus_strong", "line", [])
+  get("count", "number", "outlines in the camera|contornos na câmera|contornos en la cámara", {}, "me.line.count")
+  get("info", "number", "[w] of the outline (n)|[w] do contorno (n)|[w] del contorno (n)", {w: pick("x", "x=x|x|x;y=y|y|y;width=width|largura|ancho;height=height|altura|alto;area=size (%)|tamanho (%)|tamaño (%)"), n: num(1)}, "me.line.info(\"$w\", $~n)", tip("1 is the biggest one.|1 é o maior.|1 es el más grande."))
+  get("touching", "bool", "is an outline touching me?|um contorno está encostando em mim?|¿un contorno me toca?", {}, "me.line.touching", only)
+
+  # ==================== hands ====================
+  at("palm")
+  let gestures = "open=an open hand|a mão aberta|la mano abierta;fist=a fist|a mão fechada|el puño;point=pointing|apontar|señalar;victory=victory|vitória|victoria;three=three fingers|três dedos|tres dedos;love=I love you|eu te amo|te amo;thumb_up=thumb up|joinha|pulgar arriba;thumb_down=thumb down|joinha para baixo|pulgar abajo;gun=thumb and pointer|polegar e indicador|pulgar e índice;call=call me|me liga|llámame"
+  let points = "index=tip of the pointer|ponta do indicador|punta del índice;thumb=tip of the thumb|ponta do polegar|punta del pulgar;middle=tip of the middle finger|ponta do dedo do meio|punta del medio;ring=tip of the ring finger|ponta do anelar|punta del anular;little=tip of the little finger|ponta do mindinho|punta del meñique;palm=middle of the hand|meio da mão|centro de la mano;wrist=wrist|pulso|muñeca"
+  let fingers = "thumb=thumb|polegar|pulgar;index=pointer|indicador|índice;middle=middle finger|dedo do meio|dedo medio;ring=ring finger|anelar|anular;little=little finger|mindinho|meñique"
+  let hand = {h: num(1)}
+  let which = "1 is the biggest hand.|1 é a mão maior.|1 es la mano más grande."
+  when("when", "when a hand does [g]|quando uma mão fizer [g]|cuando una mano haga [g]", {g: pick("open", gestures + ";any=any gesture|qualquer gesto|cualquier gesto")}, "waving_hand", "palm:", ["g"])
+  go("show", "show the points of the hands [on]|mostrar os pontos das mãos [on]|mostrar los puntos de las manos [on]", {on: on()}, "me.palm.show($on)", {look: {icon: "pan_tool"}})
+  go("learn", "learn the color of the hand in the middle of the camera|aprender a cor da mão no meio da câmera|aprender el color de la mano en el centro de la cámara", {}, "me.palm.learn_color()", tip("Use it when the hands are not found: put one hand in the middle of the camera and run it.|Use quando as mãos não forem achadas: ponha uma mão no meio da câmera e execute.|Úsalo si no encuentra las manos: pon una mano en el centro de la cámara y ejecútalo."))
+  go("on", "look for hands [on]|procurar mãos [on]|buscar manos [on]", {on: on()}, "me.palm.on($on)")
+  get("does", "bool", "is a hand doing [g]?|uma mão está fazendo [g]?|¿una mano hace [g]?", {g: pick("open", gestures)}, "me.palm.does(\"$g\")")
+  get("gesture", "text", "gesture of the hand (h)|gesto da mão (h)|gesto de la mano (h)", hand, "me.palm.gesture($~h)", tip("Gives one of these: none, open, fist, point, victory, three, love, thumb_up, thumb_down, gun, call.|Dá uma destas: none (nada), open (aberta), fist (fechada), point (apontar), victory (vitória), three (três), love (eu te amo), thumb_up (joinha), thumb_down (joinha para baixo), gun (polegar e indicador), call (me liga).|Da una de estas: none, open, fist, point, victory, three, love, thumb_up, thumb_down, gun, call."))
+  get("seen", "bool", "is the hand (h) in the camera?|a mão (h) está na câmera?|¿la mano (h) está en la cámara?", hand, "me.palm.seen($~h)", tip(which))
+  get("count", "number", "hands in the camera|mãos na câmera|manos en la cámara", {}, "me.palm.count")
+  go("go", "go to the [p] of the hand (h)|ir para [p] da mão (h)|ir a [p] de la mano (h)", {p: pick("index", points), ...hand}, "me.palm.go(\"$p\", $~h)", only)
+  get("spot", "number", "[a] of the [p] of the hand (h)|[a] de [p] da mão (h)|[a] de [p] de la mano (h)", {a: pick("x", "x=x|x|x;y=y|y|y"), p: pick("index", points), ...hand}, "me.palm.spot(\"$a\", \"$p\", $~h)", {label: T("a point of the hand|um ponto da mão|un punto de la mano")})
+  get("fingers", "number", "raised fingers of the hand (h)|dedos levantados da mão (h)|dedos levantados de la mano (h)", hand, "me.palm.fingers($~h)")
+  get("up", "bool", "is the [f] of the hand (h) raised?|o [f] da mão (h) está levantado?|¿el [f] de la mano (h) está levantado?", {f: pick("index", fingers), ...hand}, "me.palm.up(\"$f\", $~h)")
+  get("gap", "number", "distance from the [p] to the [q] of the hand (h)|distância de [p] até [q] da mão (h)|distancia de [p] a [q] de la mano (h)", {p: pick("index", points), q: pick("thumb", points), ...hand}, "me.palm.gap(\"$p\", \"$q\", $~h)", tip("Small when you pinch: good to hold things.|Pequena quando você faz uma pinça: boa para segurar coisas.|Pequeña cuando pellizcas: buena para agarrar cosas."))
+  get("side", "text", "which hand is the hand (h)?|qual mão é a mão (h)?|¿qué mano es la mano (h)?", hand, "me.palm.side($~h)", tip("Gives left or right, when the thumb shows and the palm looks at the camera.|Dá left (esquerda) ou right (direita), quando o polegar aparece e a palma está para a câmera.|Da left o right, cuando se ve el pulgar y la palma mira a la cámara."))
+
+  # ==================== face ====================
+  at("head")
+  let parts = "nose=nose|nariz|nariz;left_eye=eye on the left|olho da esquerda|ojo de la izquierda;right_eye=eye on the right|olho da direita|ojo de la derecha;mouth=mouth|boca|boca;forehead=forehead|testa|frente;chin=chin|queixo|barbilla;left_ear=ear on the left|orelha da esquerda|oreja de la izquierda;right_ear=ear on the right|orelha da direita|oreja de la derecha;center=middle of the face|meio do rosto|centro del rostro"
+  let levels = "smile=smile|sorriso|sonrisa;open=open mouth|boca aberta|boca abierta;blink=closed eyes|olhos fechados|ojos cerrados;left_blink=blink on the left|piscada da esquerda|guiño de la izquierda;right_blink=blink on the right|piscada da direita|guiño de la derecha;brows=raised eyebrows|sobrancelhas levantadas|cejas levantadas;kiss=kiss|biquinho|beso"
+  when("when_seen", "when a face shows up|quando um rosto aparecer|cuando aparezca un rostro", {}, "face", "face:seen", [])
+  when("when", "when the [w] is above [n]|quando [w] passar de [n]|cuando [w] pase de [n]", {w: pick("smile", levels), n: {field: "number", value: 50, min: 0, max: 100}}, "sentiment_satisfied", "face:", ["w", "n"], tip("From 0 to 100.|De 0 a 100.|De 0 a 100."))
+  go("show", "show the points of the face [on]|mostrar os pontos do rosto [on]|mostrar los puntos del rostro [on]", {on: on()}, "me.head.show($on)", {look: {icon: "face"}})
+  go("rest", "this is my face when I do nothing|este é meu rosto sem fazer nada|este es mi rostro sin hacer nada", {}, "me.head.rest()", tip("The smile, the blink and the others are measured from here. Look at the camera, with a calm face.|O sorriso, a piscada e os outros são medidos a partir daqui. Olhe para a câmera, com o rosto calmo.|La sonrisa, el guiño y los demás se miden desde aquí. Mira a la cámara, con el rostro tranquilo."))
+  go("on", "look for a face [on]|procurar um rosto [on]|buscar un rostro [on]", {on: on()}, "me.head.on($on)")
+  get("seen", "bool", "is there a face in the camera?|tem um rosto na câmera?|¿hay un rostro en la cámara?", {}, "me.head.seen")
+  go("go", "go to the [p] of the face|ir para [p] do rosto|ir a [p] del rostro", {p: pick("nose", parts)}, "me.head.go(\"$p\")", only)
+  get("spot", "number", "[a] of the [p] of the face|[a] de [p] do rosto|[a] de [p] del rostro", {a: pick("x", "x=x|x|x;y=y|y|y"), p: pick("nose", parts)}, "me.head.spot(\"$a\", \"$p\")", {label: T("a point of the face|um ponto do rosto|un punto del rostro")})
+  get("level", "number", "how much [w] (0 to 100)|quanto de [w] (0 a 100)|cuánto de [w] (0 a 100)", {w: pick("smile", levels)}, "me.head.level(\"$w\")")
+  get("tilt", "number", "tilt of the head|inclinação da cabeça|inclinación de la cabeza", {}, "me.head.tilt", tip("In degrees: 0 is straight, positive leans to the right.|Em graus: 0 é reto, positivo inclina para a direita.|En grados: 0 es recto, positivo se inclina a la derecha."))
+  get("width", "number", "width of the face|largura do rosto|ancho del rostro", {}, "me.head.width", tip("It grows when the person comes closer.|Cresce quando a pessoa chega perto.|Crece cuando la persona se acerca."))
+
+  # ==================== who is it ====================
+  at("who")
+  let what = pick("face", "face=face|rosto|rostro;eyes=eyes|olhos|ojos;voice=voice|voz|voz")
+  let every = pick("all", "all=everything|tudo|todo;face=faces|rostos|rostros;eyes=eyes|olhos|ojos;voice=voices|vozes|voces")
+  let name = txt("Ana")
+  go("learn", "learn that this [w] belongs to (n)|aprender que este(a) [w] é de (n)|aprender que este(a) [w] es de (n)", {w: what, n: name}, "await me.people.learn(\"$w\", $~n)", tip("Look at the camera for a moment, or speak for two seconds. Two or three times, in different ways, is better.|Olhe para a câmera por um momento, ou fale por dois segundos. Duas ou três vezes, de jeitos diferentes, fica melhor.|Mira a la cámara un momento, o habla dos segundos. Dos o tres veces, de formas distintas, es mejor.", {look: {icon: "badge"}}))
+  when("when", "when the [w] is of [n]|quando o(a) [w] for de [n]|cuando el/la [w] sea de [n]", {w: what, n: {field: "text", value: "Ana"}}, "how_to_reg", "who:", ["w", "n"])
+  get("is", "bool", "is this [w] of (n)?|este(a) [w] é de (n)?|¿este(a) [w] es de (n)?", {w: what, n: name}, "me.people.is_of(\"$w\", $~n)")
+  get("whose", "text", "whose [w] is it?|de quem é este(a) [w]?|¿de quién es este(a) [w]?", {w: what}, "me.people.whose(\"$w\")", tip("Empty when it does not know.|Vazio quando não sabe.|Vacío cuando no sabe."))
+  get("like", "number", "how much this [w] looks like (n) (0 to 100)|quanto este(a) [w] se parece com (n) (0 a 100)|cuánto se parece este(a) [w] a (n) (0 a 100)", {w: what, n: name}, "me.people.like(\"$w\", $~n)")
+  go("least", "ask for at least (n) of likeness|exigir pelo menos (n) de semelhança|exigir al menos (n) de semejanza", {n: num(55)}, "me.people.least($~n)", tip("Higher makes fewer mistakes, but it knows the person less times.|Mais alto erra menos, mas reconhece menos vezes.|Más alto falla menos, pero reconoce menos veces."))
+  get("count", "number", "people with [w] learned|pessoas com [w] aprendido(a)|personas con [w] aprendido(a)", {w: what}, "me.people.count(\"$w\")")
+  go("keep", "keep the people for the next time, in this device|guardar as pessoas para a próxima vez, neste aparelho|guardar las personas para la próxima vez, en este aparato", {}, "me.people.keep()", tip("Only numbers are kept, never the photo. Ask the person first.|Só números são guardados, nunca a foto. Peça permissão à pessoa antes.|Solo se guardan números, nunca la foto. Pide permiso a la persona antes."))
+  go("forget", "forget [w] of everybody|esquecer [w] de todos|olvidar [w] de todos", {w: every}, "me.people.forget(\"$w\")")
+
+  # ==================== voice (in the drawer that already existed) ====================
+  at("voice", "Speak|Falar|Hablar")
+  go("say", "speak (text) and go on|falar (text) e continuar|hablar (text) y seguir", {text: txt("Let's play!|Vamos jogar!|¡Vamos a jugar!")}, "me.voice.say($~text)")
+  go("tone", "speak with a [v] voice|falar com voz [v]|hablar con voz [v]", {v: pick("normal", "normal=normal|normal|normal;high=high|aguda|aguda;low=low|grave|grave;fast=fast|rápida|rápida;slow=slow|lenta|lenta;robot=robot|de robô|de robot;squirrel=squirrel|de esquilo|de ardilla")}, "me.voice.tone(\"$v\")")
+  go("change", "[w] of the voice: (n) %|[w] da voz: (n) %|[w] de la voz: (n) %", {w: pick("pitch", "pitch=height|altura|altura;rate=speed|velocidade|velocidad"), n: num(100)}, "me.voice.change(\"$w\", $~n)")
+  go("hush", "stop speaking|parar de falar|dejar de hablar", {}, "me.voice.hush()")
+  at("voice", "Listen|Ouvir|Escuchar")
+  let net = "The browser understands the words with its own service: some browsers send the voice to the internet, and some do not have it.|O navegador entende as palavras com o serviço dele: alguns mandam a voz para a internet, e alguns não têm isso.|El navegador entiende las palabras con su propio servicio: algunos envían la voz a internet, y otros no lo tienen."
+  go("listen", "listen and wait|ouvir e esperar|escuchar y esperar", {}, "await me.voice.listen()", tip(net))
+  get("heard", "text", "what I heard|o que eu ouvi|lo que escuché", {}, "me.voice.heard")
+  when("when", "when I hear [x]|quando eu ouvir [x]|cuando escuche [x]", {x: {field: "text", value: T("jump|pular|saltar")}}, "mic", "word:", ["x"], tip(net))
+  go("always", "keep listening [on]|continuar ouvindo [on]|seguir escuchando [on]", {on: on()}, "me.voice.always($on)")
+  get("can", "bool", "can this browser understand words?|este navegador entende palavras?|¿este navegador entiende palabras?", {}, "me.voice.can")
+
+  # ==================== more for the camera that sees ====================
+  at("see")
+  go("map", "show what moves in the camera [on]|mostrar o que se mexe na câmera [on]|mostrar lo que se mueve en la cámara [on]", {on: on()}, "me.show_movement($on)")
+  get("way", "number", "direction of the movement in the camera|direção do movimento na câmera|dirección del movimiento en la cámara", {}, "me.moved_way()", tip("0 is up, 90 is right.|0 é para cima, 90 é para a direita.|0 es arriba, 90 es a la derecha."))
+  get("over", "number", "direction of the movement over me|direção do movimento sobre mim|dirección del movimiento sobre mí", {}, "me.moved_over()", only)
+}

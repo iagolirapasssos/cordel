@@ -442,6 +442,30 @@ check("3D: a world is changed in its room, a character becomes an actor, and bot
     test.equal(await page.evaluate("(p => [p.scenes[0].world.things.length, p.models.length, p.cities.length])(JSON.parse(JSON.stringify(studio.p)))"), [1, 2, 1])
   })
 })
+check("a hand in front of the camera plays rock, paper and scissors", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await until(page, "window.studio?.frame != null")
+    await page.evaluate("studio.open_example('rps'); studio.play()")
+    let game = page.frames().find(f => f.url().includes("player.html"))
+    await until(game, "window.stage?.game?.running && stage.game.extras?.body != null")
+    test.equal(await game.evaluate("""(() => \{
+      window.requestAnimationFrame = () => 0
+      const g = stage.game, c = document.createElement('canvas'); c.width = 320; c.height = 240
+      const x = c.getContext('2d'), out = []
+      const show = list => \{
+        for (let n = 0; n < 4; n++) \{
+          x.fillStyle = '#465a6e'; x.fillRect(0, 0, 320, 240); x.fillStyle = x.strokeStyle = '#cd9678'; x.lineCap = 'round'
+          x.beginPath(); x.ellipse(160, 135, 31, 34, 0, 0, 7); x.fill(); x.lineWidth = 38; x.beginPath(); x.moveTo(160, 155); x.lineTo(160, 300); x.stroke()
+          for (const [a, r] of list) \{ const q = a * Math.PI / 180; x.lineWidth = 14; x.beginPath(); x.moveTo(160, 135); x.lineTo(160 + Math.cos(q) * r, 135 + Math.sin(q) * r); x.stroke() \}
+          g.mind().got('eye', \{w: 320, h: 240, data: x.getImageData(0, 0, 320, 240).data\}); g.extras.body.tired = 0; g.step(1 / 30)
+        \}
+        out.push(g.extras.body.eyes.hands[0]?.steady)
+      \}
+      show([]); show([[-158, 62], [-114, 80], [-94, 86], [-75, 81], [-54, 68]]); show([[-114, 80], [-94, 86]])
+      return out
+    \})()"""), ["fist", "open", "victory"])
+  })
+})
 check("2D: a map is painted in its room, and the actors stand on it, take coins and find the way", async () => {
   await on_page("studio.html?lang=en", async page => {
     await until(page, "window.studio?.frame != null")

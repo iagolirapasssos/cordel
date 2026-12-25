@@ -1,0 +1,348 @@
+# Outlines, hands, faces, who is it and voices, on the stage. Everything is seen on this device: no picture leaves it.
+# me.line, me.palm, me.head, me.people and me.voice
+use "../ai/people" as people
+use "../ai/hearing" as hearing
+use "./senses" { EAR_RATE }
+
+let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
+let r1 = v => round(v, 1)
+let RING = {solid: [], dash: [12, 8], dots: [0.1, 9]}
+let BONES = [["wrist", "thumb_1", "thumb_2", "thumb_3", "thumb"], ["wrist", "index_1", "index_2", "index_3", "index"], ["middle_1", "middle_2", "middle_3", "middle"], ["ring_1", "ring_2", "ring_3", "ring"], ["wrist", "little_1", "little_2", "little_3", "little"], ["index_1", "middle_1", "ring_1", "little_1"]]
+
+pub class Body {
+  fn init(game) {
+    self.game = game
+    self.eyes = people.watcher()
+    self.on = {}                 # hands, face, line
+    self.last = nil              # the last picture that was looked at
+    self.show = {}               # what appears on the stage
+    self.line = {mode: "edges", color: "#e5484d", ink: "#22c55e", thick: 3, style: "solid", fine: 50, show: true, list: []}
+    self.state = {}              # events that are true now
+    self.known = {}              # {name: {face: [prints], eyes: [...], voice: [...]}}
+    self.least = 55
+    self.tired = 0
+    self.map = nil
+    let kept = game.kept("cordel.people")
+    if is_map(kept) { self.known = kept }
+  }
+  fn need(what) {
+    self.game.mind().want("camera")
+    if self.on[what] == nil { self.on[what] = true }
+  }
+  fn turn(what, on) {
+    if on { self.game.mind().want("camera") }
+    self.on[what] = on
+    if not on { if what == "hands" { self.eyes.hands = [] }; if what == "face" { self.eyes.face = nil }; if what == "line" { self.line.list = [] } }
+    self.game.dirty = true
+  }
+  fn scripts() = self.game.everyone().flatMap(a => a.role.scripts.filter(s => s.kind == "on").map(s => str(s.arg)))
+  fn step(dt) {
+    let m = self.game.mind()
+    if self.asked == nil {
+      self.asked = [...set(self.scripts())]
+      for s in self.asked {
+        if s.startsWith("palm:") { self.need("hands") }
+        if s.startsWith("face:") or s.startsWith("who:face") or s.startsWith("who:eyes") { self.need("face") }
+        if s.startsWith("who:voice") { m.want("mic") }
+        if s == "line" { self.need("line") }
+      }
+    }
+    let e = m.eye
+    if e != nil and not Object.is(e, self.last) and (self.on.hands == true or self.on.face == true or self.on.line == true) {
+      self.last = e
+      # a slow device looks at fewer pictures
+      if self.tired > 0 { self.tired -= 1 } else {
+        let t = performance.now()
+        if self.on.hands == true or self.on.face == true { self.eyes.look(e, {hands: self.on.hands == true, face: self.on.face == true}) }
+        if self.on.line == true { self.trace(e, m) }
+        let ms = performance.now() - t
+        self.tired = ms > 90 ? 3 : (ms > 45 ? 1 : 0)
+        self.game.dirty = true
+        self.tell()
+      }
+    }
+  }
+  fn trace(e, m) {
+    let l = self.line
+    let big = people.thin(e, 160, 120)
+    let gray = people.gray_of(big)
+    l.list = people.outlines(big, {mode: l.mode, hue: people.hue_of(...rgb(l.color))[0], fine: l.fine, gray: gray, before: l.before, least: l.mode == "move" ? 0.003 : 0.008})
+    l.before = gray
+  }
+  # events happen once, when they become true
+  fn tell() {
+    let g = self.game
+    for s in self.asked ?? [] {
+      let p = s.split(":")
+      var now = nil
+      if p[0] == "palm" { now = self.eyes.hands.some(h => (h.steady ?? h.gesture) == p[1]) or p[1] == "any" and self.eyes.hands.length > 0 }
+      if p[0] == "face" { now = p[1] == "seen" ? self.eyes.face != nil : self.level(p[1]) > num(p[2]) }
+      if p[0] == "who" and p[1] != "voice" { now = self.is_of(p[1], p.slice(2).join(":")) }
+      if p[0] == "line" { now = self.line.list.length > 0 }
+      if now == nil { continue }
+      if now and self.state[s] != true { g.tell(nil, s) }
+      self.state[s] = now
+    }
+  }
+  fn level(what) { let f = self.eyes.face; return f == nil ? 0 : f.level[what] ?? 0 }
+  # a point of the camera, on the stage
+  fn at(p) = self.game.mind().place(p[0] / (self.last?.w ?? 320), p[1] / (self.last?.h ?? 240))
+  fn hand(n) = self.eyes.hands.at(clamp(floor(num(n)), 1, 9) - 1)
+
+  # ---------- who is it ----------
+  fn sample(what) {
+    if what == "voice" { return self.voice_now() }
+    self.need("face")
+    if self.eyes.face == nil { return nil }
+    # the same face is not measured twice
+    let key = "at_" + what
+    if self[key] == nil or not Object.is(self[key][0], self.last) { self[key] = [self.last, self.eyes.print(what == "eyes")] }
+    return self[key][1]
+  }
+  fn voice_now() {
+    let m = self.game.mind()
+    m.want("mic")
+    if m.heard == nil { return nil }
+    if self.voice_of == nil or self.voice_of[0] != m.heard_at { self.voice_of = [m.heard_at, print_of(m.heard)] }
+    return self.voice_of[1]
+  }
+  fn learn(what, name) {
+    let x = self.sample(what)
+    if x == nil { return false }
+    let who = self.known[name] ?? {}
+    who[what] = [...(who[what] ?? []), x].slice(-8)
+    self.known[name] = who
+    return true
+  }
+  # how much it looks like this person, 0 to 100
+  fn like(what, name) {
+    let x = self.sample(what)
+    let list = self.known[name]?.[what] ?? []
+    if x == nil or list.length == 0 { return 0 }
+    return round(Math.max(...list.map(y => people.alike(x, y))) * 100)
+  }
+  fn whose(what) {
+    let names = keys(self.known).filter(n => (self.known[n][what] ?? []).length > 0)
+    let best = names.map(n => [n, self.like(what, n)]).sort((a, b) => b[1] - a[1]).at(0)
+    return best == nil or best[1] < self.least ? "" : best[0]
+  }
+  # it is this person when the person is the closest one, and close enough
+  fn is_of(what, name) = self.whose(what) == name
+
+  # ---------- on the stage ----------
+  fn front(c) {
+    let px = p => { let q = self.at(p); return [q[0], 0 - q[1]] }
+    let w = self.last?.w ?? 320
+    let h = self.last?.h ?? 240
+    c.save()
+    c.lineCap = "round"
+    c.lineJoin = "round"
+    if self.on.line == true and self.line.show { self.draw_lines(c) }
+    if self.show.hands == true { for a in self.eyes.hands {
+      for color, wide in {"#ffffff": 5, "#0ea5e9": 2.6} { c.strokeStyle = color; c.lineWidth = wide; for b in BONES { c.beginPath(); b.forEach((n, i) => { let q = px(a.points[n]); if i == 0 { c.moveTo(q[0], q[1]) } else { c.lineTo(q[0], q[1]) } }); c.stroke() } }
+      for n, p in a.points { let q = px(p); c.fillStyle = n.includes("_") ? "#ffffff" : "#f59e0b"; c.beginPath(); c.arc(q[0], q[1], n.includes("_") ? 2.2 : 4.4, 0, 7); c.fill() }
+    } }
+    let f = self.eyes.face
+    if self.show.face == true and f != nil {
+      let [a, b] = [px([f.x - f.size / 2, f.y - f.size / 2]), px([f.x + f.size / 2, f.y + f.size / 2])]
+      c.strokeStyle = "#22c55e"
+      c.lineWidth = 2.5
+      c.beginPath()
+      c.roundRect(a[0], a[1], b[0] - a[0], b[1] - a[1], 12)
+      c.stroke()
+      for n, p in f.points { let q = px(p); c.fillStyle = "#ffffff"; c.beginPath(); c.arc(q[0], q[1], 4.6, 0, 7); c.fill(); c.fillStyle = "#e5484d"; c.beginPath(); c.arc(q[0], q[1], 3, 0, 7); c.fill() }
+    }
+    c.restore()
+    if self.map == true { self.draw_moves(c) }
+  }
+  fn draw_lines(c) {
+    let l = self.line
+    c.save()
+    c.lineCap = "round"
+    c.lineJoin = "round"
+    c.lineWidth = l.thick
+    c.setLineDash(RING[l.style] ?? [])
+    c.strokeStyle = l.ink
+    if l.style == "glow" { c.shadowColor = l.ink; c.shadowBlur = 14 }
+    l.list.forEach((o, i) => {
+      if l.style == "rainbow" { c.strokeStyle = "hsl({(i * 67 + 10) % 360} 85% 55%)" }
+      c.beginPath()
+      o.points.forEach((p, k) => { let q = self.game.mind().place(p[0], p[1]); if k == 0 { c.moveTo(q[0], 0 - q[1]) } else { c.lineTo(q[0], 0 - q[1]) } })
+      c.closePath()
+      if l.style == "fill" { c.globalAlpha = 0.35; c.fillStyle = l.ink; c.fill(); c.globalAlpha = 1 }
+      c.stroke()
+    })
+    c.restore()
+  }
+  # squares over what moves
+  fn draw_moves(c) {
+    let m = self.game.mind()
+    m.want("camera")
+    if m.small == nil or m.before == nil { return nil }
+    c.save()
+    c.fillStyle = "#f59e0b"
+    let [a, b] = [m.place(0, 0), m.place(4 / 64, 4 / 48)]
+    for y in range(0, 48, 4) { for x in range(0, 64, 4) {
+      var s = 0.0
+      for j in 0..4 { for i in 0..4 { s += Math.abs(m.small.gray[(y + j) * 64 + x + i] - m.before.gray[(y + j) * 64 + x + i]) } }
+      let k = clamp((s / 16 - 0.03) * 7, 0, 1)
+      if k > 0.05 { let q = m.place(x / 64, y / 48); c.globalAlpha = k * 0.75; c.beginPath(); c.roundRect(q[0] + 1, 0 - q[1] + 1, b[0] - a[0] - 2, a[1] - b[1] - 2, 5); c.fill() }
+    } }
+    c.restore()
+    self.game.dirty = true
+  }
+}
+let rgb = c => { let h = str(c).replace("#", ""); let q = h.length == 3 ? h.split("").map(x => x + x).join("") : h; return [0, 2, 4].map(i => Number.parseInt(q.slice(i, i + 2), 16) || 0) }
+pub fn print_of(sound) {
+  let s = hearing.trim(sound, EAR_RATE)
+  if s.length < EAR_RATE * 0.25 { return nil }
+  let p = hearing.picture(s, EAR_RATE, 26)
+  return people.voice_print([...range(p.frames)].map(f => [...p.data.slice(f * 26, f * 26 + 26)].map(v => Math.exp(v * 0.35))))
+}
+pub let body_of = g => g.extra("body", () => Body(g))
+
+class Talk { fn init(me) { self.me = me; if me != nil { self.g = me.game; self.a = me.a; self.b = body_of(me.game) } } }
+
+# ---------- outlines: me.line ----------
+pub class LineTalk extends Talk {
+  fn look(mode, color = nil) { self.b.line.mode = str(mode); if color != nil { self.b.line.color = str(color) }; self.b.turn("line", true) }
+  fn stop() { self.b.turn("line", false) }
+  fn style(kind, thick, color) { let l = self.b.line; l.style = str(kind); l.thick = clamp(num(thick), 0.5, 60); l.ink = str(color) }
+  fn fine(n) { self.b.line.fine = clamp(num(n), 0, 100) }
+  fn show(on) { self.b.line.show = on == true }
+  # the outlines stay on the stage, like ink
+  fn stamp() { self.b.draw_lines(self.g.pen_canvas()) }
+  fn get_count() { self.b.need("line"); return self.b.line.list.length }
+  fn info(what, n) {
+    self.b.need("line")
+    let o = self.b.line.list.at(clamp(floor(num(n)), 1, 99) - 1)
+    if o == nil { return 0 }
+    let p = self.g.mind().place(o.x, o.y)
+    let [a, z] = [self.g.mind().place(o.box[0], o.box[1]), self.g.mind().place(o.box[2], o.box[3])]
+    return what == "x" ? round(p[0]) : (what == "y" ? round(p[1]) : (what == "width" ? round(z[0] - a[0]) : (what == "height" ? round(a[1] - z[1]) : r1(o.area * 100))))
+  }
+  fn get_touching() {
+    self.b.need("line")
+    let e = self.a.edges()
+    return self.b.line.list.some(o => o.points.some(p => { let q = self.g.mind().place(p[0], p[1]); return q[0] >= e.l and q[0] <= e.r and q[1] <= e.t and q[1] >= e.b }))
+  }
+}
+# ---------- hands: me.palm ----------
+pub class PalmTalk extends Talk {
+  fn on(on) { self.b.turn("hands", on == true) }
+  fn hand(n) { self.b.need("hands"); return self.b.hand(n) }
+  fn show(on) { self.b.need("hands"); self.b.show.hands = on == true; self.g.dirty = true }
+  fn gesture(n = 1) { let h = self.hand(n); return h == nil ? "none" : h.steady ?? h.gesture }
+  fn does(what) { self.b.need("hands"); return self.b.eyes.hands.some(h => (h.steady ?? h.gesture) == what) }
+  fn seen(n = 1) = self.hand(n) != nil
+  fn get_count() { self.b.need("hands"); return self.b.eyes.hands.length }
+  fn spot(axis, point, n = 1) { let h = self.hand(n); if h?.points?.[point] == nil { return 0 }; return round(self.b.at(h.points[point])[axis == "x" ? 0 : 1]) }
+  fn go(point, n = 1) { if self.hand(n)?.points?.[point] != nil { self.a.go(self.spot("x", point, n), self.spot("y", point, n)) } }
+  fn fingers(n = 1) = self.hand(n)?.fingers ?? 0
+  fn up(finger, n = 1) = self.hand(n)?.up?.[["thumb", "index", "middle", "ring", "little"].indexOf(finger)] == true
+  fn gap(one, two, n = 1) = self.hand(n) == nil ? 0 : round(Math.hypot(self.spot("x", one, n) - self.spot("x", two, n), self.spot("y", one, n) - self.spot("y", two, n)))
+  fn side(n = 1) = self.hand(n)?.side ?? ""
+  # the hand is in the middle of the camera: this is the color to look for
+  fn learn_color() { self.b.need("hands"); let e = self.g.mind().eye; if e != nil { self.b.eyes.learn_skin(e) } }
+}
+# ---------- face: me.head ----------
+pub class FaceTalk extends Talk {
+  fn on(on) { self.b.turn("face", on == true) }
+  fn face() { self.b.need("face"); return self.b.eyes.face }
+  fn show(on) { self.b.need("face"); self.b.show.face = on == true; self.g.dirty = true }
+  fn get_seen() = self.face() != nil
+  fn spot(axis, point) { let f = self.face(); if f?.points?.[point] == nil { return 0 }; return round(self.b.at(f.points[point])[axis == "x" ? 0 : 1]) }
+  fn go(point) { if self.face()?.points?.[point] != nil { self.a.go(self.spot("x", point), self.spot("y", point)) } }
+  fn level(what) { self.b.need("face"); return self.b.level(what) }
+  fn get_tilt() = round(self.face()?.tilt ?? 0)
+  fn get_width() { let f = self.face(); if f == nil { return 0 }; return round(self.b.at([f.x + f.size / 2, 0])[0] - self.b.at([f.x - f.size / 2, 0])[0]) }
+  fn rest() { self.b.need("face"); self.b.eyes.learn_rest() }
+}
+# ---------- who is it: me.people ----------
+pub class PeopleTalk extends Talk {
+  # waits for a face or for a voice, and learns it
+  fn learn(what, name) {
+    let b = self.b
+    let m = self.g.mind()
+    if what == "voice" { m.want("mic") } else { b.need("face") }
+    let from = m.heard_at
+    let limit = self.g.app_time + 12
+    var n = 0
+    var last = nil
+    return self.g.hold(self.me.th, () => {
+      if self.g.app_time > limit { return true }
+      if what == "voice" { if m.heard_at == from or m.heard == nil { return false }; if b.learn("voice", str(name)) { return true }; return false }
+      # three pictures, a little different
+      if b.eyes.face == nil or Object.is(b.last, last) or b.eyes.face.sure < 1 { return false }
+      last = b.last
+      if b.learn(what, str(name)) { n += 1 }
+      return n >= 3
+    })
+  }
+  fn is_of(what, name) = self.b.is_of(what, str(name))
+  fn like(what, name) = self.b.like(what, str(name))
+  fn whose(what) = self.b.whose(what)
+  fn least(n) { self.b.least = clamp(num(n), 0, 100) }
+  fn forget(what) { for n, p in self.b.known { if what == "all" { p.face = []; p.eyes = []; p.voice = [] } else { p[what] = [] } } }
+  fn count(what) = keys(self.b.known).filter(n => (self.b.known[n][what] ?? []).length > 0).length
+  fn keep() { self.g.keep("cordel.people", self.b.known) }
+}
+# ---------- voice: me.voice ----------
+# The voice comes from the system. To understand words, the browser uses its own service, and some of them need internet.
+let TONES = {normal: [1, 1], high: [1.7, 1.05], low: [0.55, 0.95], fast: [1.1, 1.7], slow: [0.95, 0.6], robot: [0.1, 0.9], squirrel: [2, 1.5]}
+class Listener {
+  fn init(game) { self.game = game; self.text = ""; self.on = false; self.n = 0; self.asked = false }
+  fn step(dt) {
+    if not self.asked { self.asked = true; if self.game.everyone().some(a => a.role.scripts.some(s => s.kind == "on" and str(s.arg).startsWith("word:"))) { self.open(true) } }
+  }
+  fn make() {
+    let kind = window.SpeechRecognition ?? window.webkitSpeechRecognition
+    if kind == nil { return nil }
+    let r = new kind()
+    r.lang = {en: "en-US", pt: "pt-BR", es: "es-ES"}[self.game.project.lang ?? "en"] ?? "en-US"
+    r.interimResults = false
+    r.continuous = false
+    r.onresult = e => { self.got(str(e.results[e.results.length - 1][0].transcript)) }
+    r.onerror = e => { if e.error == "not-allowed" or e.error == "service-not-allowed" { self.on = false }; self.ended?.() }
+    r.onend = () => { self.busy = nil; self.ended?.(); if self.on and self.game.running { setTimeout(() => self.open(true), 250) } }
+    return r
+  }
+  fn got(text) {
+    self.text = text.trim()
+    self.n += 1
+    let plain = t => str(t).toLowerCase().normalize("NFD").replace(RegExp("[\\u0300-\\u036f]", "g"), "")
+    for a in self.game.everyone() { for s in a.role.scripts { if s.kind == "on" and str(s.arg).startsWith("word:") and plain(self.text).includes(plain(str(s.arg).slice(5))) { self.game.launch(a, s) } } }
+  }
+  fn open(again) {
+    self.on = again
+    if self.busy != nil { return true }
+    let r = self.make()
+    if r == nil { return false }
+    self.busy = r
+    try { r.start() } catch e { self.busy = nil; return false }
+    return true
+  }
+  fn close() { self.on = false; self.busy?.abort?.(); self.busy = nil }
+  fn gone() { self.close() }
+}
+pub let ears_of = g => g.extra("ears", () => Listener(g))
+pub class VoiceTalk {
+  fn init(me) { self.me = me; if me != nil { self.g = me.game } }
+  fn tone(kind) { let v = TONES[kind] ?? TONES.normal; self.g.voice = {pitch: v[0], rate: v[1]} }
+  fn change(what, n) { self.g.voice = {pitch: 1, rate: 1, ...(self.g.voice ?? {}), [what]: clamp(num(n), 10, 200) / 100} }
+  fn say(text) { self.g.speak(str(text ?? ""), nil) }
+  fn hush() { window.speechSynthesis?.cancel?.() }
+  fn listen() {
+    let e = ears_of(self.g)
+    let from = e.n
+    let limit = self.g.app_time + 10
+    var over = false
+    e.text = ""
+    if not e.open(e.on) { return self.g.hold(self.me.th, () => true) }
+    e.ended = () => { over = true }
+    return self.g.hold(self.me.th, () => e.n > from or over and not e.on or self.g.app_time > limit)
+  }
+  fn get_heard() = ears_of(self.g).text
+  fn always(on) { if on == true { ears_of(self.g).open(true) } else { ears_of(self.g).close() } }
+  fn get_can() = (window.SpeechRecognition ?? window.webkitSpeechRecognition) != nil
+}

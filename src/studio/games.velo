@@ -10,15 +10,17 @@ use "./games/show" { SHOW }
 use "./games/brain" { BRAIN }
 use "./games/deep" { DEEP }
 use "./games/flat" { FLAT }
+use "./games/body" { BODY }
 use "../stage/flat/pieces" { PIECES }
 
-let all = [...DEEP, ...FLAT, ...SHOW, ...ARCADE, ...PUZZLE, ...CREATE, ...BRAIN]
+let all = [...DEEP, ...FLAT, ...BODY, ...SHOW, ...ARCADE, ...PUZZLE, ...CREATE, ...BRAIN]
 let list3 = a => ({en: a[0], pt: a[1], es: a[2]})
 pub let GAME_KINDS = ["deep", "arcade", "puzzle", "brain", "create"]
 pub let GAMES = all.map(g => ({id: g.id, ext: g.ext, kind: g.kind ?? (DEEP.includes(g) and g.cover != nil ? "deep" : ARCADE.includes(g) or SHOW.includes(g) ? "arcade" : BRAIN.includes(g) ? "brain" : (PUZZLE.includes(g) ? "puzzle" : "create")), title: list3(g.title), about: list3(g.about), cover: () => cover(g)}))
 
 # words that many games use, for names of variables
 let WORDS = {
+  you: ["you", "você", "tú"], robot: ["robot", "robô", "robot"], answer: ["answer", "resposta", "respuesta"],
   spell: ["spell", "feitiço", "hechizo"], signs: ["signs", "sinais", "señales"], phrase: ["phrase", "frase", "frase"], learned: ["learned", "aprendidas", "aprendidas"], steps: ["steps", "passos", "pasos"], cell: ["cell", "casa", "casilla"], new: ["new cell", "casa nova", "casilla nueva"], action: ["action", "ação", "acción"], fast: ["speed", "velocidade", "velocidad"], map: ["map", "mapa", "mapa"], generation: ["generation", "geração", "generación"], flying: ["flying", "voando", "volando"], tube: ["pipe x", "x do cano", "x del tubo"],
   difficulty: ["difficulty", "dificuldade", "dificultad"], seconds: ["seconds", "segundos", "segundos"],
   x: ["start x", "início x", "inicio x"], z: ["start z", "início z", "inicio z"], floor: ["floor", "chão", "suelo"], right_side: ["to the right", "à direita", "a la derecha"], front: ["ahead", "à frente", "adelante"], points: ["rival points", "pontos do rival", "puntos del rival"], left: ["left", "restantes", "restantes"], score: ["score", "pontos", "puntos"], lives: ["lives", "vidas", "vidas"], best: ["best", "recorde", "récord"], speed: ["speed", "velocidade", "velocidad"], crates: ["crates", "caixotes", "cajas"], coins: ["coins", "moedas", "monedas"], meters: ["meters", "metros", "metros"], crossings: ["crossings", "travessias", "cruces"], time: ["time", "tempo", "tiempo"], laps: ["laps", "voltas", "vueltas"], goals: ["goals", "gols", "goles"], kicks: ["kicks", "chutes", "tiros"],

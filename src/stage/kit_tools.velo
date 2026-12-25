@@ -1,0 +1,27 @@
+# Short ways to write the blocks of an extension. texts: "in English|em português|en español"
+use "../cordel/blocks/base" { t }
+
+pub let T = text => { let l = text.split("|"); return l.length < 3 ? t(l[0], l[0], l[0]) : t(l[0], l[1], l[2]) }
+pub let list_of = text => text.split(";").map(x => { let l = x.trim().split("="); return [l[0], T(l[1])] })
+pub let extension = (id, icon, color, label, about, more = nil) => ({id: id, icon: icon, color: color, label: T(label), about: T(about), ...(more ?? {})})
+
+pub fn tools(k) {
+  let here = {group: "", part: nil}
+  let own = more => ({part: here.part, ...(more ?? {})})
+  return {
+    # the drawer, and the title over the next blocks
+    at: (group, part = nil) => { here.group = group; here.part = part == nil ? nil : T(part) },
+    go: (id, say, parts, code, more = nil) => k.step("{here.group}.{id}", T(say), parts, code, own(more)),
+    get: (id, gives, say, parts, code, more = nil) => k.value("{here.group}.{id}", gives, T(say), parts, code, own(more)),
+    # when something happens. front: what comes before the choices in on("...")
+    when: (id, say, parts, icon, front, names, more = nil) => k.hat("{here.group}.{id}", T(say), parts, icon, (b, g) => "on({g.lang.literal(front + names.map(n => g.field(b, n)).join(":"), {type: "text"}, g)[0]}, ", {...own(more), ...k.only}),
+    pick: (first, list) => ({field: "choice", value: first, options: is_str(list) ? list_of(list) : list}),
+    ask: (first, list) => ({type: ["text", "number"], editor: "choice", value: first, options: is_str(list) ? list_of(list) : list}),
+    num: v => ({type: "number", value: v}),
+    txt: v => ({type: "text", value: is_str(v) and v.includes("|") ? T(v) : v}),
+    any: v => ({type: "any", value: is_str(v) and v.includes("|") ? T(v) : v}),
+    col: v => ({type: "text", editor: "color", value: v}),
+    on: (v = true) => ({field: "switch", value: v}),
+    tip: (text, more = nil) => ({tip: T(text), ...(more ?? {})}),
+  }
+}

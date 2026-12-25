@@ -10,6 +10,7 @@ use "./art" { Costume, new_canvas, apply_fx, rgb_of, draw_art }
 use "./actor" { Actor, copy_value }
 use "./me" { Me, value_of }
 use "./mind" { Mind }
+use "./body" { body_of, ears_of }
 use "./deep/world" { World }
 use "./deep/noises" { NOISES, instrument_of }
 use "./synth" { make_sound }
@@ -52,7 +53,7 @@ class Role {
   fn on(what, f) {
     let g = self.game
     let way = str(what).split(":")[0]
-    if ["tile", "kind", "thing"].includes(way) { g.extra("tiles", () => Tiles(g)) } else if ["heat", "load"].includes(way) { g.extra("rovers", () => Rovers(g)) }
+    if ["tile", "kind", "thing"].includes(way) { g.extra("tiles", () => Tiles(g)) } else if ["heat", "load"].includes(way) { g.extra("rovers", () => Rovers(g)) } else if ["palm", "face", "who", "line"].includes(way) { body_of(g) } else if way == "word" { ears_of(g) }
     self.add("on", what, f)
   }
   fn on_when(cond, f) { self.add("when", nil, f, {cond: cond}) }
@@ -215,6 +216,7 @@ pub class Game {
     self.running = false
     self.audio.stop()
     window.speechSynthesis?.cancel?.()
+    for x in values(self.extras ?? {}) { x.gone?.() }
     self.asks = []
     self.host.asking?.(nil)
     self.mouse.down = false
@@ -1046,6 +1048,7 @@ pub class Game {
     if voice == nil or text == "" { return done(nil) }
     let u = new window.SpeechSynthesisUtterance(text)
     u.lang = lang ?? self.project.lang ?? "en"
+    if self.voice != nil { u.pitch = clamp(self.voice.pitch, 0, 2); u.rate = clamp(self.voice.rate, 0.1, 3) }
     u.onend = () => done(nil)
     u.onerror = () => done(nil)
     # some systems have no voice and never say so

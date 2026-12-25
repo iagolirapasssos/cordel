@@ -1,5 +1,6 @@
 # What a script can do. Every running script gets its own `me`: the actor it belongs to, seen from
 # that script. Anything that takes time gives a promise that never ends once the script is stopped.
+use "./body" { body_of, LineTalk, PalmTalk, FaceTalk, PeopleTalk, VoiceTalk }
 use "../ai/language" as language
 use "../ai/agents" as agents
 use "./synth" { note_number, read_tune }
@@ -405,6 +406,9 @@ pub class Me {
     self.game.dirty = true
   }
   fn movement(what) = self.game.mind().see(what)
+  fn show_movement(on) { let b = body_of(self.game); b.map = on == true; if b.map { self.game.mind().want("camera") } }
+  fn moved_way() = self.game.mind().way_of(nil)
+  fn moved_over() { let e = self.a.edges(); return self.game.mind().way_of(e) }
   fn get_touched() {
     let e = self.a.edges()
     return self.game.mind().moving_at(e.l, e.t, e.r, e.b)
@@ -600,7 +604,7 @@ fn door(name, kind) {
   return Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Door()), "enter").value
 }
 # Each one is made the first time that a script uses it.
-let TALKS = {world: WorldTalk, hero: HeroTalk, aim: AimTalk, bag: BagTalk, form: FormTalk, things: ThingTalk, robot: RobotTalk, city: CityTalk, sides: SidesTalk, chart: ChartTalk, ride: RideTalk, smart: SmartTalk, eight: EightTalk, rover: RoverTalk, tiles: TileTalk}
+let TALKS = {world: WorldTalk, hero: HeroTalk, aim: AimTalk, bag: BagTalk, form: FormTalk, things: ThingTalk, robot: RobotTalk, city: CityTalk, sides: SidesTalk, chart: ChartTalk, ride: RideTalk, smart: SmartTalk, eight: EightTalk, rover: RoverTalk, tiles: TileTalk, line: LineTalk, palm: PalmTalk, head: FaceTalk, people: PeopleTalk, voice: VoiceTalk}
 let mine = Object.getPrototypeOf(Me(nil, nil, nil))
 for name, kind in TALKS {
   var proto = Object.getPrototypeOf(kind(nil))

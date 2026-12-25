@@ -1,0 +1,133 @@
+# Outlines, hands, faces and voices, with pictures that the test draws.
+use test
+use fs
+use json
+use "../src/ai/people" as people
+use "../src/stage/body" { print_of }
+
+fn paper(w, h, color) {
+  let d = new globalThis.Uint8ClampedArray(w * h * 4)
+  for i in 0..w * h { d[i * 4] = color[0]; d[i * 4 + 1] = color[1]; d[i * 4 + 2] = color[2]; d[i * 4 + 3] = 255 }
+  return {w: w, h: h, data: d}
+}
+fn dot(p, x, y, rx, ry, color) {
+  for j in floor(y - ry)..=ceil(y + ry) { for i in floor(x - rx)..=ceil(x + rx) {
+    if i < 0 or j < 0 or i >= p.w or j >= p.h or ((i - x) / rx) ** 2 + ((j - y) / ry) ** 2 > 1 { continue }
+    let k = (j * p.w + i) * 4
+    color.forEach((c, n) => { p.data[k + n] = c })
+  } }
+}
+fn stick(p, x0, y0, x1, y1, r, color) { for i in 0..=40 { dot(p, x0 + (x1 - x0) * i / 40, y0 + (y1 - y0) * i / 40, r, r, color) } }
+let SKIN = [205, 150, 120]
+let BROWN = [110, 72, 52]
+let ANGLE = {thumb: -158, index: -114, middle: -94, ring: -75, little: -54}
+let LONG = {thumb: 62, index: 80, middle: 86, ring: 81, little: 68}
+fn hand(list, turn = 0, skin = SKIN, mirror = false) {
+  let p = paper(320, 240, [70, 90, 110])
+  let a = d => (d + turn) * Math.PI / 180
+  let at = (d, r) => [160 + Math.cos(a(d)) * r * (mirror ? -1 : 1), 135 + Math.sin(a(d)) * r]
+  dot(p, 160, 135, 31, 34, skin)
+  stick(p, ...at(90, 20), ...at(90, 200), 19, skin)
+  for f in list { stick(p, ...at(ANGLE[f], 22), ...at(ANGLE[f], LONG[f]), f == "thumb" ? 8 : 6.5, skin) }
+  return p
+}
+let ALL = ["thumb", "index", "middle", "ring", "little"]
+let read = p => { let w = people.watcher(); w.look(p, {hands: true}); return w.look(p, {hands: true}).hands.at(0) }
+
+test.run("gestures of the hand", () => {
+  for skin in [SKIN, BROWN] { for turn in [-12, 0, 12] {
+    test.equal(read(hand(ALL, turn, skin)).gesture, "open")
+    test.equal(read(hand([], turn, skin)).gesture, "fist")
+    test.equal(read(hand(["index"], turn, skin)).gesture, "point")
+    test.equal(read(hand(["index", "middle"], turn, skin)).gesture, "victory")
+    test.equal(read(hand(["index", "middle", "ring"], turn, skin)).gesture, "three")
+    test.equal(read(hand(["thumb", "index", "little"], turn, skin)).gesture, "love")
+  } }
+})
+test.run("fingers, side and points", () => {
+  let h = read(hand(ALL))
+  test.equal([h.fingers, h.side], [5, "left"])
+  test.equal(read(hand(ALL, 0, SKIN, true)).side, "right")
+  test.ok(Math.abs(h.points.palm[0] - 160) < 9 and Math.abs(h.points.palm[1] - 137) < 12)
+  let one = read(hand(["index"]))
+  test.equal(one.up, [false, true, false, false, false])
+  test.ok(Math.hypot(one.points.index[0] - 127, one.points.index[1] - 62) < 14)
+  test.equal(read(paper(320, 240, [70, 90, 110])), nil)
+})
+test.run("outlines", () => {
+  let p = paper(160, 120, [235, 235, 235])
+  dot(p, 40, 60, 20, 20, [30, 60, 200])
+  dot(p, 115, 40, 12, 12, [220, 40, 40])
+  for mode in ["edges", "dark"] {
+    let l = people.outlines(p, {mode: mode})
+    test.equal(l.length, 2)
+    test.ok(Math.abs(l[0].x - 0.25) < 0.03 and Math.abs(l[0].y - 0.5) < 0.03)
+    test.ok(Math.abs(l[1].x - 0.72) < 0.03)
+    test.ok(l[0].points.length > 20)
+  }
+  let red = people.outlines(p, {mode: "color", hue: 0})
+  test.equal(red.length, 1)
+  test.ok(Math.abs(red[0].area - Math.PI * 144 / 19200) < 0.006)
+  let q = paper(160, 120, [235, 235, 235])
+  test.equal(people.outlines(q, {mode: "move", before: people.gray_of(q)}).length, 0)
+  test.ok(people.outlines(p, {mode: "move", before: people.gray_of(q)}).length == 2)
+})
+let photo = json.parse(fs.read("tests/data/face.json"))
+fn person(k = 2, dx = 0, dy = 0) {
+  let raw = globalThis.atob(photo.gray)
+  let p = paper(320, 240, [120, 130, 140])
+  for y in 0..floor(photo.h * k) { for x in 0..floor(photo.w * k) {
+    let [i, j] = [x + dx, y + dy]
+    if i < 0 or j < 0 or i >= 320 or j >= 240 { continue }
+    let v = raw.charCodeAt(floor(y / k) * photo.w + floor(x / k))
+    for c in 0..3 { p.data[(j * 320 + i) * 4 + c] = v }
+  } }
+  return p
+}
+test.run("a face, its parts, the levels and who it is", () => {
+  let w = people.watcher()
+  for i in 0..4 { w.look(person(2, 30, 10), {face: true}) }
+  let f = w.face
+  test.ok(f != nil)
+  let at = (p, x, y) => Math.hypot(p[0] - 30 - x * 2, p[1] - 10 - y * 2) < 16
+  test.ok(at(f.points.left_eye, 50, 43) and at(f.points.right_eye, 73, 43))
+  test.ok(w.learn_rest())
+  test.ok(f.level.blink < 30 and f.level.open < 30)
+  let me = w.print()
+  # closed eyes
+  let shut = person(2, 30, 10)
+  for e in [f.points.left_eye, f.points.right_eye] { dot(shut, e[0], e[1] + 2, 19, 9, [165, 165, 165]) }
+  for i in 0..3 { w.look(shut, {face: true}) }
+  test.ok(w.face.level.blink > 50)
+  # an open mouth
+  let wow = person(2, 30, 10)
+  dot(wow, f.points.mouth[0], f.points.mouth[1] + 4, 11, 9, [20, 20, 20])
+  for i in 0..5 { w.look(wow, {face: true}) }
+  test.ok(w.face.level.open > 30)
+  # smaller, in another place
+  let b = people.watcher()
+  for i in 0..4 { b.look(person(1.6, 90, 40), {face: true}) }
+  test.ok(people.alike(me, b.print()) > 0.6)
+  test.equal(people.watcher().look(paper(320, 240, [120, 130, 140]), {face: true}).face, nil)
+  test.equal(people.watcher().look(hand(ALL), {face: true}).face, nil)
+})
+# a voice: a deep or a high throat, and how its mouth sounds
+fn voice(hz, tops, long = 0.8) {
+  let out = new globalThis.Float32Array(16000 * long)
+  for i in 0..out.length {
+    let s = i / 16000
+    let f = hz * (1 + 0.04 * Math.sin(s * 9))
+    var v = 0.0
+    for n in 1..24 { let q = f * n; var k = 0.02; for t in tops { k += Math.exp(0 - ((q - t) / 160) ** 2) }; v += Math.sin(2 * Math.PI * q * s) * k / n ** 0.5 }
+    out[i] = v * 0.09 * Math.min(1, s * 20, (long - s) * 20)
+  }
+  return out
+}
+test.run("the same voice is more alike than another one", () => {
+  let ana = print_of(voice(210, [700, 1700, 2900]))
+  let again = print_of(voice(216, [720, 1660, 2850], 1.1))
+  let bia = print_of(voice(120, [450, 1100, 2300]))
+  test.ok(people.alike(ana, again) > people.alike(ana, bia) + 0.2)
+  test.ok(people.alike(ana, again) > 0.62)
+  test.equal(print_of(new globalThis.Float32Array(800)), nil)
+})

@@ -1,0 +1,725 @@
+# people.velo - finds outlines, hands and faces in a picture of the camera. Pure Velo, no internet, no models of others.
+#
+# A picture is {w, h, data}, like the ImageData of a canvas. Small pictures (160 by 120) are enough.
+#
+#   use people
+#   people.outlines(picture, {mode: "edges"})     # [{area, x, y, box, points}], the biggest first
+#   let eyes = people.watcher()
+#   let seen = eyes.look(picture)                 # {face, hands}
+#   people.alike(eyes.print(picture, seen.face), other_print)    # 0 to 1
+#
+# How faces are found: the directions of the lines in small cells (a histogram of oriented gradients)
+# and one linear classifier, trained by tools/train-face.velo. Hands are found by the color of the
+# skin and by the shape of their outline. It is made for games: never use it to protect something.
+use "./face_weights" { WEIGHTS, BIAS, FIRST, FIRST_BIAS, SECOND, SECOND_BIAS }
+
+let floats = n => new globalThis.Float32Array(n)
+let bytes = n => new globalThis.Uint8Array(n)
+pub let CELL = 4
+pub let SIDE = 6          # a face is a square of SIDE by SIDE cells
+let DIRS = 9
+
+# ---------- small pictures ----------
+pub fn gray_of(pic) {
+  let n: int = pic.w * pic.h
+  let out = floats(n)
+  let d = pic.data
+  for i in 0..n { let k: int = i * 4; let r: float = d[k]; let g: float = d[k + 1]; let b: float = d[k + 2]; out[i] = r * 0.299 + g * 0.587 + b * 0.114 }
+  return out
+}
+pub fn shrink(g, w: int, h: int, w2: int, h2: int) {
+  let out = floats(w2 * h2)
+  let kx: float = w / w2
+  let ky: float = h / h2
+  for y in 0..h2 {
+    let y0: int = Math.floor(y * ky)
+    let y1: int = Math.min(h, Math.max(y0 + 1, Math.floor((y + 1) * ky)))
+    for x in 0..w2 {
+      let x0: int = Math.floor(x * kx)
+      let x1: int = Math.min(w, Math.max(x0 + 1, Math.floor((x + 1) * kx)))
+      var s: float = 0.0
+      for j in y0..y1 { for i in x0..x1 { let v: float = g[j * w + i]; s += v } }
+      out[y * w2 + x] = s / ((y1 - y0) * (x1 - x0))
+    }
+  }
+  return out
+}
+# Between the points, when the picture grows or turns.
+fn at_(g, w, h, x, y) {
+  let [cx, cy] = [clamp(x, 0, w - 1.001), clamp(y, 0, h - 1.001)]
+  let [i, j] = [Math.floor(cx), Math.floor(cy)]
+  let [u, v] = [cx - i, cy - j]
+  let k = j * w + i
+  return (g[k] * (1 - u) + g[k + 1] * u) * (1 - v) + (g[k + w] * (1 - u) + g[k + w + 1] * u) * v
+}
+
+# ---------- directions of the lines, in cells ----------
+# {cw, ch, v}: DIRS numbers for each cell, already compared with the cells around
+pub fn cells_of(g, w: int, h: int) {
+  let cw: int = Math.floor(w / CELL)
+  let ch: int = Math.floor(h / CELL)
+  let raw = floats(cw * ch * DIRS)
+  let pi: float = Math.PI
+  for y in 1..Math.min(h - 1, ch * CELL) {
+    for x in 1..Math.min(w - 1, cw * CELL) {
+      let k: int = y * w + x
+      let a: float = g[k + 1]
+      let b: float = g[k - 1]
+      let c: float = g[k + w]
+      let d: float = g[k - w]
+      let dx: float = a - b
+      let dy: float = c - d
+      let m: float = Math.sqrt(dx * dx + dy * dy)
+      if m < 1.5 { continue }
+      var way: float = Math.atan2(dy, dx) / pi * 9.0
+      if way < 0.0 { way += 9.0 }
+      let lo: int = Math.floor(way) % 9
+      let hi: int = (lo + 1) % 9
+      let part: float = way - Math.floor(way)
+      # each point helps the four closest cells
+      let fx: float = (x + 0.5) / 4.0 - 0.5
+      let fy: float = (y + 0.5) / 4.0 - 0.5
+      let ix: int = Math.floor(fx)
+      let iy: int = Math.floor(fy)
+      for j in 0..2 { for i in 0..2 {
+        let qx: int = ix + i
+        let qy: int = iy + j
+        if qx < 0 or qy < 0 or qx >= cw or qy >= ch { continue }
+        let u: float = i == 0 ? 1.0 - (fx - ix) : fx - ix
+        let v: float = j == 0 ? 1.0 - (fy - iy) : fy - iy
+        let to: int = (qy * cw + qx) * 9
+        let s: float = m * u * v
+        let o1: float = raw[to + lo]
+        raw[to + lo] = o1 + s * (1.0 - part)
+        let o2: float = raw[to + hi]
+        raw[to + hi] = o2 + s * part
+      } }
+    }
+  }
+  # how strong the lines are around each cell
+  let power = floats(cw * ch)
+  for i in 0..cw * ch { var s: float = 0.0; for k in 0..DIRS { let v: float = raw[i * DIRS + k]; s += v * v }; power[i] = s }
+  let out = floats(cw * ch * DIRS)
+  for y in 0..ch { for x in 0..cw {
+    var s: float = 0.0
+    var n: int = 0
+    for j in Math.max(0, y - 1)..Math.min(ch, y + 2) { for i in Math.max(0, x - 1)..Math.min(cw, x + 2) { let v: float = power[j * cw + i]; s += v; n += 1 } }
+    let by: float = 1.0 / Math.sqrt(s / n + 90.0)
+    let k: int = (y * cw + x) * DIRS
+    for q in 0..DIRS { let v: float = raw[k + q]; let z: float = v * by; out[k + q] = z > 0.75 ? 0.75 : z }
+  } }
+  return {cw: cw, ch: ch, v: out}
+}
+pub fn score_at(c, x: int, y: int, weights, bias: float) {
+  let v = c.v
+  let cw: int = c.cw
+  var s: float = bias
+  var k: int = 0
+  for j in 0..SIDE { let from: int = ((y + j) * cw + x) * DIRS; for i in 0..SIDE * DIRS { let a: float = v[from + i]; let b: float = weights[k]; s += a * b; k += 1 } }
+  return s
+}
+pub fn cut_cells(c, x: int, y: int) {
+  let out = floats(SIDE * SIDE * DIRS)
+  for j in 0..SIDE { for i in 0..SIDE * DIRS { out[j * SIDE * DIRS + i] = c.v[((y + j) * c.cw + x) * DIRS + i] } }
+  return out
+}
+# The second look: a network of 20 neurons
+fn again(v) {
+  var s: float = SECOND_BIAS
+  let n: int = SIDE * SIDE * DIRS
+  for h in 0..SECOND.length {
+    var z: float = FIRST_BIAS[h]
+    let from: int = h * n
+    for i in 0..n { let a: float = v[i]; let b: float = FIRST[from + i]; z += a * b }
+    let k: float = SECOND[h]
+    s += Math.tanh(z) * k
+  }
+  return s
+}
+# how much of a square is 1 in a mask
+fn part_of(m, w, h, x, y, r) {
+  var [n, s] = [0, 0]
+  let step = Math.max(1, Math.floor(r / 5))
+  for j in range(Math.max(0, floor(y - r)), Math.min(h, ceil(y + r)), step) { for i in range(Math.max(0, floor(x - r)), Math.min(w, ceil(x + r)), step) { n += 1; s += m[j * w + i] } }
+  return n == 0 ? 0 : s / n
+}
+# Every place that looks like a face: [{x, y, size, sure}], in points of the picture. The best first.
+pub fn faces(g, w: int, h: int, o = {}) {
+  let weights = o.weights ?? WEIGHTS
+  let bias = o.bias ?? BIAS
+  let least = o.least ?? -2.5
+  let second = o.second ?? again
+  let close = o.close ?? 0.0
+  let found = []
+  var side: float = o.smallest ?? 26.0
+  let most = Math.min(w, h) * (o.biggest ?? 1.0)
+  while side <= most {
+    let k = 24 / side
+    let [w2, h2] = [Math.floor(w * k), Math.floor(h * k)]
+    if w2 >= 24 and h2 >= 24 {
+      let small = shrink(g, w, h, w2, h2)
+      let c = cells_of(small, w2, h2)
+      for y in 0..c.ch - SIDE + 1 { for x in 0..c.cw - SIDE + 1 {
+        if score_at(c, x, y, weights, bias) <= least { continue }
+        let v = cut_cells(c, x, y)
+        let [fx, fy] = [(x + SIDE / 2) * CELL / k, (y + SIDE / 2) * CELL / k]
+        # skin in the middle of it helps
+        let s = second(v) + (o.skin == nil ? 0 : 1.7 * clamp((part_of(o.skin, w, h, fx, fy + side * 0.08, side * 0.3) - 0.3) / 0.4, 0, 1))
+        if s > close { if o.every == true { found.push({v: v, sure: s}); continue }; found.push({x: fx, y: fy, size: side, sure: s, much: Math.exp(Math.min(6, s) * 0.6)}) }
+      } }
+    }
+    side *= 1.13
+  }
+  # places that are almost the same are one face
+  found.sort((a, b) => b.sure - a.sure)
+  if o.every == true { return found }
+  let out = []
+  for f in found {
+    let near = out.find(q => Math.hypot(q.x - f.x, q.y - f.y) < Math.max(q.size, f.size) * 0.5)
+    if near == nil { out.push({...f, n: 1, sx: f.x * f.much, sy: f.y * f.much, ss: f.size * f.much, all: f.much}) } else { near.n += 1; near.sx += f.x * f.much; near.sy += f.y * f.much; near.ss += f.size * f.much; near.all += f.much }
+  }
+  return out.map(f => ({x: f.sx / f.all, y: f.sy / f.all, size: f.ss / f.all, sure: f.sure + Math.min(1.5, f.n * 0.08), n: f.n})).sort((a, b) => b.sure - a.sure)
+}
+
+# ---------- outlines ----------
+# A mask is one number for each point: 1 is part of something.
+fn split_light(g) {
+  let hist = floats(256)
+  for v in g { hist[clamp(floor(v), 0, 255)] += 1 }
+  var all = 0.0
+  for i in 0..256 { all += i * hist[i] }
+  var s = 0.0
+  var n = 0.0
+  var best = -1.0
+  var at = 127
+  var last = 127
+  for i in 0..256 {
+    n += hist[i]
+    if n == 0 { continue }
+    let m = g.length - n
+    if m <= 0 { break }
+    s += i * hist[i]
+    let gap = s / n - (all - s) / m
+    let v = n * m * gap * gap
+    if v > best * 1.0000001 { best = v; at = i; last = i } else if v > best * 0.9999999 { last = i }
+  }
+  return (at + last) / 2 + 0.5
+}
+pub fn hue_of(r, g, b) {
+  let top = Math.max(r, g, b)
+  let d = top - Math.min(r, g, b)
+  if d == 0 { return [0, 0, top] }
+  let h = top == r ? (g - b) / d % 6 : (top == g ? (b - r) / d + 2 : (r - g) / d + 4)
+  return [(h * 60 + 360) % 360, d / top, top]
+}
+# what: "edges", "light", "dark", "color" (hue) or "move" (before: the gray picture of a moment ago)
+pub fn mask_of(pic, what, o = {}) {
+  let w: int = pic.w
+  let h: int = pic.h
+  let n = w * h
+  let fine = clamp(o.fine ?? 50, 0, 100) / 100
+  let out = bytes(n)
+  let g = o.gray ?? gray_of(pic)
+  if what == "color" {
+    let hue = o.hue ?? 0
+    for i in 0..n { let q = hue_of(pic.data[i * 4], pic.data[i * 4 + 1], pic.data[i * 4 + 2]); let far = Math.abs(q[0] - hue); if Math.min(far, 360 - far) < 10 + fine * 26 and q[1] > 0.62 - fine * 0.42 and q[2] > 40 { out[i] = 1 } }
+  } else if what == "move" {
+    let b = o.before
+    if b != nil { let least = 44 - fine * 34; for i in 0..n { if Math.abs(g[i] - b[i]) > least { out[i] = 1 } } }
+  } else if what == "edges" {
+    let least = 120 - fine * 95
+    for y in 1..h - 1 { for x in 1..w - 1 { let k = y * w + x; let dx = g[k + 1] - g[k - 1]; let dy = g[k + w] - g[k - w]; if Math.abs(dx) + Math.abs(dy) > least { out[k] = 1 } } }
+    # what is inside a closed line belongs to it: the outside is what the border reaches
+    return fill_holes(grow_mask(out, w, h), w, h)
+  } else {
+    let cut = split_light(g) + (what == "light" ? (0.5 - fine) * 70 : (fine - 0.5) * 70)
+    for i in 0..n { if what == "light" ? g[i] > cut : g[i] < cut { out[i] = 1 } }
+  }
+  return shrink_mask(grow_mask(out, w, h), w, h)
+}
+pub fn grow_mask(m, w: int, h: int) {
+  let out = bytes(w * h)
+  for y in 0..h { for x in 0..w { let k: int = y * w + x; if m[k] == 1 or x > 0 and m[k - 1] == 1 or x < w - 1 and m[k + 1] == 1 or y > 0 and m[k - w] == 1 or y < h - 1 and m[k + w] == 1 { out[k] = 1 } } }
+  return out
+}
+pub fn shrink_mask(m, w: int, h: int) {
+  let out = bytes(w * h)
+  for y in 0..h { for x in 0..w { let k: int = y * w + x; if m[k] == 1 and (x == 0 or m[k - 1] == 1) and (x == w - 1 or m[k + 1] == 1) and (y == 0 or m[k - w] == 1) and (y == h - 1 or m[k + w] == 1) { out[k] = 1 } } }
+  return out
+}
+pub fn fill_holes(m, w: int, h: int) {
+  let far = bytes(w * h)
+  let list = []
+  let put = k => { if m[k] == 0 and far[k] == 0 { far[k] = 1; list.push(k) } }
+  for x in 0..w { put(x); put((h - 1) * w + x) }
+  for y in 0..h { put(y * w); put(y * w + w - 1) }
+  while list.length > 0 {
+    let k = list.pop()
+    let x = k % w
+    if x > 0 { put(k - 1) }
+    if x < w - 1 { put(k + 1) }
+    if k >= w { put(k - w) }
+    if k < w * (h - 1) { put(k + w) }
+  }
+  let out = bytes(w * h)
+  for i in 0..w * h { out[i] = far[i] == 1 ? 0 : 1 }
+  return out
+}
+# The separate pieces of a mask, the biggest first: {area, x, y, box: [l, t, r, b], label}. labels: which piece each point is of
+pub fn pieces(m, w: int, h: int, least = 60) {
+  let labels = new globalThis.Int32Array(w * h)
+  let out = []
+  let list = new globalThis.Int32Array(w * h)
+  for s in 0..w * h {
+    if m[s] == 0 or labels[s] != 0 { continue }
+    let id = out.length + 1
+    var n = 0
+    var at = 0
+    list[0] = s
+    labels[s] = id
+    n = 1
+    var [sx, sy, l, t, r, b] = [0.0, 0.0, w, h, 0, 0]
+    while at < n {
+      let k = list[at]
+      at += 1
+      let x = k % w
+      let y = (k - x) / w
+      sx += x
+      sy += y
+      if x < l { l = x }
+      if x > r { r = x }
+      if y < t { t = y }
+      if y > b { b = y }
+      if x > 0 and m[k - 1] == 1 and labels[k - 1] == 0 { labels[k - 1] = id; list[n] = k - 1; n += 1 }
+      if x < w - 1 and m[k + 1] == 1 and labels[k + 1] == 0 { labels[k + 1] = id; list[n] = k + 1; n += 1 }
+      if y > 0 and m[k - w] == 1 and labels[k - w] == 0 { labels[k - w] = id; list[n] = k - w; n += 1 }
+      if y < h - 1 and m[k + w] == 1 and labels[k + w] == 0 { labels[k + w] = id; list[n] = k + w; n += 1 }
+    }
+    out.push({area: n, x: sx / n, y: sy / n, box: [l, t, r + 1, b + 1], label: id, first: s})
+  }
+  return {list: out.filter(p => p.area >= least).sort((a, b) => b.area - a.area), labels: labels}
+}
+# Walks around the border of one piece. [[x, y], ...]
+pub fn border(labels, w, h, piece) {
+  let on = (x, y) => x >= 0 and y >= 0 and x < w and y < h and labels[y * w + x] == piece.label
+  let WAYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
+  let x0 = piece.first % w
+  let y0 = (piece.first - x0) / w
+  let out = [[x0, y0]]
+  var [x, y, way] = [x0, y0, 6]
+  for _ in 0..4000 {
+    var moved = false
+    for i in 0..8 {
+      let d = (way + 6 + i) % 8
+      let [nx, ny] = [x + WAYS[d][0], y + WAYS[d][1]]
+      if on(nx, ny) { x = nx; y = ny; way = d; moved = true; break }
+    }
+    if not moved or x == x0 and y == y0 { break }
+    out.push([x, y])
+  }
+  return out
+}
+pub fn outlines(pic, o = {}) {
+  let m = mask_of(pic, o.mode ?? "edges", o)
+  let p = pieces(m, pic.w, pic.h, pic.w * pic.h * (o.least ?? 0.006))
+  return p.list.slice(0, o.most ?? 12).map(q => ({area: q.area / (pic.w * pic.h), x: q.x / pic.w, y: q.y / pic.h, box: [q.box[0] / pic.w, q.box[1] / pic.h, q.box[2] / pic.w, q.box[3] / pic.h], points: smooth_line(border(p.labels, pic.w, pic.h, q)).map(t => [t[0] / pic.w, t[1] / pic.h])}))
+}
+fn smooth_line(l) {
+  let n = l.length
+  if n < 8 { return l }
+  let step = Math.max(1, Math.floor(n / 160))
+  let out = []
+  for i in range(0, n, step) { var [x, y] = [0, 0]; for d in -2..3 { let p = l[(i + d + n) % n]; x += p[0]; y += p[1] }; out.push([x / 5 + 0.5, y / 5 + 0.5]) }
+  return out
+}
+
+# ---------- hands ----------
+let HAND = ["wrist", "thumb_1", "thumb_2", "thumb_3", "thumb", "index_1", "index_2", "index_3", "index", "middle_1", "middle_2", "middle_3", "middle", "ring_1", "ring_2", "ring_3", "ring", "little_1", "little_2", "little_3", "little"]
+pub let HAND_POINTS = [...HAND, "palm"]
+# Is this the color of skin? In every tone what changes most is the light, not the color.
+# tone: {cb, cr, a, b, c} when the person showed the hand to teach its color
+pub fn skin_mask(pic, tone = nil) {
+  let n = pic.w * pic.h
+  let out = bytes(n)
+  let d = pic.data
+  for i in 0..n {
+    let r: float = d[i * 4]
+    let g: float = d[i * 4 + 1]
+    let b: float = d[i * 4 + 2]
+    let y: float = 0.299 * r + 0.587 * g + 0.114 * b
+    let cb: float = 128 - 0.169 * r - 0.331 * g + 0.5 * b
+    let cr: float = 128 + 0.5 * r - 0.419 * g - 0.081 * b
+    if tone != nil {
+      let u: float = cb - tone.cb
+      let v: float = cr - tone.cr
+      if u * u * tone.a + u * v * tone.b + v * v * tone.c < 7.5 and y > 24 { out[i] = 1 }
+    } else if y > 38 and cr > 134 and cr < 182 and cb > 76 and cb < 129 and r > b and cr - 128 > (128 - cb) * 0.12 and r - g > 5 { out[i] = 1 }
+  }
+  return out
+}
+# The colors inside a circle of the picture become the tone to look for.
+pub fn learn_tone(pic, x, y, r) {
+  let list = []
+  for j in Math.max(0, floor(y - r))..Math.min(pic.h, ceil(y + r)) { for i in Math.max(0, floor(x - r))..Math.min(pic.w, ceil(x + r)) {
+    if Math.hypot(i - x, j - y) > r { continue }
+    let k = (j * pic.w + i) * 4
+    let [a, g, b] = [pic.data[k], pic.data[k + 1], pic.data[k + 2]]
+    list.push([128 - 0.169 * a - 0.331 * g + 0.5 * b, 128 + 0.5 * a - 0.419 * g - 0.081 * b])
+  } }
+  if list.length < 12 { return nil }
+  let mid = k => list.reduce((s, p) => s + p[k], 0) / list.length
+  let [cb, cr] = [mid(0), mid(1)]
+  let mix = (i, j) => list.reduce((s, p) => s + (p[i] - [cb, cr][i]) * (p[j] - [cb, cr][j]), 0) / list.length
+  let [p, q, t] = [mix(0, 0) + 5, mix(0, 1), mix(1, 1) + 5]
+  let all = p * t - q * q
+  return {cb: cb, cr: cr, a: t / all, b: -2 * q / all, c: p / all}
+}
+# How far each point of a piece is from its border. Gives the deepest point: the middle of the palm.
+fn deepest(labels, w, h, q) {
+  let [l, t, r, b] = q.box
+  let [W, H] = [r - l + 2, b - t + 2]
+  let d = floats(W * H)
+  for y in 0..H { for x in 0..W { let [i, j] = [x + l - 1, y + t - 1]; d[y * W + x] = i >= 0 and j >= 0 and i < w and j < h and labels[j * w + i] == q.label ? 1e6 : 0 } }
+  let one = 1.0
+  let two = 1.4142
+  for y in 1..H - 1 { for x in 1..W - 1 { let k = y * W + x; if d[k] > 0 { d[k] = Math.min(d[k], d[k - 1] + one, d[k - W] + one, d[k - W - 1] + two, d[k - W + 1] + two) } } }
+  var best = [0, 0, 0]
+  for y0 in 0..H - 2 { let y = H - 2 - y0; for x0 in 0..W - 2 { let x = W - 2 - x0; let k = y * W + x; if d[k] > 0 { d[k] = Math.min(d[k], d[k + 1] + one, d[k + W] + one, d[k + W + 1] + two, d[k + W - 1] + two); if d[k] > best[0] { best = [d[k], x + l - 1, y + t - 1] } } } }
+  return {r: best[0], x: best[1], y: best[2], at: (x, y) => { let [i, j] = [round(x) - l + 1, round(y) - t + 1]; return i < 0 or j < 0 or i >= W or j >= H ? 0 : d[j * W + i] }}
+}
+let turn_of = (x, y) => Math.atan2(y, x)
+let near_angle = (a, b) => { let d = Math.abs(a - b) % (Math.PI * 2); return d > Math.PI ? Math.PI * 2 - d : d }
+# One hand: {x, y, r, points: {name: [x, y]}, fingers, up: [thumb, index, middle, ring, little], gesture, side, tips}
+pub fn read_hand(labels, w, h, q) {
+  let palm = deepest(labels, w, h, q)
+  if palm.r < 4 { return nil }
+  let line = border(labels, w, h, q)
+  let n = line.length
+  if n < 24 { return nil }
+  # the palm is most of a hand. Leaves, curtains and clothes are thin or torn
+  if palm.r < Math.min(w, h) * 0.055 or q.area > palm.r * palm.r * 15 or n > palm.r * 26 { return nil }
+  let far = line.map(p => Math.hypot(p[0] - palm.x, p[1] - palm.y))
+  let soft = far.map((v, i) => { var s = 0; for d in -2..3 { s += far[(i + d + n) % n] }; return s / 5 })
+  # peaks: where the border goes away from the palm and comes back
+  let peaks = []
+  let room = Math.max(4, Math.round(n / 40))
+  for i in 0..n {
+    var top = soft[i] > palm.r * 1.45
+    if top { for d in 1..room + 1 { if soft[(i + d) % n] > soft[i] or soft[(i - d + n) % n] >= soft[i] { top = false; break } } }
+    if not top { continue }
+    let p = line[i]
+    let edge = p[0] <= 1 or p[1] <= 1 or p[0] >= w - 2 or p[1] >= h - 2
+    # how wide it is a little before the end: fingers are thin, the arm is not
+    let [ux, uy] = [(palm.x - p[0]) / far[i], (palm.y - p[1]) / far[i]]
+    let back = Math.min(far[i] - palm.r, palm.r * 0.75) 
+    var wide = 0
+    for s in [1, -1] { for z in 1..Math.ceil(palm.r * 2.5) { let [x, y] = [round(p[0] + ux * back - uy * s * z), round(p[1] + uy * back + ux * s * z)]; if x < 0 or y < 0 or x >= w or y >= h or labels[y * w + x] != q.label { break }; wide += 1 } }
+    peaks.push({i: i, x: p[0], y: p[1], far: far[i], a: turn_of(p[0] - palm.x, p[1] - palm.y), wide: wide, edge: edge})
+  }
+  # the arm: the wide peak, or where the hand leaves the picture; without one, the arm comes from below
+  let arm = peaks.filter(p => p.edge or p.wide > palm.r * 1.15).sort((a, b) => b.wide - a.wide).at(0)
+  let down = arm?.a ?? Math.PI / 2
+  var tips = peaks.filter(p => p.wide <= palm.r * 1.15 and near_angle(p.a, down) > 0.72 and p.far < palm.r * 4.6)
+  # two peaks in the same finger
+  let kept = []
+  for p in tips.sort((a, b) => b.far - a.far) { if kept.every(k => Math.hypot(k.x - p.x, k.y - p.y) > palm.r * 0.5) { kept.push(p) } }
+  tips = kept.slice(0, 5)
+  # in order around the hand, starting after the arm
+  let turn = a => { let d = (a - down) % (Math.PI * 2); return d < 0 ? d + Math.PI * 2 : d }
+  tips.sort((a, b) => turn(a.a) - turn(b.a))
+  let first = tips.at(0)
+  let last = tips.at(-1)
+  # the thumb is the one that leaves to the side, low and short
+  let side_way = p => Math.abs(turn(p.a) - Math.PI)
+  var thumb = -1
+  if tips.length > 0 {
+    let a = side_way(first) * (first.far < palm.r * 2.6 ? 1.15 : 1)
+    let b = side_way(last) * (last.far < palm.r * 2.6 ? 1.15 : 1)
+    let k = a > b ? 0 : tips.length - 1
+    if side_way(tips[k]) > 0.85 or tips.length == 5 { thumb = k }
+  }
+  # mirrored picture, palm to the camera: the thumb of the right hand is on the left side
+  let sign = thumb >= 0 ? (turn(tips[thumb].a) < Math.PI ? 1 : -1) : 1
+  let up = [false, false, false, false, false]
+  let ends = [nil, nil, nil, nil, nil]
+  if thumb >= 0 { up[0] = true; ends[0] = tips[thumb] }
+  let rest = tips.filter((p, i) => i != thumb)
+  if sign < 0 { rest.reverse() }
+  let place = f => Math.PI - sign * (0.42 - (f - 1) * 0.29)
+  # which fingers they are: the usual ones for that many
+  let far_two = rest.length == 2 and near_angle(rest[0].a, rest[1].a) > 0.72
+  let which = [[], [1], far_two ? [1, 4] : [1, 2], [1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4]][rest.length]
+  for i, f in which { ends[f] = rest[i]; up[f] = true }
+  let points = {palm: [palm.x, palm.y], wrist: [palm.x + Math.cos(down) * palm.r * 1.35, palm.y + Math.sin(down) * palm.r * 1.35]}
+  for f in 0..5 {
+    let a = down + (f == 0 ? Math.PI - sign * 1.15 : place(f))
+    let base = [palm.x + Math.cos(a) * palm.r * 0.95, palm.y + Math.sin(a) * palm.r * 0.95]
+    let e = ends[f] ?? {x: palm.x + Math.cos(a) * palm.r * 1.12, y: palm.y + Math.sin(a) * palm.r * 1.12}
+    let name = ["thumb", "index", "middle", "ring", "little"][f]
+    for z in 1..4 { points["{name}_{z}"] = [base[0] + (e.x - base[0]) * (z - 1) / 3, base[1] + (e.y - base[1]) * (z - 1) / 3] }
+    points[name] = [e.x, e.y]
+  }
+  let count = tips.length
+  let solid = q.area / Math.max(1, (q.box[2] - q.box[0]) * (q.box[3] - q.box[1]))
+  let gesture = count == 0 ? "fist" : (count >= 4 ? "open" : name_of(count, tips, palm, thumb, up))
+  return {x: palm.x, y: palm.y, r: palm.r, points: points, fingers: count, up: up, gesture: gesture, side: thumb >= 0 ? (sign > 0 ? "left" : "right") : "", sure: solid, area: q.area}
+}
+fn name_of(count, tips, palm, thumb, up) {
+  if count == 1 {
+    let p = tips[0]
+    # up is -90 degrees in a picture. A thumb is short, and the palm is on its side
+    let a = p.a * 180 / Math.PI
+    let short = p.far < palm.r * 2.25
+    if a < -50 and a > -130 { return short ? "thumb_up" : "point" }
+    if a > 50 and a < 130 { return "thumb_down" }
+    return "point"
+  }
+  if count == 2 {
+    let gap = near_angle(tips[0].a, tips[1].a)
+    return thumb < 0 and gap < 1.15 ? "victory" : (gap > 1.3 ? "call" : (thumb >= 0 and gap > 0.75 ? "gun" : "victory"))
+  }
+  if thumb >= 0 { let [a, b] = [tips[0].a, tips[1].a]; let gaps = [near_angle(tips[0].a, tips[1].a), near_angle(tips[1].a, tips[2].a)]; return gaps.every(g => g > 0.62) ? "love" : "three" }
+  return "three"
+}
+# Hands in a mask of skin. face: {x, y, size} is not a hand
+pub fn hands_in(m, w, h, face = nil) {
+  let clean = grow_mask(shrink_mask(m, w, h), w, h)
+  if face != nil {
+    # the face and the neck leave
+    for y in 0..h { for x in 0..w { let [dx, dy] = [(x - face.x) / (face.size * 0.62), (y - face.y - face.size * 0.12) / (face.size * 0.86)]; if dx * dx + dy * dy < 1 or Math.abs(x - face.x) < face.size * 0.34 and y > face.y and y < face.y + face.size * 1.15 { clean[y * w + x] = 0 } } }
+  }
+  let p = pieces(fill_holes(clean, w, h), w, h, w * h * 0.011)
+  let out = []
+  for q in p.list.slice(0, 4) { let a = read_hand(p.labels, w, h, q); if a != nil and q.area < w * h * 0.6 { out.push(a) } }
+  return out.slice(0, 2)
+}
+
+# ---------- the parts of a face ----------
+# g: gray picture; f: {x, y, size}. Gives the eyes, the mouth, how much it smiles...
+pub fn read_face(g, w, h, f) {
+  let s = f.size
+  let [l, t] = [f.x - s / 2, f.y - s / 2]
+  let val = (x, y) => at_(g, w, h, x, y)
+  # the darkest round spots in a box, compared with the skin around: [{x, y, v}]
+  let dark_spots = (x0, y0, x1, y1) => {
+    let r = s * 0.035
+    let all = []
+    let step = Math.max(0.6, s / 40)
+    var y = y0
+    while y <= y1 { var x = x0; while x <= x1 {
+      let in_ = (val(x, y) * 2 + val(x + r, y) + val(x - r, y) + val(x, y + r * 0.7) + val(x, y - r * 0.7)) / 6
+      # under the eye there is skin; under hair there is more hair
+      let under = (val(x, y + s * 0.13) + val(x + s * 0.05, y + s * 0.15) + val(x - s * 0.05, y + s * 0.15)) / 3
+      all.push({x: x, y: y, v: under - in_})
+      x += step
+    }; y += step }
+    all.sort((p, q) => q.v - p.v)
+    let out = []
+    for p in all { if out.every(q => Math.hypot(q.x - p.x, q.y - p.y) > s * 0.06) { out.push(p); if out.length == 7 { break } } }
+    return out
+  }
+  # the two spots that make a good pair: same height, a good distance, the same on both sides
+  let lefts = dark_spots(l + s * 0.12, t + s * 0.2, l + s * 0.44, t + s * 0.5)
+  let rights = dark_spots(l + s * 0.5, t + s * 0.2, l + s * 0.82, t + s * 0.5)
+  var a = {x: l + s * 0.29, y: t + s * 0.35}
+  var b = {x: l + s * 0.67, y: t + s * 0.35}
+  var top = -1e9
+  for p in lefts { for q in rights {
+    let d = Math.hypot(q.x - p.x, q.y - p.y) / s
+    let good = Math.min(p.v, q.v) * 1.4 + (p.v + q.v) * 0.3 - Math.abs(d - 0.39) * 260 - Math.abs(q.y - p.y) / s * 130 - Math.abs((p.x + q.x) / 2 - l - s * 0.48) / s * 160 - Math.abs((p.y + q.y) / 2 - t - s * 0.35) / s * 170
+    if good > top { top = good; a = p; b = q }
+  } }
+  let eyes = Math.hypot(b.x - a.x, b.y - a.y)
+  let tilt = Math.atan2(b.y - a.y, b.x - a.x)
+  let mid = [(a.x + b.x) / 2, (a.y + b.y) / 2]
+  # along the face: right and down, turned with it
+  let [cx, sx] = [Math.cos(tilt), Math.sin(tilt)]
+  let at = (u, v) => [mid[0] + u * cx - v * sx, mid[1] + u * sx + v * cx]
+  let e = Math.max(eyes, s * 0.28)
+  # how open each eye is: how tall is the dark part compared with the skin under it
+  let open_of = q => {
+    let skin = val(q.x - sx * e * 0.32, q.y + cx * e * 0.32)
+    # only the dark that is together, from the middle of the eye
+    let dark = k => { let z = k * e * 0.022; var v = 0.0; for d in [-0.05, 0, 0.05] { v += val(q.x + cx * e * d - sx * z, q.y + sx * e * d + cx * z) }; return v / 3 < skin * 0.76 }
+    var tall = dark(0) ? 1.0 : 0.0
+    for way in [1, -1] { var gap = 0; for k in 1..11 { if dark(way * k) { tall += 1; gap = 0 } else { gap += 1; if gap > 1 { break } } } }
+    return tall / 21
+  }
+  let [oa, ob] = [open_of(a), open_of(b)]
+  # the mouth: the dark line, or the dark hole, in the lower part
+  let rows = []
+  # the middle counts less, because the nose is dark there
+  for k in 0..30 { let v = e * (0.78 + k * 0.03); var s1 = 0.0; for d in [-0.32, -0.26, -0.2, -0.13, 0, 0.13, 0.2, 0.26, 0.32] { let p = at(d * e, v); s1 += val(p[0], p[1]) }; rows.push(s1 / 9) }
+  let skin = [...rows].sort((p, q) => p - q)[22]
+  var line = 0
+  var low = 1e9
+  for i, v in rows { let q = v + Math.abs(i - 10) * 1.6 + Math.max(0, i - 16) * 4; if q < low { low = q; line = i } }
+  var hole = 1
+  for d in [1, -1] { var i = line + d; while i >= 0 and i < 30 and rows[i] < skin - (skin - rows[line]) * 0.45 { hole += 1; i += d } }
+  let depth = (skin - rows[line]) / Math.max(20, skin)
+  let mouth_v = e * (0.78 + line * 0.03)
+  # how wide: the dark goes to the sides
+  let reach = way => { var n = 0; for k in 1..18 { var v = 1e9; for z in -3..4 { let p = at(way * k * e * 0.045, mouth_v + z * e * 0.045 - k * k * e * 0.0006); v = Math.min(v, val(p[0], p[1])) }; let p = at(way * k * e * 0.045, mouth_v + e * 0.3); if v > val(p[0], p[1]) * 0.9 { break }; n = k }; return n * 0.045 }
+  let wide = reach(1) + reach(-1)
+  # the corners go up in a smile
+  let corner = way => { var best = [1e9, 0]; for z in -8..9 { let p = at(way * Math.max(0.25, wide * 0.46) * e, mouth_v + z * e * 0.035); let v = val(p[0], p[1]) + Math.abs(z) * 0.6; if v < best[0] { best = [v, z] } }; return 0 - best[1] * 0.035 }
+  let lift = (corner(1) + corner(-1)) / 2
+  # the brows: the dark line over each eye
+  let brow = q => { var best = [1e9, 0]; for k in 5..15 { let z = k * e * 0.032; var v = 0.0; for d in [-0.14, 0, 0.14] { v += val(q.x + cx * e * d + sx * z, q.y + sx * e * d - cx * z) }; if v < best[0] { best = [v, k * 0.032] } }; return best[1] }
+  let high = (brow(a) + brow(b)) / 2
+  let pt = (u, v) => at(u * e, v * e)
+  return {
+    x: f.x, y: f.y, size: s, sure: f.sure, tilt: tilt * 180 / Math.PI, eyes: eyes,
+    points: {left_eye: [a.x, a.y], right_eye: [b.x, b.y], nose: pt(0, 0.62), mouth: at(0, mouth_v), forehead: pt(0, -0.72), chin: pt(0, 1.86), left_ear: pt(-1.05, 0.3), right_ear: pt(1.05, 0.3), center: pt(0, 0.45)},
+    raw: {left: oa, right: ob, hole: hole * 0.03, depth: depth, wide: wide, lift: lift, brow: high},
+  }
+}
+# ---------- who is it ----------
+# The face, straight and always with the same size, as lines and light. Numbers to compare with other pictures.
+pub fn face_print(g, w, h, f, only_eyes = false) {
+  let [a, b] = [f.points.left_eye, f.points.right_eye]
+  let e = Math.max(4, Math.hypot(b[0] - a[0], b[1] - a[1]))
+  let t = Math.atan2(b[1] - a[1], b[0] - a[0])
+  let mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  let n = 40
+  let out = floats(n * n)
+  for y in 0..n { for x in 0..n {
+    let u = (x + 0.5) / n * (only_eyes ? 2.0 : 2.3) - (only_eyes ? 1.0 : 1.15)
+    let v = (y + 0.5) / n * (only_eyes ? 1.0 : 2.5) - (only_eyes ? 0.52 : 0.65)
+    out[y * n + x] = at_(g, w, h, mid[0] + (u * Math.cos(t) - v * Math.sin(t)) * e, mid[1] + (u * Math.sin(t) + v * Math.cos(t)) * e)
+  } }
+  let c = cells_of(even_light(out), n, n)
+  return unit([...c.v])
+}
+fn even_light(l) {
+  var s = 0.0
+  for v in l { s += v }
+  let m = s / l.length
+  var q = 0.0
+  for v in l { q += (v - m) * (v - m) }
+  let k = 46 / Math.max(6, Math.sqrt(q / l.length))
+  let out = floats(l.length)
+  for i in 0..l.length { out[i] = (l[i] - m) * k + 128 }
+  return out
+}
+pub fn unit(l) {
+  let m = l.reduce((a, b) => a + b, 0) / l.length
+  let k = Math.sqrt(l.reduce((a, b) => a + (b - m) * (b - m), 0))
+  return l.map(v => round((v - m) / Math.max(1e-9, k), 4))
+}
+# 0 (somebody else) to 1 (the same)
+pub fn alike(a, b) {
+  if a == nil or b == nil or a.length != b.length { return 0 }
+  var s = 0.0
+  for i in 0..a.length { s += a[i] * b[i] }
+  return clamp(s, 0, 1)
+}
+
+# ---------- all together, following the person ----------
+pub class Watcher {
+  fn init() {
+    self.face = nil
+    self.hands = []
+    self.tone = nil
+    self.face_tone = nil
+    self.rest = nil        # how this face is when it does nothing: the levels are compared with it
+    self.kept = false
+    self.lost = 0
+    self.turn = 0
+  }
+  # what: {face, hands}. The picture can be of any size: it becomes 160 points wide.
+  # what.face: {} to look for it, what.hands: true
+  fn look(pic, what = {face: true, hands: true}) {
+    let w = 160
+    let h = Math.max(60, Math.round(pic.h * w / pic.w))
+    let big = gray_of(pic)
+    let g = shrink(big, pic.w, pic.h, w, h)
+    self.g = big
+    self.w = pic.w
+    self.h = pic.h
+    self.turn += 1
+    let k = pic.w / w
+    let small = pic.w == w ? pic : thin(pic, w, h)
+    let skin = skin_mask(small, self.tone)
+    # the skin of the hands has the color of the face
+    if self.tone == nil and self.face_tone != nil { let near = skin_mask(small, self.face_tone); for i in 0..skin.length { if near[i] == 0 { skin[i] = 0 } } }
+    if what.face == true or what.hands == true and self.turn % 3 == 1 {
+      # near where it was, almost any size; now and then, everywhere
+      let was = self.face
+      let list = faces(g, w, h, was == nil or self.turn % 8 == 0 ? {skin: skin, close: 0.9} : {skin: skin, close: -0.4, smallest: was.size / k * 0.72, biggest: was.size / k * 1.45 / Math.min(w, h)})
+      let f = list.sort((a, b) => (b.sure + b.size * 0.02 - (was == nil ? 0 : Math.hypot(b.x * k - was.x, b.y * k - was.y) / was.size)) - (a.sure + a.size * 0.02 - (was == nil ? 0 : Math.hypot(a.x * k - was.x, a.y * k - was.y) / was.size))).at(0)
+      if f == nil { self.lost += 1; if self.lost > 2 { self.face = nil } } else {
+        self.lost = 0
+        let at = {x: f.x * k, y: f.y * k, size: f.size * k, sure: f.sure}
+        if was != nil and Math.hypot(at.x - was.x, at.y - was.y) < was.size * 0.5 { let s = Math.hypot(at.x - was.x, at.y - was.y) < was.size * 0.08 ? 0.35 : 0.75; at.x = was.x + (at.x - was.x) * s; at.y = was.y + (at.y - was.y) * s; at.size = was.size + (at.size - was.size) * 0.4 }
+        self.face = self.levels(read_face(big, pic.w, pic.h, at), was)
+        if f.sure > 2.5 and self.turn % 10 == 1 {
+          let t = learn_tone(small, f.x, f.y + f.size * 0.1, f.size * 0.16)
+          # it accepts more difference than a color that the person taught
+          if t != nil and t.cr > 131 { self.face_tone = {...t, a: t.a * 0.3, b: t.b * 0.3, c: t.c * 0.3} }
+        }
+      }
+    }
+    if what.hands == true {
+      let f = self.face == nil ? nil : {x: self.face.x / k, y: self.face.y / k, size: self.face.size / k}
+      self.hands = hands_in(skin, w, h, f).map(a => {
+        for n, p in a.points { a.points[n] = [p[0] * k, p[1] * k] }
+        return {...a, x: a.x * k, y: a.y * k, r: a.r * k}
+      })
+      # a gesture counts when it stays for two pictures
+      self.hands.forEach((a, i) => { let old = self.old_hands?.at(i); a.seen = old?.gesture == a.gesture ? (old.seen ?? 1) + 1 : 1; a.steady = a.seen >= 2 ? a.gesture : (old?.steady ?? a.gesture) })
+      self.old_hands = self.hands
+    }
+    return {face: self.face, hands: self.hands}
+  }
+  # From measures to levels, 0 to 100
+  fn levels(f, was) {
+    let r = f.raw
+    if self.rest == nil or was == nil and self.kept != true { self.rest = {...r, wide: clamp(r.wide, 0.5, 0.85), lift: clamp(r.lift, -0.05, 0.05), n: 1} }
+    let z = self.rest
+    # the open eye is the usual one; blinks are short
+    z.left = Math.max(r.left, z.left * 0.995)
+    z.right = Math.max(r.right, z.right * 0.995)
+    let slow = z.n < 20 ? 1 / (z.n + 1) : 0.01
+    if r.hole < 0.3 and self.kept != true { z.brow += (r.brow - z.brow) * slow; z.lift += (r.lift - z.lift) * slow; z.wide += (r.wide - z.wide) * slow }
+    z.n += 1
+    let pc = v => round(clamp(v, 0, 1) * 100)
+    let shut = (v, top) => pc(1 - (v / Math.max(0.06, top) - 0.38) / 0.45)
+    let now = {smile: pc((r.wide - z.wide - 0.06) / 0.4 + (r.lift - z.lift) * 2.6), open: pc((r.hole - 0.2) / 0.42 * Math.min(1, r.depth * 2.2)), left_blink: shut(r.left, z.left), right_blink: shut(r.right, z.right), brows: pc((r.brow - z.brow - 0.02) / 0.1), kiss: pc((z.wide - r.wide - 0.08) / 0.3)}
+    now.blink = Math.min(now.left_blink, now.right_blink)
+    let old = was?.level
+    f.level = {}
+    for k, v in now { f.level[k] = old == nil ? v : round(old[k] + (v - old[k]) * (k.includes("blink") ? 0.8 : 0.5)) }
+    f.tilt = was == nil ? f.tilt : was.tilt + (f.tilt - was.tilt) * 0.5
+    return f
+  }
+  # "This is my face when I do nothing": the levels start from here
+  fn learn_rest() { if self.face == nil { return false }; self.rest = {...self.face.raw, n: 100}; self.kept = true; return true }
+  fn print(only_eyes = false) = self.face == nil or self.g == nil ? nil : face_print(self.g, self.w, self.h, self.face, only_eyes)
+  # Learns the color of the skin in the middle of the picture (or of the face that it sees).
+  fn learn_skin(pic, on_face = false) {
+    let f = self.face
+    self.tone = on_face and f != nil ? learn_tone(pic, f.points.nose[0], f.points.nose[1], f.size * 0.13) : learn_tone(pic, pic.w / 2, pic.h / 2, Math.min(pic.w, pic.h) * 0.12)
+    return self.tone != nil
+  }
+}
+pub fn thin(pic, w, h) {
+  let out = new globalThis.Uint8ClampedArray(w * h * 4)
+  for y in 0..h { for x in 0..w { let from = (Math.floor((y + 0.5) * pic.h / h) * pic.w + Math.floor((x + 0.5) * pic.w / w)) * 4; for i in 0..4 { out[(y * w + x) * 4 + i] = pic.data[from + i] } } }
+  return {w: w, h: h, data: out}
+}
+pub fn watcher() = Watcher()
+
+# ---------- whose voice is it ----------
+# loud parts of the sound, as how strong each height is. Voices differ in the shape, not in the volume.
+pub fn voice_print(bands) {
+  # bands: [[n numbers], ...], one list for each moment
+  let power = bands.map(b => b.reduce((s, v) => s + v, 0) / b.length)
+  let top = Math.max(...power)
+  let good = bands.filter((b, i) => power[i] > top * 0.45)
+  if good.length < 4 { return nil }
+  let n = good[0].length
+  let mean = [...range(n)].map(i => good.reduce((s, b) => s + b[i], 0) / good.length)
+  let move = [...range(n)].map(i => Math.sqrt(good.reduce((s, b) => s + (b[i] - mean[i]) ** 2, 0) / good.length))
+  return [...unit(mean), ...unit(move).map(v => round(v * 0.6, 4))]
+}
