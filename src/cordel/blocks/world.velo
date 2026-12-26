@@ -135,15 +135,22 @@ pub fn install(kit) {
     look: {icon: "ink_eraser"},
     code: {velo: (b, g) => pen(g, "pen.clear()")},
   })
+  kit.define("draw.ink", {
+    group: "draw", gives: "text",
+    say: t("color [c]", "cor [c]", "color [c]"),
+    parts: {c: {field: "color", value: "rgba(224, 69, 123, 1)"}},
+    look: {icon: "palette"}, words: "rgba hex",
+    code: {velo: (b, g) => [quote(g.field(b, "c")), ATOM]},
+  })
   kit.define("draw.mix", {
     group: "draw", gives: "text",
-    say: t("color red (r) green (g) blue (b)", "cor vermelho (r) verde (g) azul (b)", "color rojo (r) verde (g) azul (b)"),
-    parts: {r: number(255), g: number(120), b: number(0)},
-    words: "rgb",
+    say: t("color red (r) green (g) blue (b) opacity (a)", "cor vermelho (r) verde (g) azul (b) opacidade (a)", "color rojo (r) verde (g) azul (b) opacidad (a)"),
+    parts: {r: number(255), g: number(120), b: number(0), a: number(1)},
+    words: "rgb rgba",
     code: {velo: fn(b, g) {
-      let c = ["r", "g", "b"].map(n => g.loose(b, n))
-      if c.some(x => RegExp("[\"'\{\}\\\\?]").test(plain_code(x))) { return ["\"rgb(\" + join([{c.join(", ")}], \", \") + \")\"", 12] }
-      return ["\"rgb({c.map(x => "\{" + x + "\}").join(", ")})\"", ATOM]
+      let c = ["r", "g", "b", "a"].map(n => g.loose(b, n))
+      if c.some(x => RegExp("[\"'\{\}\\\\?]").test(plain_code(x))) { return ["\"rgba(\" + join([{c.join(", ")}], \", \") + \")\"", 12] }
+      return ["\"rgba({c.map(x => "\{" + x + "\}").join(", ")})\"", ATOM]
     }},
   })
 

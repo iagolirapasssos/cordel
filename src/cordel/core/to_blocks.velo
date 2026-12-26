@@ -68,6 +68,12 @@ pub class Builder {
         }
       }
       "str" => {
+        # a color in a place for any text: the block with the color picker
+        let ink = part.editor == nil and COLOR.test(node.v) ? ["looks.ink", "draw.ink"].find(k => self.kit.blocks[k] != nil) : nil
+        if ink != nil {
+          b.slots[name] = self.make(ink, {c: node.v})
+          return nil
+        }
         let looks_number = RegExp("^\\s*-?[0-9]+(\\.[0-9]+)?\\s*$").test(node.v)
         if types.includes("text") or (any and not looks_number and node.v != "true" and node.v != "false" and not node.v.includes("\n")) {
           b.vals[name] = node.v
@@ -182,6 +188,8 @@ pub class Builder {
       if m != nil { return self.make("text.decimals", {d: Number(m[1])}, {x: ps[0].e}) }
       return self.raw(n)
     }
+    let mix = self.color_mix(ps)
+    if mix != nil { return mix }
     let b = self.make("text.join")
     b.count.part = ps.length
     for i, p in ps {
@@ -193,6 +201,21 @@ pub class Builder {
       } else { self.put(b, "part#{i}", p.e) }
     }
     return b
+  }
+
+  # "rgb({x}, 80, {y})" is a color made of numbers, not pieces of text
+  fn color_mix(ps) {
+    let id = ["looks.rgba", "draw.mix"].find(k => self.kit.blocks[k] != nil)
+    if id == nil or ps.some(p => not is_str(p) and p.spec != nil) { return nil }
+    let one = r"\s*(@\d+@|-?\d+(?:\.\d+)?)\s*"
+    let m = RegExp("^rgba?\\({one},{one},{one}(?:,{one})?\\)$").exec(ps.map((p, i) => is_str(p) ? p : "@{i}@").join("").trim())
+    if m == nil { return nil }
+    let slots = {}
+    ["r", "g", "b", "a"].forEach((k, i) => {
+      let v = m[i + 1] ?? "1"
+      slots[k] = v.startsWith("@") ? ps[Number(v.slice(1, -1))].e : {t: "num", v: Number(v)}
+    })
+    return self.make(id, {}, slots)
   }
 
   fn bin(n) {
@@ -543,6 +566,7 @@ pub class Builder {
   }
 }
 
+let COLOR = RegExp(r"^(#([0-9a-f]{6}|[0-9a-f]{8})|rgba?\([0-9., ]+\))$", "i")
 fn is_id(n) = n.t == "str" and RegExp(r"^#[\p{L}\p{N}_-]+$", "u").test(n.v)
 fn is_text(n) = n.t == "str" or n.t == "template" or (n.t == "bin" and n.op == "+" and (is_text(n.a) or is_text(n.b)))
 fn text_items(n) {

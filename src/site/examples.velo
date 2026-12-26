@@ -35,7 +35,7 @@ print("@won@ {@tries@}")
 use dom
 pen.width(4)
 for @i@ in 1..=90 {
-  pen.color("rgb({@i@ * 2}, 80, {220 - @i@})")
+  pen.color("rgba({@i@ * 2}, 80, {220 - @i@}, 1)")
   pen.forward(@i@ * 2.6)
   pen.turn(61)
 }

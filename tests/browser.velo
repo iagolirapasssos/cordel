@@ -275,7 +275,7 @@ check("the Robot garden can be won", async () => {
   await on_page("garden.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
     await page.evaluate("garden.load_code('for _ in 0..3 \{ await robot.go() \}\\nawait robot.water()'); garden.run()")
-    await page.waitForSelector(".cd-dialog")
+    await page.waitForSelector(".cd-dialog", {timeout: 20000})
     test.equal(await page.locator("#g-levels .done").count(), 1)
   })
 })

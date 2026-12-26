@@ -1,3 +1,7 @@
+**New in 1.3.3**
+
+- A color inside a program, like `"#e5484d"` or `rgba({x}, 80, 200, 1)`, shows as a color block to pick or as red, green, blue and opacity, not as pieces of text.
+
 **New in 1.3.2**
 
 - Colors: every block with a color opens a picker with all the shades, the opacity, ready colors and the last ones used. The code can still be typed: `rgba(229, 72, 77, 0.5)`, `#e5484d` or a name.

@@ -1,6 +1,8 @@
 use test
 use "../src/cordel/core/rgba" { read_color, write_color, rgba, from_hsv, to_hsv, three, opacity }
 use "../src/cordel/core/kit" { Kit }
+use "../src/cordel/core/to_blocks" { code_to_doc }
+use "../src/cordel/core/generate" { generate }
 use "../src/cordel/kit" { standard_kit }
 use "../src/stage/kit" { stage_kit }
 
@@ -33,4 +35,17 @@ test.run("every color of every block starts as rgba and opens the picker", fn() 
     } }
   }
   test.equal(n > 20, true)
+})
+test.run("a color made of numbers in the code comes back as the block of numbers", fn() {
+  let kit = standard_kit()
+  let text = JSON.stringify(code_to_doc(kit, "use dom\nlet n = 3\npen.color(\"rgb(\{n\}, 80, \{n + 1\})\")\npen.color(\"rgb(\{n\} and \{n\})\")\n"))
+  test.equal([text.split("draw.mix").length - 1, text.split("text.join").length - 1], [1, 1])
+})
+test.run("a color in the code comes back as a color to pick, anywhere", fn() {
+  let kit = standard_kit()
+  let code = "use dom\n\nlet a = \"#e5484d\"\nlet b = \"rgba(1, 2, 3, 0.5)\"\nlet c = \"#12\"\n"
+  let doc = code_to_doc(kit, code)
+  test.equal(JSON.stringify(doc).split("draw.ink").length - 1, 2)
+  let back = generate(kit, doc).code
+  for x in ["\"#e5484d\"", "\"rgba(1, 2, 3, 0.5)\"", "\"#12\""] { test.equal([x, back.includes(x)], [x, true]) }
 })
