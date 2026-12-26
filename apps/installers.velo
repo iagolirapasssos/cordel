@@ -16,6 +16,16 @@ fn must(cmd, args) {
   if r.code != 0 { throw Error("{cmd}: {r.out}{r.err}") }
   return r.out
 }
+# The Mac sometimes still looks at the files that were just written, and hdiutil says "Resource busy".
+fn when_free(cmd, args) {
+  for n in 1..6 {
+    let r = os.run(cmd, args)
+    if r.code == 0 { return r.out }
+    if n == 5 or not "{r.out}{r.err}".includes("Resource busy") { throw Error("{cmd}: {r.out}{r.err}") }
+    print("{cmd} is busy, once more in {n * 4} seconds")
+    os.run("sleep", [str(n * 4)])
+  }
+}
 fn fresh(dir) {
   if fs.exists(dir) { node_fs.rmSync(dir, {recursive: true}) }
   fs.mkdir(dir)
@@ -69,7 +79,7 @@ async fn mac(s) {
   must("codesign", ["--force", "--sign", "-", app])
   must("codesign", ["--verify", "--deep", "--strict", app])
   node_fs.symlinkSync("/Applications", path.join(box, "Applications"))
-  must("hdiutil", ["create", "-volname", "Cordel Studio", "-srcfolder", box, "-size", "260m", "-fs", "HFS+", "-ov", "-format", "UDZO", path.join(OUT, "Cordel-Studio-{s == "mac" ? "apple" : "intel"}.dmg")])
+  when_free("hdiutil", ["create", "-volname", "Cordel Studio", "-srcfolder", box, "-size", "260m", "-fs", "HFS+", "-ov", "-format", "UDZO", path.join(OUT, "Cordel-Studio-{s == "mac" ? "apple" : "intel"}.dmg")])
 }
 for s in argv {
   if s == "windows" { windows() }
