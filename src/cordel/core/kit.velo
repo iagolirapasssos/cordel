@@ -87,6 +87,10 @@ pub class Kit {
   fn define(id, spec) {
     let s = {...spec, id: id}
     s.parts = {...(spec.parts ?? {})}
+    # {type: "color"}: a socket for a text that is a color, with the color picker
+    if self.types.color == nil {
+      for n, p in s.parts { if p.type == "color" and p.field == nil { s.parts[n] = {...p, type: "text", editor: "color", value: p.value ?? "rgba(229, 72, 77, 1)"} } }
+    }
     s.look = {...(spec.look ?? {})}
     s.code = is_str(spec.code) or is_list(spec.code) or spec.code?.text != nil ? {velo: spec.code} : {...(spec.code ?? {})}
     s.clauses = (spec.clauses ?? []).map(c => ({...c, parts: c.parts ?? {}}))

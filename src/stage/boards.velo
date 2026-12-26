@@ -5,6 +5,7 @@ use "../wire/python" { Python, quoted }
 use "../wire/boards_py" { MICROBIT, ESP, SPIKE, ICONS }
 use "../wire/ev3" { Ev3 }
 use "../wire/mqtt" { Mqtt, fits }
+use "../cordel/core/rgba" { read_color }
 
 let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
 let whole = (v, a, b) => clamp(round(num(v)), a, b)
@@ -249,7 +250,8 @@ pub class EspTalk extends Talk {
   fn alone(name, pass, topic) { if self.on("esp") { let d = self.b.wire("esp").driver; for part in alone_program(str(name), str(pass), str(topic)) { d.run(part) } } }
   fn restart() { self.run("import machine\nmachine.reset()") }
 }
-let rgb = c => { let h = str(c).replace("#", ""); return [0, 2, 4].map(i => Number.parseInt(h.slice(i, i + 2), 16) || 0) }
+# a light has no see-through: less opacity is less light
+let rgb = c => { let k = read_color(str(c)) ?? [0, 0, 0, 1]; return k.slice(0, 3).map(v => round(v * k[3])) }
 # Saved in the board as main.py: it joins the Wi-Fi and talks by MQTT, in topic/led, topic/pin, topic/servo and topic/strip.
 # It sends topic/temperature, topic/button, topic/light and topic/status.
 pub fn alone_program(name, pass, topic) {

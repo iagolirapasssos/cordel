@@ -1,6 +1,7 @@
 # The drawers of the flat stage: a big world of tiles, charts, vehicles, actors that think, movement in
 # 8 directions and a robot seen from above.
 use "../cordel/blocks/base" { t }
+use "../cordel/core/rgba" { rgba }
 use "./flat/chart" { CHARTS, THEMES }
 use "./flat/pieces" { PIECES, KINDS, FORMS2 }
 use "./flat/tiles" { ACTS, READY }
@@ -32,7 +33,7 @@ pub fn flat_blocks(k) {
   let num = v => ({type: "number", value: v})
   let txt = v => ({type: "text", value: is_str(v) and v.includes("|") ? T(v) : v})
   let any = v => ({type: "any", value: is_str(v) and v.includes("|") ? T(v) : v})
-  let col = v => ({type: "text", editor: "color", value: v})
+  let col = v => ({type: "text", editor: "color", value: rgba(v)})
   let on = (v = true) => ({field: "switch", value: v})
   var group = "flat"
   var part = nil

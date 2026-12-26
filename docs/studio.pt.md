@@ -35,6 +35,14 @@ Um programa precisa de um cartão de topo redondo para começar: quando o jogo c
 - As **variáveis** podem ser de todos ou só de um ator, e cada uma pode aparecer no palco como etiqueta, número grande, barra ou controle deslizante.
 - **Meus blocos** são blocos que você inventa, com as próprias entradas.
 
+## Cores
+
+Clique na cor de um bloco para escolher outra: o quadrado tem todos os tons, uma barra tem as cores do arco-íris e a outra a opacidade. Há cores prontas, as últimas que você usou e, em alguns navegadores, um botão que pega uma cor da tela.
+
+Também dá para digitar. As quatro caixas são vermelho, verde, azul (0 a 255) e opacidade (0 a 1), e a linha de baixo aceita um código: `rgba(229, 72, 77, 0.5)`, `#e5484d` ou um nome como `tomato`.
+
+Uma cor também pode vir de um bloco. Em **Aparência** há três: uma cor para guardar em uma variável, uma cor misturada com quatro números e uma parte de uma cor.
+
 ## Procurar blocos
 
 `Ctrl` + `F` (`Cmd` + `F` no Mac) procura blocos na área de trabalho, e não na página. Escreva palavras do bloco, um nome ou um valor. `Enter` vai para o próximo e `Shift` + `Enter` para o anterior. Os blocos achados em outros atores aparecem embaixo: clique em um para ir até lá.

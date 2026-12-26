@@ -1,5 +1,6 @@
 # The drawers of three dimensions: worlds, characters, an open city and robots.
 use "../cordel/blocks/base" { t }
+use "../cordel/core/rgba" { rgba }
 use "./deep/lands" { LANDS }
 use "./deep/smooth" { SMOOTHS }
 use "./deep/tiles" { BLOCKS, ITEMS }
@@ -33,7 +34,7 @@ pub fn deep_blocks(k) {
   let ask = (first, list) => ({type: ["text", "number"], editor: "choice", value: first, options: is_str(list) ? list_of(list) : list})
   let num = v => ({type: "number", value: v})
   let txt = v => ({type: "text", value: is_str(v) and v.includes("|") ? T(v) : v})
-  let col = v => ({type: "text", editor: "color", value: v})
+  let col = v => ({type: "text", editor: "color", value: rgba(v)})
   let on = (v = true) => ({field: "switch", value: v})
   # the drawer is long, so its blocks are in parts with a title
   var group = "deep"

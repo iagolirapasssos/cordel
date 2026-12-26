@@ -4,6 +4,7 @@
 #
 # k: "path" (d), "rect" (w, h, r), "oval" (w, h), "text" (text, size, font), "image" (src, w, h).
 # Every shape can have x, y (its place), rot (degrees), sx, sy (stretch), fill, stroke, width, alpha.
+use "../cordel/core/rgba" { three }
 let DEG = Math.PI / 180
 
 # Pictures inside an art load only once.
@@ -384,18 +385,6 @@ pub fn turn_hue(r, g, b, by) {
   return back
 }
 
-# "#rgb", "#rrggbb" or "rgb(1, 2, 3)" -> [r, g, b]
-pub fn rgb_of(text) {
-  let s = str(text ?? "").trim()
-  var m = RegExp("^#([0-9a-f]\{6\})", "i").exec(s)
-  if m != nil {
-    let n = Number.parseInt(m[1], 16)
-    return [n >> 16 & 255, n >> 8 & 255, n & 255]
-  }
-  m = RegExp("^#([0-9a-f])([0-9a-f])([0-9a-f])$", "i").exec(s)
-  if m != nil { return [1, 2, 3].map(i => Number.parseInt(m[i] + m[i], 16)) }
-  let nums = s.match(RegExp("-?[0-9.]+", "g"))
-  if nums != nil and nums.length >= 3 { return nums.slice(0, 3).map(x => clamp(round(Number(x)), 0, 255)) }
-  return [0, 0, 0]
-}
+# The text of a color -> [r, g, b]
+pub fn rgb_of(text) = three(text)
 pub fn hex_of(r, g, b) = "#" + [r, g, b].map(x => clamp(round(x), 0, 255).toString(16).padStart(2, "0")).join("")

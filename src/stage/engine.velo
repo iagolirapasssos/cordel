@@ -18,6 +18,7 @@ use "./deep/noises" { NOISES, instrument_of }
 use "./synth" { make_sound }
 use "./flat/tiles" { Tiles }
 use "./flat/rover" { Rovers }
+use "../cordel/core/rgba" { read_color, write_color }
 
 let STEP = 1 / 30
 let MOST_COPIES = 500
@@ -107,6 +108,7 @@ pub class Game {
     self.shake = nil
     self.change = nil
     self.pen_layer = nil
+    self.wet = Map()             # actor -> {c, color, size, clear}: a see-through line that is still being drawn
     self.lessons = []
     self.sure = 0
     self.mind_ = nil
@@ -543,7 +545,8 @@ pub class Game {
     let w = r - l
     let hh = hi - lo
     if w <= 0 or hh <= 0 { return false }
-    let [tr, tg, tb] = rgb_of(color)
+    let [tr, tg, tb, seen] = read_color(color) ?? [0, 0, 0, 1]
+    if seen == 0 { return false }
     let paint = only => {
       let cv = self.spare(only ? 1 : 0, w, hh)
       let c = cv.getContext("2d", {willReadFrequently: true})
@@ -556,7 +559,7 @@ pub class Game {
         c.fillRect(l, -hi, w, hh)
         c.drawImage(pic, -self.w / 2, -self.h / 2)
         self.extras?.tiles?.back(c, 1, {x: 0, y: 0, z: 1})
-        if self.pen_layer != nil { c.drawImage(self.pen_layer.canvas, -self.w / 2, -self.h / 2, self.w, self.h) }
+        self.draw_pen(c)
         for b in self.actors { if b.seen() and not Object.is(a, b) { self.paint_actor(c, b, 1, true) } }
       }
       return c.getImageData(0, 0, w, hh).data
@@ -564,19 +567,30 @@ pub class Game {
     let under = paint(false)
     let own = mine == nil ? nil : paint(true)
     let [mr, mg, mb] = rgb_of(mine)
+    # a see-through color looks like itself over the scene
+    let scene = seen < 1 ? self.scene_points(l, hi, w, hh) : nil
+    let over = (d, i) => near(d, i, tr * seen + scene[i] * (1 - seen), tg * seen + scene[i + 1] * (1 - seen), tb * seen + scene[i + 2] * (1 - seen))
     let inside = a.probe()
     let near = (d, i, x, y, z) => Math.abs(d[i] - x) < 10 and Math.abs(d[i + 1] - y) < 10 and Math.abs(d[i + 2] - z) < 14
     var i = 0
     for y in 0..hh {
       for x in 0..w {
-        if near(under, i, tr, tg, tb) and inside(l + x + 0.5, hi - y - 0.5) and (own == nil or near(own, i, mr, mg, mb)) { return true }
+        if (near(under, i, tr, tg, tb) or (scene != nil and over(under, i))) and inside(l + x + 0.5, hi - y - 0.5) and (own == nil or near(own, i, mr, mg, mb)) { return true }
         i += 4
       }
     }
     return false
   }
+  fn scene_points(l, hi, w, hh) {
+    let c = self.spare(2, w, hh).getContext("2d", {willReadFrequently: true})
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.fillStyle = "#fff"
+    c.fillRect(0, 0, w, hh)
+    c.drawImage(self.scene_pic(1), -self.w / 2 - l, hi - self.h / 2)
+    return c.getImageData(0, 0, w, hh).data
+  }
   fn spare(i, w, hh) {
-    if self.spares == nil { self.spares = [new_canvas(8, 8), new_canvas(8, 8)] }
+    if self.spares == nil { self.spares = [new_canvas(8, 8), new_canvas(8, 8), new_canvas(8, 8)] }
     let cv = self.spares[i]
     if cv.width < w { cv.width = w }
     if cv.height < hh { cv.height = hh }
@@ -696,21 +710,65 @@ pub class Game {
   fn world(x, y) = {x: x / self.cam.z + self.cam.x, y: y / self.cam.z + self.cam.y}
 
   # ---------- pen ----------
+  fn sheet_of_ink() {
+    let k = 2
+    let c = new_canvas(self.w * k, self.h * k).getContext("2d")
+    c.scale(k, k)
+    c.translate(self.w / 2, self.h / 2)
+    c.lineCap = "round"
+    return c
+  }
+  # where everybody draws. Lines that are still wet dry first, so what comes now goes over them.
   fn pen_canvas() {
-    if self.pen_layer == nil {
-      let k = 2
-      let c = new_canvas(self.w * k, self.h * k).getContext("2d")
-      c.scale(k, k)
-      c.translate(self.w / 2, self.h / 2)
-      c.lineCap = "round"
-      self.pen_layer = c
-    }
+    for a in [...self.wet.keys()] { self.dry(a) }
+    return self.ink()
+  }
+  fn ink() {
+    if self.pen_layer == nil { self.pen_layer = self.sheet_of_ink() }
     self.dirty = true
     return self.pen_layer
   }
+  # A see-through line is made of many small ones. They are painted without the opacity in a sheet of their own,
+  # and the sheet gets the opacity: so the places where the small ones meet do not look darker.
+  fn wet_ink(a, clear) {
+    let had = self.wet.get(a)
+    if had != nil and had.color == a.pen.color and had.size == a.pen.size {
+      self.dirty = true
+      return had.c
+    }
+    self.dry(a)
+    if self.wet.size >= 8 { self.dry([...self.wet.keys()][0]) }
+    let c = self.clean_sheet ?? self.sheet_of_ink()
+    self.clean_sheet = nil
+    self.wet.set(a, {c: c, color: a.pen.color, size: a.pen.size, clear: clear})
+    self.dirty = true
+    return c
+  }
+  fn dry(a) {
+    let q = self.wet.get(a)
+    if q == nil { return nil }
+    self.wet.delete(a)
+    self.lay(self.ink(), q)
+    q.c.clearRect(-self.w, -self.h, self.w * 2, self.h * 2)
+    self.clean_sheet = q.c
+  }
+  fn lay(c, q) {
+    c.save()
+    c.globalAlpha = q.clear
+    c.drawImage(q.c.canvas, -self.w / 2, -self.h / 2, self.w, self.h)
+    c.restore()
+  }
+  fn draw_pen(c) {
+    if self.pen_layer != nil { c.drawImage(self.pen_layer.canvas, -self.w / 2, -self.h / 2, self.w, self.h) }
+    for q in self.wet.values() { self.lay(c, q) }
+  }
   fn line(a, x0, y0) {
-    let c = self.pen_canvas()
-    c.strokeStyle = a.pen.color
+    let k = read_color(a.pen.color) ?? [0, 0, 0, 1]
+    if k[3] == 0 { return nil }
+    let clear = k[3] < 1
+    if not clear and self.wet.size > 0 { self.dry(a) }
+    let c = clear ? self.wet_ink(a, k[3]) : self.ink()
+    c.strokeStyle = write_color(k, "hex")
     c.lineWidth = a.pen.size
     c.beginPath()
     c.moveTo(x0, -y0)
@@ -721,6 +779,7 @@ pub class Game {
   fn stamp(a) { self.paint_actor(self.pen_canvas(), a, 2) }
   fn clear_pen() {
     self.pen_layer = nil
+    self.wet.clear()
     self.dirty = true
   }
 
@@ -818,7 +877,7 @@ pub class Game {
     let more = self.extras == nil ? [] : values(self.extras)
     for x in more { x.back?.(c, k * cam.z, cam) }
     world()
-    if self.pen_layer != nil { c.drawImage(self.pen_layer.canvas, -self.w / 2, -self.h / 2, self.w, self.h) }
+    self.draw_pen(c)
     for a in self.actors { if a.seen() {
       if a.pinned { screen() } else { world() }
       self.paint_actor(c, a, k * (a.pinned ? 1 : cam.z), false, back(a.x, a.was_x), back(a.y, a.was_y))

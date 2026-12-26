@@ -4,7 +4,7 @@ use "./el" { h, icon, icon_button }
 use "./run" { Box }
 use "./split" { edge }
 use "./draw" { look_of, sentence, title_of }
-use "./fields" { color_picker }
+use "./colors" { color_picker, show_color }
 use "../core/color" { color_code }
 use "../core/util" { pick, del, safe_color }
 use "../core/doc" { find, var_name }
@@ -448,8 +448,11 @@ fn look_pane(ed) {
     let row = (key, ...kids) => el.append(h("div", {class: "cd-lrow"}, h("span", {}, ed.say(key)), h("div", {}, ...kids)))
 
     let c = h("button", {type: "button", class: "cd-color big", "aria-label": ed.say("color")})
-    c.style.background = safe_color(look.color) ?? "transparent"
-    c.addEventListener("click", () => color_picker(ed, c, look.color, v => put("color", v)))
+    show_color(c, look.color)
+    c.addEventListener("click", () => color_picker(ed, c, look.color, v => {
+      show_color(c, v)
+      put("color", v)
+    }, {kind: "hex"}))
     row("color", c)
 
     let seg = (key, list, now_, what, words) => {

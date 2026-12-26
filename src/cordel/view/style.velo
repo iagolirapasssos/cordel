@@ -144,6 +144,7 @@ button.cd-choice:hover{background:color-mix(in srgb,var(--c) 38%,var(--cd-paper)
 .cd-switch.cd--on{background:var(--c)}
 .cd-switch.cd--on i{transform:translateX(1.1em)}
 [dir=rtl] .cd-switch.cd--on i{transform:translateX(-1.1em)}
+.cd-color,.cd-sw{background:linear-gradient(var(--k,transparent),var(--k,transparent)),repeating-conic-gradient(#c3c7cf 0 25%,#fff 0 50%) 0 0/9px 9px}
 .cd-color{width:2.1em;height:1.55em;border:2px solid var(--cd-paper);border-radius:.55em;box-shadow:0 0 0 1.3px color-mix(in srgb,var(--cd-ink) 40%,transparent);padding:0;flex:none}
 .cd-color.cd--big{width:54px;height:32px}
 .cd-slider{display:inline-flex;align-items:center;gap:.4em}
@@ -261,9 +262,25 @@ button.cd-choice:hover{background:color-mix(in srgb,var(--c) 38%,var(--cd-paper)
 .cd-pcode{display:flex;gap:8px;align-items:center;min-width:0}
 .cd-pcode code{font:12.5px var(--cd-mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cd-prow small{color:var(--cd-soft);white-space:nowrap}
-.cd-colors{display:grid;grid-template-columns:repeat(6,30px);gap:6px;padding:4px}
-.cd-sw{width:30px;height:30px;border-radius:9px;border:1px solid color-mix(in srgb,var(--cd-ink) 22%,transparent);padding:0}
-.cd-colors input{width:66px;height:30px;padding:0;border:0;background:none;grid-column:span 2}
+.cd-colors{display:flex;flex-direction:column;gap:9px;padding:5px;width:256px;box-sizing:border-box}
+.cd-cs{position:relative;height:132px;border-radius:10px;background:linear-gradient(transparent,#000),linear-gradient(90deg,#fff,var(--h,red));touch-action:none;cursor:crosshair;box-shadow:inset 0 0 0 1px #0002}
+.cd-cs i{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 0 0 1px #0009,0 1px 4px #0006;box-sizing:border-box;pointer-events:none}
+.cd-cbars{display:flex;align-items:center;gap:9px}.cd-cbars>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.cd-cnow{width:38px;height:38px;border-radius:11px}
+.cd-ch,.cd-ca{appearance:none;-webkit-appearance:none;width:100%;height:16px;margin:0;border-radius:8px;box-shadow:inset 0 0 0 1px #0002;touch-action:none;cursor:pointer}
+.cd-ch{background:linear-gradient(90deg,red,#ff0 16.7%,lime 33.3%,cyan 50%,blue 66.7%,#f0f 83.3%,red)}
+.cd-ca{background:linear-gradient(90deg,transparent,var(--h,#000)),repeating-conic-gradient(#c3c7cf 0 25%,#fff 0 50%) 0 0/8px 8px}
+.cd-ch::-webkit-slider-thumb,.cd-ca::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:0;box-shadow:0 0 0 1px #0008,0 1px 4px #0006}
+.cd-ch::-moz-range-thumb,.cd-ca::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:0;box-shadow:0 0 0 1px #0008,0 1px 4px #0006}
+.cd-ch::-moz-range-track,.cd-ca::-moz-range-track{background:none}
+.cd-cnum{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.cd-cnum label{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11.5px;color:var(--cd-soft);font-weight:700}
+.cd-cnum input,.cd-ccode{width:100%;box-sizing:border-box;height:30px;border:1.5px solid var(--cd-line);border-radius:8px;background:var(--cd-paper);color:var(--cd-ink);padding:0 6px;font-size:13px;text-align:center;appearance:textfield;-moz-appearance:textfield}
+.cd-cnum input::-webkit-inner-spin-button{display:none}
+.cd-ccode{font-family:var(--cd-mono);font-size:12.5px;text-align:start;padding:0 8px;flex:1;min-width:0}.cd-ccode.cd--odd{border-color:var(--cd-bad,#d63333)}
+.cd-cline{display:flex;gap:6px}.cd-cok,.cd-cdrop{flex:none;width:34px;height:30px;display:grid;place-items:center;border:1.5px solid var(--cd-line);border-radius:8px;background:var(--cd-paper);color:var(--cd-ink);padding:0}
+.cd-cdrop{height:38px}.cd-cok{background:var(--cd-accent);color:#fff;border-color:transparent}
+.cd-csw{display:grid;grid-template-columns:repeat(8,1fr);gap:5px}
+.cd-sw{height:25px;border-radius:8px;border:1px solid color-mix(in srgb,var(--cd-ink) 22%,transparent);padding:0}
 .cd-dialbox{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px}
 .cd-dial{position:relative;width:120px;height:120px;border-radius:50%;border:2px solid var(--cd-line);background:var(--cd-paper);touch-action:none;cursor:pointer}
 .cd-hand{position:absolute;left:50%;top:50%;width:52px;height:4px;margin-top:-2px;border-radius:3px;background:var(--cd-accent);transform-origin:0 50%}

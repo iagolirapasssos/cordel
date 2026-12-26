@@ -3,6 +3,7 @@
 use "../ai/people" as people
 use "../ai/hearing" as hearing
 use "./senses" { EAR_RATE }
+use "../cordel/core/rgba" { three }
 
 let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
 let r1 = v => round(v, 1)
@@ -192,7 +193,7 @@ pub class Body {
     self.game.dirty = true
   }
 }
-let rgb = c => { let h = str(c).replace("#", ""); let q = h.length == 3 ? h.split("").map(x => x + x).join("") : h; return [0, 2, 4].map(i => Number.parseInt(q.slice(i, i + 2), 16) || 0) }
+let rgb = c => three(str(c))
 pub fn print_of(sound) {
   let s = hearing.trim(sound, EAR_RATE)
   if s.length < EAR_RATE * 0.25 { return nil }

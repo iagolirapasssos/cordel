@@ -1,4 +1,5 @@
 # Matrices of 4 x 4, one column after the other, the way the graphics card likes them.
+use "../../cordel/core/rgba" { three }
 pub fn mul(a: any, b: any, o: any) {
   for c in 0..4 {
     let q = c * 4
@@ -132,12 +133,6 @@ pub fn sees(p: any, x, y, z, r) {
   }
   return true
 }
-pub fn rgb(c) {
-  if is_list(c) { return c }
-  let s = str(c ?? "#ffffff").replace("#", "")
-  let n = parseInt(s.length == 3 ? [...s].map(x => x + x).join("") : s, 16)
-  if Number.isNaN(n) { return [255, 255, 255] }
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
+pub fn rgb(c) = is_list(c) ? c : three(c, [255, 255, 255])
 pub fn hex(c) = "#" + c.map(v => round(clamp(v, 0, 255)).toString(16).padStart(2, "0")).join("")
 pub fn mix(a, b, k) = a.map((v, i) => v + (b[i] - v) * k)

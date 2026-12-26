@@ -104,7 +104,7 @@ pub fn install(kit) {
   kit.define("draw.color", {
     group: "draw",
     say: t("draw with the color (color)", "desenhar com a cor (color)", "dibujar con el color (color)"),
-    parts: {color: {type: "text", value: "#e0457b", editor: "color"}},
+    parts: {color: {type: "text", value: "rgba(224, 69, 123, 1)", editor: "color"}},
     look: {icon: "palette"},
     code: {velo: (b, g) => pen(g, "pen.color({g.loose(b, "color")})")},
   })
@@ -206,7 +206,7 @@ pub fn install(kit) {
   kit.define("page.paint", {
     group: "page",
     say: t("paint the [what] of [id] with (color)", "pintar [what] de [id] com (color)", "pintar [what] de [id] con (color)"),
-    parts: {id: {field: "text", value: "title"}, color: {type: "text", value: "#e0457b", editor: "color"}, what: choice("color", [["color", t("letters", "as letras", "las letras")], ["background", t("background", "o fundo", "el fondo")]])},
+    parts: {id: {field: "text", value: "title"}, color: {type: "text", value: "rgba(224, 69, 123, 1)", editor: "color"}, what: choice("color", [["color", t("letters", "as letras", "las letras")], ["background", t("background", "o fundo", "el fondo")]])},
     look: {icon: "format_paint"},
     code: {velo: fn(b, g) {
       g.need("use dom")

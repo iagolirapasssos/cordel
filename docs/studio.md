@@ -35,6 +35,14 @@ A program needs a card with a round top to begin: when the game starts, when a k
 - **Variables** can be for everybody or only for one actor, and each one can show on the stage as a label, a big number, a bar or a slider.
 - **My blocks** are blocks that you invent, with their own inputs.
 
+## Colors
+
+Click the color of a block to choose another: the square has every shade, one bar has the hues and the other the opacity. There are ready colors, the last ones you used and, in some browsers, a button that takes a color from the screen.
+
+You can also type. The four boxes are red, green, blue (0 to 255) and opacity (0 to 1), and the line below takes a code: `rgba(229, 72, 77, 0.5)`, `#e5484d` or a name like `tomato`.
+
+A color can also come from a block. In **Looks** there are three: a color to keep in a variable, a color mixed from four numbers, and one part of a color.
+
 ## Find blocks
 
 `Ctrl` + `F` (`Cmd` + `F` on a Mac) looks for blocks in the work area, not in the page. Write words of the block, a name or a value. `Enter` goes to the next one and `Shift` + `Enter` to the one before. The blocks found in other actors show below: click one to go there.

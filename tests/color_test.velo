@@ -1,0 +1,36 @@
+use test
+use "../src/cordel/core/rgba" { read_color, write_color, rgba, from_hsv, to_hsv, three, opacity }
+use "../src/cordel/core/kit" { Kit }
+use "../src/cordel/kit" { standard_kit }
+use "../src/stage/kit" { stage_kit }
+
+test.run("a color is read in every way people write it", fn() {
+  let same = {
+    "#e5484d": "rgba(229, 72, 77, 1)", "#FFF": "rgba(255, 255, 255, 1)", "#0f08": "rgba(0, 255, 0, 0.53)", "#11223380": "rgba(17, 34, 51, 0.5)",
+    "rgb(1,2,3)": "rgba(1, 2, 3, 1)", "rgba(1, 2, 3, .5)": "rgba(1, 2, 3, 0.5)", "rgb(1 2 3 / 50%)": "rgba(1, 2, 3, 0.5)", "229, 72, 77, 0.3": "rgba(229, 72, 77, 0.3)",
+    "Tomato": "rgba(255, 99, 71, 1)", "hsl(200 50% 40%)": "rgba(51, 119, 153, 1)", "transparent": "rgba(0, 0, 0, 0)", "rgba(300, -4, 2, 9)": "rgba(255, 0, 2, 1)",
+  }
+  for text, c in same { test.equal([text, rgba(text)], [text, c]) }
+  for text in ["", "hi", "12", "1, 2, x", "#12345", "rgba(1, 2)", "url(x)", "rgb(1,2,3);color:red"] { test.equal([text, read_color(text)], [text, nil]) }
+  test.equal([write_color([229, 72, 77, 0.5], "hex"), three("#e5484d80"), opacity("#e5484d80"), opacity(nil)], ["#e5484d", [229, 72, 77], 0.5, 1])
+})
+test.run("a color goes to hue, saturation and light, and comes back the same", fn() {
+  for r in range(0, 256, 15) { for g in range(0, 256, 17) { for b in range(0, 256, 51) { test.equal(from_hsv(...to_hsv(r, g, b)), [r, g, b]) } } }
+})
+test.run("a socket of colors takes a text and opens the picker", fn() {
+  let k = Kit()
+  k.define("paint", {say: "paint (c)", parts: {c: {type: "color"}}})
+  test.equal([k.blocks.paint.parts.c.type, k.blocks.paint.parts.c.editor, k.blocks.paint.parts.c.value], ["text", "color", "rgba(229, 72, 77, 1)"])
+})
+test.run("every color of every block starts as rgba and opens the picker", fn() {
+  let p = {lang: "en", scenes: [{id: "s1", name: "Sky"}], messages: [], stage: {id: "stage", sounds: []}, vars: [], brains: [], actors: [{id: "a1", name: "Cat", costumes: [], sounds: []}]}
+  var n = 0
+  for kit in [standard_kit(), stage_kit({project: () => p, actor: () => p.actors[0], make: (k, f) => nil})] {
+    for id, b in kit.blocks { for name, part in b.parts {
+      let color = part.editor == "color" or part.field == "color"
+      if color { n += 1; test.equal([id, name, rgba(part.value) == part.value], [id, name, true]) }
+      if is_str(part.value) and part.value.startsWith("#") { throw Error("{id} asks to type a color") }
+    } }
+  }
+  test.equal(n > 20, true)
+})

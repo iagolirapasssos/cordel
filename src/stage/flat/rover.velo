@@ -1,6 +1,7 @@
 # A robot on the flat stage: two motors, sensors of color, distance, touch and heat, gates of time, weight.
 # A sensor is a named point of the costume (made in the painter), or a place: so many steps ahead and to the side.
 use "./drive" { motion_of }
+use "../../cordel/core/rgba" { three }
 let D = 180 / Math.PI
 let norm = d => { let a = (d % 360 + 360) % 360; return a > 180 ? a - 360 : a }
 let num = v => { let n = Number(str(v ?? "").trim().replace(",", ".")); return Number.isFinite(n) ? n : 0 }
@@ -8,7 +9,7 @@ let r2 = v => round(v, 2)
 let MOST = 400
 let parts_of = (g, a) => g.actors.filter(b => { var q = b; var n = 0; while q != nil and n < 20 { if Object.is(q, a) { return true }; q = q.tie?.to; n += 1 }; return false })
 pub let TINTS = [["red", "#e0322c", "red|vermelho|rojo"], ["orange", "#f08a24", "orange|laranja|naranja"], ["yellow", "#f4cf3a", "yellow|amarelo|amarillo"], ["green", "#3fa84a", "green|verde|verde"], ["cyan", "#35c4d8", "light blue|ciano|celeste"], ["blue", "#2f6fd6", "blue|azul|azul"], ["purple", "#8449c9", "purple|roxo|morado"], ["pink", "#ec6fae", "pink|rosa|rosa"], ["brown", "#7a4e2a", "brown|marrom|marrón"], ["black", "#17181c", "black|preto|negro"], ["gray", "#8b919c", "gray|cinza|gris"], ["white", "#fbfbfb", "white|branco|blanco"]]
-let rgb = h => { let n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255] }
+let rgb = h => three(h)
 let hex = c => "#" + c.map(v => round(v).toString(16).padStart(2, "0")).join("")
 pub fn tint_of(c) {
   let far = k => { let q = rgb(k[1]); let m = (c[0] + c[1] + c[2] - q[0] - q[1] - q[2]) / 3; return [0, 1, 2].reduce((a, i) => a + Math.pow(c[i] - q[i] - m * 0.35, 2), 0) }
@@ -105,7 +106,7 @@ class Rover {
     c.translate(2 - p.x, 2 + p.y)
     c.drawImage(g.scene_pic(1), -g.w / 2, -g.h / 2)
     g.extras?.tiles?.back(c, 1, {x: 0, y: 0, z: 1})
-    if g.pen_layer != nil { c.drawImage(g.pen_layer.canvas, -g.w / 2, -g.h / 2, g.w, g.h) }
+    g.draw_pen(c)
     let own = parts_of(g, self.a)
     for b in g.actors { if b.seen() and not own.includes(b) { let e = b.edges(); if p.x >= e.l - 3 and p.x <= e.r + 3 and p.y >= e.b - 3 and p.y <= e.t + 3 { g.paint_actor(c, b, 1, true) } } }
     let d = c.getImageData(1, 1, 2, 2).data
@@ -231,7 +232,7 @@ pub class RoverTalk {
   fn tint(where, side = nil) = tint_of(self.r.color(self.at(where, side)))[2].split("|")[max(0, ["en", "pt", "es"].indexOf(self.me.game.project.lang))]
   fn sees(what, where, side = nil) {
     let c = self.r.color(self.at(where, side))
-    if str(what).startsWith("#") { let q = rgb(str(what)); return Math.hypot(c[0] - q[0], c[1] - q[1], c[2] - q[2]) < 70 }
+    if RegExp("^(#|rgb|hsl)", "i").test(str(what)) { let q = rgb(str(what)); return Math.hypot(c[0] - q[0], c[1] - q[1], c[2] - q[2]) < 70 }
     return tint_of(c)[0] == str(what) or tint_of(c)[2].split("|").includes(str(what))
   }
   fn light(where, side = nil) { let c = self.r.color(self.at(where, side)); return round((c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) / 2.55) }

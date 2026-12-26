@@ -6,6 +6,7 @@ use "../ai/hearing" as hearing
 use "../ai/language" as language
 use "../ai/agents" as agents
 use "./senses" { EAR_RATE }
+use "../cordel/core/rgba" { three }
 
 let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
 let list_of = x => is_list(x) ? x : str(x ?? "").split(RegExp("[,;]")).map(s => s.trim()).filter(s => s != "")
@@ -155,7 +156,7 @@ pub class Mind {
     if self.color_of != c or not Object.is(self.color_eye, self.eye) {
       self.color_of = c
       self.color_eye = self.eye
-      self.color_is = vision.find_color(self.tiny(), c)
+      self.color_is = vision.find_color(self.tiny(), three(c))
     }
     let r = self.color_is
     if what == "much" { return round(r.much * 100, 1) }

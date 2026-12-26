@@ -7,6 +7,7 @@
 use "../art" { FONTS, new_canvas }
 use "./pieces" { PIECES, PIECE, KINDS, FORMS2, piece_pic, form_pic }
 use "./drive" { motion_of }
+use "../../cordel/core/rgba" { opacity, three, write_color }
 let D = 180 / Math.PI
 let num = v => { let n = Number(str(v ?? "").trim().replace(",", ".")); return Number.isFinite(n) ? n : 0 }
 let r2 = v => round(v, 2)
@@ -579,6 +580,8 @@ pub fn draw_wall(c, q, color = nil) {
   c.restore()
 }
 pub fn draw_text(c, t) {
+  let clear = opacity(t.color ?? "#ffffff")
+  if clear < 1 { return draw_clear_text(c, t, clear) }
   let size = t.size ?? 24
   c.save()
   c.font = "700 {size}px {FONTS[t.font] ?? t.font ?? FONTS.round}"
@@ -589,6 +592,27 @@ pub fn draw_text(c, t) {
   c.strokeStyle = t.edge ?? "rgba(15,20,32,.75)"
   c.fillStyle = t.color ?? "#ffffff"
   str(t.text ?? "").split("\n").forEach((l, i) => { if t.edge != "" { c.strokeText(l, t.x, 0 - t.y + i * size * 1.15) }; c.fillText(l, t.x, 0 - t.y + i * size * 1.15) })
+  c.restore()
+}
+
+# See-through words: painted once in a picture of their own, so the line around the letters does not show through them.
+fn draw_clear_text(c, t, clear) {
+  if clear == 0 { return nil }
+  let key = "{t.text}/{t.size}/{t.font}/{t.color}/{t.edge}"
+  if t.pic?.key != key {
+    let size = t.size ?? 24
+    let lines = str(t.text ?? "").split("\n")
+    let w = Math.min(2000, Math.max(...lines.map(l => l.length)) * size * 1.1 + size * 2)
+    let hh = Math.min(2000, lines.length * size * 1.15 + size * 2)
+    let cv = new_canvas(w * 2, hh * 2)
+    let b = cv.getContext("2d")
+    b.scale(2, 2)
+    draw_text(b, {...t, pic: nil, x: w / 2, y: 0 - size, color: write_color(three(t.color), "hex")})
+    t.pic = {key: key, cv: cv, w: w, h: hh, size: size}
+  }
+  c.save()
+  c.globalAlpha = c.globalAlpha * clear
+  c.drawImage(t.pic.cv, t.x - t.pic.w / 2, 0 - t.y - t.pic.size, t.pic.w, t.pic.h)
   c.restore()
 }
 

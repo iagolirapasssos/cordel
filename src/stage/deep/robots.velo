@@ -3,6 +3,7 @@
 # at: where the part is, from the middle of its parent. pivot: around what it turns, from -0.5 to 0.5 of its size.
 use "./parts" { join }
 use "./mat" { trs, rgb }
+use "../../cordel/core/rgba" { opacity }
 
 let D = Math.PI / 180
 let p = (id, name, kind, of, at, size, color, more = {}) => ({id: id, name: name, kind: kind, of: of, at: at, size: size, color: color, ...more})
@@ -96,7 +97,7 @@ pub fn robot_form(parts) {
     let v = q.pivot ?? [0, 0, 0]
     let up = parts.find(x => x.id == q.of)
     let u = up?.pivot ?? [0, 0, 0]
-    return {name: q.id, of: up == nil ? "" : q.of, at: q.at.map((a, i) => a + v[i] * q.size[i] - (up == nil ? 0 : u[i] * up.size[i])), turn: q.turn ?? [0, 0, 0], parts: draw_part(q), own: q}
+    return {name: q.id, of: up == nil ? "" : q.of, at: q.at.map((a, i) => a + v[i] * q.size[i] - (up == nil ? 0 : u[i] * up.size[i])), turn: q.turn ?? [0, 0, 0], parts: draw_part(q), op: opacity(q.color), own: q}
   })}
 }
 pub let COLORS = [["red", "#e0322c", ["red", "vermelho", "rojo"]], ["orange", "#f08a24", ["orange", "laranja", "naranja"]], ["yellow", "#f4cf3a", ["yellow", "amarelo", "amarillo"]], ["green", "#4aa84a", ["green", "verde", "verde"]], ["blue", "#3b6fd8", ["blue", "azul", "azul"]], ["purple", "#8a4bd0", ["purple", "roxo", "morado"]], ["pink", "#f08fb8", ["pink", "rosa", "rosa"]], ["brown", "#7a4e2a", ["brown", "marrom", "marrón"]], ["black", "#2a2b31", ["black", "preto", "negro"]], ["gray", "#8a8d94", ["gray", "cinza", "gris"]], ["white", "#f2f2f0", ["white", "branco", "blanco"]]]

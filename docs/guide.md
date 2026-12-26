@@ -153,6 +153,16 @@ kit.field("stars", {draw: fn(f) {
 }})
 ```
 
+### Colors
+
+A color part opens a picker with every shade, the opacity, ready colors, the four numbers and the code to type. It gives a text like `rgba(229, 72, 77, 1)`: red, green and blue from 0 to 255 and the opacity from 0 to 1. `#e5484d`, `#e5484d80`, `hsl(...)` and names like `tomato` can be typed too.
+
+| Part | What it is |
+|---|---|
+| `{field: "color"}` | A field `[c]`, only to pick |
+| `{type: "color"}` | A socket `(c)`: pick, or drop a block that gives a text |
+| `{field: "color", format: "hex"}` | The same picker without opacity, and the code gets `#e5484d` |
+
 ### Parts that come and go
 
 `clauses` are pieces that people add with the plus button, like "else if":

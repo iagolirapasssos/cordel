@@ -35,6 +35,14 @@ Un programa necesita una tarjeta de borde redondo para empezar: cuando empiece e
 - Las **variables** pueden ser de todos o solo de un actor, y cada una puede verse en el escenario como etiqueta, número grande, barra o control deslizante.
 - **Mis bloques** son bloques que tú inventas, con sus propias entradas.
 
+## Colores
+
+Haz clic en el color de un bloque para elegir otro: el cuadrado tiene todos los tonos, una barra tiene los colores del arcoíris y la otra la opacidad. Hay colores listos, los últimos que usaste y, en algunos navegadores, un botón que toma un color de la pantalla.
+
+También se puede escribir. Las cuatro cajas son rojo, verde, azul (0 a 255) y opacidad (0 a 1), y la línea de abajo acepta un código: `rgba(229, 72, 77, 0.5)`, `#e5484d` o un nombre como `tomato`.
+
+Un color también puede venir de un bloque. En **Apariencia** hay tres: un color para guardar en una variable, un color mezclado con cuatro números y una parte de un color.
+
 ## Buscar bloques
 
 `Ctrl` + `F` (`Cmd` + `F` en Mac) busca bloques en el área de trabajo, y no en la página. Escribe palabras del bloque, un nombre o un valor. `Enter` va al siguiente y `Shift` + `Enter` al anterior. Los bloques encontrados en otros actores aparecen debajo: haz clic en uno para ir allí.

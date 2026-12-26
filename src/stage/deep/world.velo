@@ -14,6 +14,7 @@ use "./hud" { Hud }
 use "./bag" { Bag }
 use "./city" { City }
 use "./robots" { Robot, ROBOTS }
+use "../../cordel/core/rgba" { opacity, read_color, write_color }
 
 let D = Math.PI / 180
 let CUBE = join([{k: "box", size: [1, 1, 1], color: "#ffffff", tint: true}])
@@ -565,10 +566,18 @@ pub class World {
     c.lineJoin = "round"
     c.lineWidth = 14
     c.strokeStyle = "#10131ce0"
-    c.fillStyle = t.color
+    c.fillStyle = write_color(read_color(t.color) ?? [255, 255, 255], "hex")
     for i, l in lines {
       c.strokeText(l, t.pic.cv.width / 2, 50 + i * 78)
       c.fillText(l, t.pic.cv.width / 2, 50 + i * 78)
+    }
+    if opacity(t.color) < 1 {
+      # the letters and the line around them get the opacity together
+      c.globalCompositeOperation = "destination-in"
+      c.globalAlpha = opacity(t.color)
+      c.fillRect(0, 0, t.pic.cv.width, t.pic.cv.height)
+      c.globalAlpha = 1
+      c.globalCompositeOperation = "source-over"
     }
     t.pic.rev += 1
     self.texts.set(str(id), t)
@@ -713,7 +722,7 @@ pub class World {
   fn crumbs(x, y, z, t) { for i in 0..14 { self.dust.push({x: x + Math.random(), y: y + Math.random(), z: z + Math.random(), vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 3.4, vz: (Math.random() - 0.5) * 4, end: self.time + 0.5 + Math.random() * 0.5, c: (Math.random() < 0.5 ? t.top_rgb : t.side_rgb).map(v => v / 255), k: 0.08 + Math.random() * 0.09}) } }
   fn pop(x, y, z, color, n = 12) {
     let c = rgb(color).map(v => v / 255)
-    for i in 0..n { self.dust.push({x: x, y: y, z: z, vx: (Math.random() - 0.5) * 6, vy: 1 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, end: self.time + 0.4 + Math.random() * 0.5, c: c, k: 0.07 + Math.random() * 0.08, glow: 1}) }
+    for i in 0..n { self.dust.push({x: x, y: y, z: z, vx: (Math.random() - 0.5) * 6, vy: 1 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, end: self.time + 0.4 + Math.random() * 0.5, c: c, k: 0.07 + Math.random() * 0.08, glow: 1, op: opacity(color)}) }
   }
   fn boom(x, y, z, force = 3) {
     let r = clamp(force, 1, 9)
@@ -1004,7 +1013,7 @@ pub class World {
       let m = trs(t.x, t.y, t.z, 0, t.dir != nil ? 0 - t.dir * D : Math.atan2(cam.x - t.x, cam.z - t.z), 0, t.pic.cv.width * k, t.pic.cv.height * k, 1, new Float32Array(16))
       pics.push({t: t.pic, m: m})
     }
-    for p in self.dust { items.push({s: CUBE, m: trs(p.x, p.y, p.z, p.x * 3, p.z * 3, 0, p.k, p.k, p.k, new Float32Array(16)), tint: p.c, glow: p.glow ?? 0, shade: false}) }
+    for p in self.dust { items.push({s: CUBE, m: trs(p.x, p.y, p.z, p.x * 3, p.z * 3, 0, p.k, p.k, p.k, new Float32Array(16)), tint: p.c, glow: p.glow ?? 0, op: p.op ?? 1, shade: false}) }
     if self.hud.aim or self.building != "off" {
       let a = self.aim()
       if a?.kind == "block" and not a.hill and a.far <= self.reach + 1 {

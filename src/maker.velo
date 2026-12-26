@@ -6,6 +6,8 @@ use "./cordel/core/kit" { read_say, TYPES }
 use "./cordel/core/util" { pick }
 use "./cordel/view/icons" { ICONS }
 use "./cordel/view/el" { icon }
+use "./cordel/view/colors" { color_picker, show_color }
+use "./cordel/core/rgba" { read_color }
 use "./site/common" { page_lang, remember, recall, choose_lang, colored }
 use "./site/top" { top_bar, at }
 
@@ -97,7 +99,7 @@ fn spec_of(b) {
       for k in ["min", "max"] { if number_or(p[k], nil) != nil { o[k] = Number(p[k]) } }
     } else if kind == "switch" { o.value = p.value == "true" or p.value == true }
     else if str(p.value ?? "") != "" { o.value = p.value }
-    else if kind == "color" { o.value = "#d6456b" }
+    else if kind == "color" { o.value = "rgba(229, 72, 77, 1)" }
     parts[it.n] = o
   }
   let say_ = {}
@@ -234,6 +236,25 @@ let input = (label, where, key, o = {}) => {
   let f = e("label", {class: "f"}, e("span", {}, label), i)
   return f
 }
+# A color: the sample opens the picker, and the code can also be typed. o.kind: "hex" has no opacity.
+let color_in = (label, where, key, o = {}) => {
+  let i = e("input", {type: "text", spellcheck: "false", maxlength: "80", "aria-label": label})
+  i.value = str(where[key] ?? o.value ?? "")
+  let b = e("button", {type: "button", class: "mk-color", title: label, "aria-label": label})
+  let set_ = c => {
+    where[key] = c
+    show_color(b, c)
+    if o.then != nil { o.then(i) }
+    later(o.doc == true)
+  }
+  show_color(b, i.value)
+  i.addEventListener("input", () => { if i.value.trim() == "" or read_color(i.value) != nil { set_(i.value.trim()) } })
+  b.addEventListener("click", () => color_picker(ed, b, i.value == "" ? o.start : i.value, c => {
+    i.value = c
+    set_(c)
+  }, {kind: o.kind ?? "rgba"}))
+  return e("div", {class: "f"}, e("span", {}, label), e("div", {class: "mk-cline"}, b, i))
+}
 let menu = (label, where, key, list, o = {}) => {
   let s = e("select", {}, ...list.map(x => {
     let one = e("option", {value: x[0]}, x[1])
@@ -261,7 +282,8 @@ let icons_box = (where, none) => {
   return e("div", {class: "f"}, e("span", {}, say("icon")), box)
 }
 let with_same = list => [["", say("same")], ...list.map(x => [x, ed.say(x)])]
-let type_names = () => keys(TYPES).map(x => [x, ed.say("type_" + x) == "type_" + x ? x : ed.say("type_" + x)])
+let type_names = () => [...keys(TYPES), "color"].map(x => [x, ed.say("type_" + x) == "type_" + x ? x : ed.say("type_" + x)])
+let starts_in = (p, kind) => kind == "color" ? color_in(say("starts"), p, "value", {doc: true, value: "rgba(229, 72, 77, 1)"}) : input(say("starts"), p, "value", {doc: true})
 
 let part_form = (b, it) => {
   if b.parts[it.n] == nil { b.parts[it.n] = {} }
@@ -272,11 +294,11 @@ let part_form = (b, it) => {
     return box
   }
   if it.t == "socket" {
-    box.append(e("div", {class: "grid2"}, menu(say("accepts"), p, "type", type_names(), {value: "any", doc: true}), input(say("starts"), p, "value", {doc: true})))
+    box.append(e("div", {class: "grid2"}, menu(say("accepts"), p, "type", type_names(), {value: "any", doc: true}), starts_in(p, p.type)))
     return box
   }
   if p.field == nil { p.field = "choice" }
-  box.append(e("div", {class: "grid2"}, menu(say("field"), p, "field", FIELD_KINDS.map(k => [k, k]), {doc: true}), input(say("starts"), p, "value", {doc: true})))
+  box.append(e("div", {class: "grid2"}, menu(say("field"), p, "field", FIELD_KINDS.map(k => [k, k]), {doc: true}), starts_in(p, p.field)))
   if p.field == "choice" { box.append(input(say("options"), p, "options", {area: true, rows: 4, doc: true, hint: "red = red\nblue = blue"})) }
   if ["number", "slider"].includes(p.field) { box.append(e("div", {class: "grid2"}, input(say("least"), p, "min", {doc: true}), input(say("most"), p, "max", {doc: true}))) }
   return box
@@ -347,7 +369,7 @@ let draw_form = () => {
   form.append(e("h2", {}, say("sentence")), e("p", {class: "hint"}, say("sentence_tip")))
   for l in [["en", "English"], ["pt", "Português"], ["es", "Español"]] { form.append(input(l[1], b.say, l[0], {doc: true, then: draw_parts})) }
   let kinds = ["step", "value", "end", "start"].map(k => [k, say(k)])
-  form.append(e("div", {class: "grid2"}, menu(say("kind"), b, "kind", kinds, {doc: true}), b.kind == "value" ? menu(say("gives"), b, "gives", type_names(), {value: "any"}) : nil))
+  form.append(e("div", {class: "grid2"}, menu(say("kind"), b, "kind", kinds, {doc: true}), b.kind == "value" ? menu(say("gives"), b, "gives", type_names().filter(x => x[0] != "color"), {value: "any"}) : nil))
   let wrong = e("p", {class: "hint bad"}, say("bad_id"))
   wrong.hidden = good_id(b.id)
   form.append(input(say("id"), b, "id", {doc: true, then: i => {
@@ -366,7 +388,7 @@ let draw_form = () => {
   })
   form.append(e("label", {class: "f", style: "display:flex;gap:9px;align-items:center"}, waits, say("waits")))
 
-  let color = input(say("color"), b.look, "color", {type: "color", value: work.drawer.color})
+  let color = color_in(say("color"), b.look, "color", {kind: "hex", start: work.drawer.color})
   form.append(e("h2", {}, say("look")), icons_box(b.look, true), e("div", {class: "grid3"}, color,
     menu(say("skin"), b.look, "skin", [["", say("same")], ...["paper", "solid", "outline", "woodcut", "glass"].map(x => [x, ed.say("skin_" + x)])], {draw: false}),
     menu(say("pattern"), b.look, "pattern", [["", say("none")], ...["dots", "stripes", "grid", "waves"].map(x => [x, ed.say("pattern_" + x)])], {draw: false}),
@@ -375,7 +397,7 @@ let draw_form = () => {
     input(say("corners"), b.look, "radius", {type: "number", hint: "12"})))
   form.append(input(say("tip"), b, "tip"))
 
-  form.append(e("h2", {}, say("drawer")), e("div", {class: "grid2"}, input(say("name"), work.drawer, "label", {then: i => { work.name = i.value }}), input(say("color"), work.drawer, "color", {type: "color"})), icons_box(work.drawer, false))
+  form.append(e("h2", {}, say("drawer")), e("div", {class: "grid2"}, input(say("name"), work.drawer, "label", {then: i => { work.name = i.value }}), color_in(say("color"), work.drawer, "color", {kind: "hex"})), icons_box(work.drawer, false))
   draw_parts()
   form.scrollTop = top
 }

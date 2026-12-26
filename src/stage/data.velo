@@ -2,6 +2,7 @@
 use crypto
 use bits
 use "./art" { load_pictures }
+use "../cordel/core/rgba" { read_color, rgba }
 
 let is_num = v => is_int(v) or is_float(v)
 let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
@@ -446,7 +447,7 @@ pub class SiteTalk extends Talk {
   fn place(x, y, w, h) { self.site().at = {x: num(x), y: num(y), w: clamp(num(w), 20, 4000), h: clamp(num(h), 20, 4000)} }
   fn fill() { self.site().at = {x: 0, y: 0, w: self.g.w, h: self.g.h} }
   fn follow() { let e = self.a.edges(); self.place((e.l + e.r) / 2, (e.t + e.b) / 2, e.r - e.l, e.t - e.b) }
-  fn style(color, wide, round_) { self.site().look = {line: str(color).replace(RegExp("[^#a-zA-Z0-9]", "g"), ""), wide: clamp(num(wide), 0, 40), round: clamp(num(round_), 0, 200)} }
+  fn style(color, wide, round_) { self.site().look = {line: read_color(str(color)) == nil ? "#1c2230" : rgba(str(color)), wide: clamp(num(wide), 0, 40), round: clamp(num(round_), 0, 200)} }
   fn zoom(n) { self.site().zoom = clamp(num(n), 25, 300) }
   fn show(on) { self.site().shown = on == true }
   fn close() { self.d.site?.close() }

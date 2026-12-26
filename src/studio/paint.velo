@@ -1,6 +1,6 @@
 # The drawing room: every drawing is made of shapes, so it can always be changed and is never blurry.
 use "../cordel/view/el" { h, icon, icon_button }
-use "../cordel/view/fields" { color_picker }
+use "../cordel/view/colors" { color_picker, show_color }
 use "../cordel/core/util" { uid, clone, safe_color, pick }
 use "../stage/art" { FONTS, art_box }
 use "./looks" { thumb }
@@ -814,13 +814,13 @@ pub class Paint {
       let b = h("button", {type: "button", class: "pt-sw" + (v == nil ? " pt-no" : ""), title: label, "aria-label": label})
       if v != nil { b.style.background = safe_color(v) ?? "#fff" }
       b.addEventListener("click", () => {
-        color_picker(self.app.ed, b, v ?? "#ffffff", c => self.restyle(k, c))
+        color_picker(self.app.ed, b, v ?? "#ffffff", c => self.restyle(k, c), {lazy: true})
         let no = h("button", {type: "button", class: "cd-sw pt-sw pt-no", title: self.w("none"), "aria-label": self.w("none")})
         no.addEventListener("click", () => {
           self.app.ed.close_pop()
           self.restyle(k, nil)
         })
-        self.app.ed.over.querySelector(".cd-colors")?.prepend(no)
+        self.app.ed.over.querySelector(".cd-csw")?.prepend(no)
       })
       return h("label", {}, label, b)
     }
@@ -843,7 +843,7 @@ pub class Paint {
       b.addEventListener("click", () => color_picker(self.app.ed, b, l.fill, c => {
         l.fill = c
         self.done()
-      }))
+      }, {kind: "hex", lazy: true}))
       parts.push(h("label", {}, self.w("paper"), b))
     }
     if one?.k == "text" or self.tool == "text" {

@@ -1,11 +1,11 @@
 # The shapes that come ready: people, animals, vehicles and things. Everything looks to -z and stands on y = 0.
 # A form is {w, h, long, kind, joints: [{name, of, at, parts}]}. Joints turn around their own place, so legs walk.
+use "../../cordel/core/rgba" { three }
 fn b(at, size, color, more = {}) = {k: "box", at: at, size: size, color: color, soft: 0.05, ...more}
 fn s(k, at, size, color, more = {}) = {k: k, at: at, size: size, color: color, ...more}
 fn j(name, of, at, parts) = {name: name, of: of, at: at, parts: parts}
 fn dark(c, k = 0.72) {
-  let n = parseInt(str(c).replace("#", ""), 16)
-  return "#" + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => floor(Math.min(255, v * k)).toString(16).padStart(2, "0")).join("")
+  return "#" + three(c).map(v => floor(Math.min(255, v * k)).toString(16).padStart(2, "0")).join("")
 }
 let EYE = "#22222c"
 

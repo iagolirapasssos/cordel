@@ -5,6 +5,7 @@ use "./draw" { Shape }
 use "./mat" { trs, mul }
 use "./model" { open_mesh }
 use "./robots" { robot_form }
+use "../../cordel/core/rgba" { opacity }
 
 let D = Math.PI / 180
 let ready = new Map()
@@ -23,7 +24,7 @@ pub fn look_for(what, color = nil) {
     f = row[2](color)
   }
   let names = f.joints.map(x => x.name)
-  let out = {w: f.w, h: f.h * (f.scale ?? 1), long: f.long ?? f.w, kind: f.kind, scale: f.scale ?? 1, seat: f.seat, open: f.open == true, bike: f.bike == true, light: f.light, rolls: f.rolls == true, slope: f.slope == true, flies: f.flies == true, pic: f.pic, clips: f.clips ?? [], joints: f.joints.map(x => ({name: x.name, up: x.of == "" ? -1 : names.indexOf(x.of), at: x.at, turn: x.turn ?? [0, 0, 0], shape: x.shape ?? (x.parts == nil ? nil : join(x.parts)), frames: x.frames, own: x}))}
+  let out = {w: f.w, h: f.h * (f.scale ?? 1), long: f.long ?? f.w, kind: f.kind, scale: f.scale ?? 1, seat: f.seat, open: f.open == true, bike: f.bike == true, light: f.light, rolls: f.rolls == true, op: opacity(color), slope: f.slope == true, flies: f.flies == true, pic: f.pic, clips: f.clips ?? [], joints: f.joints.map(x => ({name: x.name, up: x.of == "" ? -1 : names.indexOf(x.of), at: x.at, op: x.op ?? 1, turn: x.turn ?? [0, 0, 0], shape: x.shape ?? (x.parts == nil ? nil : join(x.parts)), frames: x.frames, own: x}))}
   if ready.size > 400 { ready.clear() }
   ready.set(key, out)
   return out
@@ -274,7 +275,7 @@ pub class Figure {
       mul(q.up < 0 ? self.root : self.mats[q.up], self.hold, self.mats[i])
       if h?.hidden == true { continue }
       let s = q.frames == nil ? q.shape : q.frames(self.clip, self.t)
-      if s != nil { list.push({s: s, m: self.mats[i], tint: h?.tint ?? o.tint, flash: o.flash, op: o.op, glow: o.glow, local: true, pic: self.look.pic}) }
+      if s != nil { list.push({s: s, m: self.mats[i], tint: h?.tint ?? o.tint, flash: o.flash, op: (o.op ?? 1) * self.look.op * q.op, glow: o.glow, local: true, pic: self.look.pic}) }
     }
   }
 }

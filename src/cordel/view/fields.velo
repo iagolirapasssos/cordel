@@ -3,7 +3,8 @@
 # quiet: true keeps the block as it is on the screen (used while typing).
 # Add your own with kit.field("piano", {draw: fn(f) { ... }}).
 use "./el" { h, icon, fit, text_width }
-use "../core/util" { pick, safe_color, safe_image }
+use "./colors" { color_field }
+use "../core/util" { pick, safe_image }
 use "../core/doc" { var_name }
 
 # Inputs inside blocks are first a handle to drag the block; a click (without moving) starts typing.
@@ -134,30 +135,6 @@ fn switch_field(f) {
   let on = f.value == true or f.value == "true"
   let b = h("button", {type: "button", role: "switch", class: "cd-switch" + (on ? " on" : ""), "aria-checked": on ? "true" : "false", "aria-label": f.label ?? f.name}, h("i"))
   if f.live { b.addEventListener("click", () => f.set(not on, false)) }
-  return b
-}
-
-let SWATCHES = ["#e0457b", "#e5484d", "#f76b15", "#ffba18", "#99c21c", "#30a46c", "#12a594", "#0ea5e9", "#3e63dd", "#6e56cf", "#ab4aba", "#8d6e63", "#ffffff", "#b0b4ba", "#60646c", "#111418"]
-pub fn color_picker(ed, anchor, value, done) {
-  let box = h("div", {class: "cd-colors"})
-  for c in SWATCHES {
-    let s = h("button", {type: "button", class: "cd-sw", title: c, "aria-label": c})
-    s.style.background = c
-    s.addEventListener("click", () => {
-      done(c)
-      ed.close_pop()
-    })
-    box.append(s)
-  }
-  let more = h("input", {type: "color", value: RegExp("^#[0-9a-f]\{6\}$", "i").test(str(value)) ? value : "#e0457b", "aria-label": "color"})
-  more.addEventListener("change", () => done(more.value))
-  box.append(more)
-  ed.pop(anchor, box)
-}
-fn color_field(f) {
-  let b = h("button", {type: "button", class: "cd-color", "aria-label": "color " + str(f.value)})
-  b.style.background = safe_color(f.value) ?? "transparent"
-  if f.live { b.addEventListener("click", () => color_picker(f.ed, b, f.value, c => f.set(c, false))) }
   return b
 }
 

@@ -5,6 +5,7 @@
 #   item:  {id, kind, text, beside (in the line of the item before), look, icon, act: {do, to}, bind, ...}
 #
 # The Studio draws the same menus while somebody makes them: draw_menu(menu, ctx).
+use "../cordel/core/rgba" { read_color, rgba, three }
 
 let SVG = "http://www.w3.org/2000/svg"
 # Actions of a button. The Studio has names for them.
@@ -68,10 +69,10 @@ fn svg(d, box = "0 -960 960 960") {
   s.append(p)
   return s
 }
-let safe = c => RegExp("^#[0-9a-fA-F]\{6\}$").test(str(c ?? "")) ? c : "#e4572e"
+let safe = c => read_color(c) != nil ? rgba(c) : "#e4572e"
 fn light(c) {
-  let n = i => Number.parseInt(c.slice(i, i + 2), 16)
-  return n(1) * 0.3 + n(3) * 0.59 + n(5) * 0.11
+  let [r, g, b] = three(c)
+  return r * 0.3 + g * 0.59 + b * 0.11
 }
 let num = v => Number.isFinite(Number(v)) ? Number(v) : 0
 

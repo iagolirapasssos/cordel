@@ -12,7 +12,8 @@ use "./flat/chart" { ChartTalk }
 use "./flat/drive" { RideTalk, SmartTalk, EightTalk }
 use "./flat/rover" { RoverTalk }
 use "./flat/tiles" { TileTalk }
-use "./art" { rgb_of, hex_of, turn_hue }
+use "./art" { turn_hue }
+use "../cordel/core/rgba" { read_color, write_color, rgba }
 
 let DEG = Math.PI / 180
 pub fn num_(v) {
@@ -204,6 +205,10 @@ pub class Me {
     self.a.touched()
     self.a.shown = false
   }
+  # colors as text: rgba(red, green, blue, opacity)
+  fn ink(c) = str(rgba(c))
+  fn rgba(r, g, b, a = 1) = write_color([num_(r), num_(g), num_(b), num_(a)])
+  fn color_part(part, c) { let k = read_color(str(c)) ?? [0, 0, 0, 0]; return k[max(0, ["red", "green", "blue", "opacity"].indexOf(str(part)))] }
   fn effect(name, v) {
     self.a.fx[name] = name == "ghost" ? clamp(num_(v), 0, 100) : (name == "brightness" ? clamp(num_(v), -100, 100) : num_(v))
     self.a.changed()
@@ -331,6 +336,7 @@ pub class Me {
   # ---------- drawing with a pen ----------
   fn pen(on) {
     self.a.pen.on = on == true
+    if not self.a.pen.on { self.game.dry(self.a) }
     if self.a.pen.on { self.game.dot(self.a) }
   }
   fn stamp() { self.game.stamp(self.a) }
@@ -340,8 +346,8 @@ pub class Me {
   fn get_pen_size() = self.a.pen.size
   fn set_pen_size(v) { self.a.pen.size = clamp(num_(v), 0.5, 400) }
   fn turn_pen_color(by) {
-    let [r, g, b] = rgb_of(self.a.pen.color)
-    self.a.pen.color = hex_of(...turn_hue(r, g, b, num_(by) / 200))
+    let [r, g, b, a] = read_color(self.a.pen.color) ?? [0, 0, 0, 1]
+    self.a.pen.color = write_color([...turn_hue(r, g, b, num_(by) / 200), a])
   }
 
   # ---------- physics ----------

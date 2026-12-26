@@ -1,4 +1,5 @@
 # Charts: an actor becomes a drawing of numbers. It is a costume that is painted again when the numbers change.
+use "../../cordel/core/rgba" { read_color, rgba, three }
 let D = Math.PI / 180
 pub let CHARTS = [["bars", "columns|colunas|columnas"], ["lying", "bars|barras deitadas|barras acostadas"], ["stacked", "stacked columns|colunas empilhadas|columnas apiladas"], ["lines", "lines|linhas|líneas"], ["soft", "soft line|linha suave|línea suave"], ["area", "area|área|área"], ["pie", "pie|pizza|pastel"], ["ring", "ring|rosca|anillo"], ["polar", "polar area|área polar|área polar"], ["radar", "radar|radar|radar"], ["dots", "dots|dispersão (pontos)|puntos"], ["gauge", "gauge|medidor (velocímetro)|medidor"], ["funnel", "funnel|funil|embudo"]]
 let COLORS = ["#4f63d2", "#e8890c", "#12966f", "#d8413a", "#0891b2", "#c23a86", "#7c4fd0", "#6a9a12"]
@@ -402,8 +403,8 @@ fn nice_step(v) {
   return (k <= 1.05 ? 1 : (k <= 2.1 ? 2 : (k <= 5.2 ? 5 : 10))) * p
 }
 fn ink_on(c) {
-  let n = parseInt(c.slice(1), 16)
-  return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11 > 150 ? "#1c1f28" : "#ffffff"
+  let [r, g, b] = three(c)
+  return r * 0.3 + g * 0.59 + b * 0.11 > 150 ? "#1c1f28" : "#ffffff"
 }
 
 pub class ChartTalk {
@@ -436,7 +437,7 @@ pub class ChartTalk {
   fn window(n) { self.c.last = max(0, round(number(n))); self.c.fresh() }
   fn clear() { self.c.rows = []; self.c.names = []; self.c.shown = []; self.c.fresh() }
   fn theme(t) { self.c.theme = THEMES[t] == nil ? "light" : t; self.c.fresh() }
-  fn color(series, color) { self.c.row(series).color = RegExp("^#[0-9a-fA-F]\{6\}$").test(str(color)) ? str(color) : nil; self.c.fresh() }
+  fn color(series, color) { self.c.row(series).color = read_color(str(color)) == nil ? nil : rgba(str(color)); self.c.fresh() }
   fn size(w, hh) { self.c.size(number(w), number(hh)) }
   fn show(what, on) { self.c.on[what] = on == true; self.c.fresh() }
   fn scale(a, b) { let [x, y] = [number(a), number(b)]; self.c.range = x == y ? nil : [Math.min(x, y), Math.max(x, y)]; self.c.fresh() }

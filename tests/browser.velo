@@ -946,6 +946,41 @@ check("the stage shows everything in every shape, and the library finds actors w
   })
 })
 
+check("a color is chosen with the hand or typed, with opacity, and the game draws with it", async () => {
+  await on_page("studio.html?lang=en", async page => {
+    await page.waitForSelector(".cd-stage .cd-b[data-type='start.flag']")
+    await page.evaluate("(() => \{ studio.p.ext = ['pen']; studio.changed(\{names: true\}); studio.ed.load(\{format: 'cordel', version: 1, vars: [], sheets: [\{id: 's', name: 'Main', notes: [], threads: []\}]\}); studio.add_code('actor.on_flag(async fn(me) \{\\n  me.pen_size = 60\\n  me.pen_color = \"#e5484d\"\\n  me.pen(true)\\n  me.x = 40\\n  me.x = 0\\n  me.x = 80\\n  me.hide()\\n\})') \})()")
+    let color = () => page.evaluate("studio.ed.code().match(/pen_color = \"([^\"]*)\"/)[1]")
+    let swatch = page.locator(".cd-stage .cd-color")
+    await swatch.click()
+    let box = await page.locator(".cd-cs").boundingBox()
+    await page.mouse.move(box.x + 20, box.y + 100)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, box.y + 1, {steps: 6})
+    await page.mouse.up()
+    await until(page, "/rgba\\(25[0-5], 1[23][0-9], 1[23][0-9], 1\\)/.test(studio.ed.code())")
+    # the four numbers and the code say the same thing
+    await page.fill(".cd-cnum label:nth-child(4) input", "0.5")
+    await until(page, "/, 0\\.5\\)/.test(studio.ed.code())")
+    test.equal(await page.inputValue(".cd-ccode"), await color())
+    await page.fill(".cd-ccode", "not a color")
+    test.equal(await page.evaluate("document.querySelector('.cd-ccode').classList.contains('cd--odd')"), true)
+    await page.fill(".cd-ccode", "#0000ff80")
+    await page.press(".cd-ccode", "Enter")
+    test.equal([await color(), await page.locator(".cd-colors").count()], ["rgba(0, 0, 255, 0.5)", 0])
+    # all that is one step for undo
+    await page.evaluate("studio.ed.undo()")
+    test.equal(await color(), "#e5484d")
+    await page.evaluate("studio.ed.redo()")
+    # the line went back and forth: a see-through line does not get darker
+    await page.evaluate("studio.play()")
+    await page.waitForTimeout(900)
+    let game = page.frames().find(f => f.url().includes("player.html"))
+    let seen = await game.evaluate("(() => \{ const g = window.game.game ?? window.game; const cv = document.createElement('canvas'); cv.width = 480; cv.height = 360; const c = cv.getContext('2d'); c.translate(240, 180); g.draw_pen(c); return [10, 40, 70].map(x => [...c.getImageData(240 + x, 180, 1, 1).data]) \})()")
+    for q in seen { test.equal([q[0], q[2], q[3] > 124 and q[3] < 131], [0, 255, true]) }
+  })
+})
+
 var bad = 0
 # four at a time
 let work = async () => {

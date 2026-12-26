@@ -240,6 +240,11 @@ pub fn stage_kit(ctx) {
   step("looks.layer", t("go to the [where]", "ir para [where]", "ir [where]"), {where: choice("front", [["front", t("front of everyone", "a frente de todos", "delante de todos")], ["back", t("back of everyone", "trás de todos", "detrás de todos")]])}, "me.to_$where()", only)
   step("looks.layers", t("go (n) layers forward", "ir (n) camadas para a frente", "ir (n) capas hacia delante"), {n: number(1)}, "me.layers($~n)", only)
   value("looks.now", "any", t("my [what]", "meu [what]", "mi [what]"), {what: choice("size", [["size", t("size", "tamanho", "tamaño")], ["costume", t("costume number", "número da fantasia", "número de disfraz")], ["costume_name", t("costume name", "nome da fantasia", "nombre de disfraz")]])}, "me.$what", {...only, label: t("my size / costume", "meu tamanho / fantasia", "mi tamaño / disfraz")})
+  # colors to keep in a variable or to use in any place that takes a color
+  let shade = v => ({type: "text", editor: "color", value: v})
+  value("looks.ink", "text", t("color [c]", "cor [c]", "color [c]"), {c: {field: "color", value: "rgba(229, 72, 77, 1)"}}, "me.ink(\"$c\")", {look: {icon: "palette"}, words: "rgba hex paint pintar tinta", tip: t("A color to keep in a variable or to put in any block that takes a color.", "Uma cor para guardar em uma variável ou pôr em qualquer bloco que recebe cor.", "Un color para guardar en una variable o poner en cualquier bloque que recibe un color.")})
+  value("looks.rgba", "text", t("color red (r) green (g) blue (b) opacity (a)", "cor vermelho (r) verde (g) azul (b) opacidade (a)", "color rojo (r) verde (g) azul (b) opacidad (a)"), {r: number(255), g: number(120), b: number(0), a: number(1)}, "me.rgba($~r, $~g, $~b, $~a)", {words: "rgb rgba mix misturar", tip: t("Red, green and blue go from 0 to 255. The opacity goes from 0 (nothing shows) to 1.", "Vermelho, verde e azul vão de 0 a 255. A opacidade vai de 0 (não aparece) a 1.", "Rojo, verde y azul van de 0 a 255. La opacidad va de 0 (no se ve) a 1.")})
+  value("looks.color_part", "number", t("[part] of the color (c)", "[part] da cor (c)", "[part] del color (c)"), {part: choice("red", [["red", t("red", "vermelho", "rojo")], ["green", t("green", "verde", "verde")], ["blue", t("blue", "azul", "azul")], ["opacity", t("opacity", "opacidade", "opacidad")]]), c: shade("rgba(229, 72, 77, 1)")}, "me.color_part(\"$part\", $~c)", {words: "rgb rgba", label: t("red, green, blue or opacity of a color", "vermelho, verde, azul ou opacidade de uma cor", "rojo, verde, azul u opacidad de un color")})
   value("looks.scene_now", "text", t("name of the scene", "nome da cena", "nombre de la escena"), {}, "me.scene_name")
 
   # ---------- sound ----------
@@ -277,8 +282,8 @@ pub fn stage_kit(ctx) {
   # ---------- sense ----------
   let touch = [["mouse", t("the pointer", "o ponteiro", "el puntero")], ["edge", t("the edge", "a borda", "el borde")], ["any", t("any actor", "algum ator", "algún actor")]]
   value("sense.touching", "bool", t("touching (who)?", "encostando em (who)?", "¿tocando (who)?"), {who: menu("actor", touch)}, "me.touching($~who)", only)
-  value("sense.color", "bool", t("touching the color (c)?", "encostando na cor (c)?", "¿tocando el color (c)?"), {c: {type: "text", editor: "color", value: "#e5484d"}}, "me.touching_color($~c)", only)
-  value("sense.color2", "bool", t("my color (a) touching (c)?", "minha cor (a) encostando em (c)?", "¿mi color (a) tocando (c)?"), {a: {type: "text", editor: "color", value: "#ffba18"}, c: {type: "text", editor: "color", value: "#e5484d"}}, "me.color_touching($~a, $~c)", only)
+  value("sense.color", "bool", t("touching the color (c)?", "encostando na cor (c)?", "¿tocando el color (c)?"), {c: {type: "text", editor: "color", value: "rgba(229, 72, 77, 1)"}}, "me.touching_color($~c)", only)
+  value("sense.color2", "bool", t("my color (a) touching (c)?", "minha cor (a) encostando em (c)?", "¿mi color (a) tocando (c)?"), {a: {type: "text", editor: "color", value: "rgba(255, 186, 24, 1)"}, c: {type: "text", editor: "color", value: "rgba(229, 72, 77, 1)"}}, "me.color_touching($~a, $~c)", only)
   value("sense.distance", "number", t("distance to (who)", "distância até (who)", "distancia a (who)"), {who: menu("actor", mouse)}, "me.distance($~who)", only)
   value("sense.key", "bool", t("is [k] pressed?", "[k] está apertada?", "¿[k] está pulsada?"), {k: choice("space", KEYS)}, "me.key(\"$k\")")
   value("sense.key_named", "bool", t("is the key named (k) pressed?", "a tecla chamada (k) está apertada?", "¿la tecla llamada (k) está pulsada?"), {k: words("a")}, "me.key($~k)")
@@ -322,7 +327,7 @@ pub fn stage_kit(ctx) {
 
   # ---------- extensions ----------
   step("pen.down", t("[on] the pen", "[on] a caneta", "[on] el lápiz"), {on: choice("true", [["true", t("put down", "abaixar", "bajar")], ["false", t("lift", "levantar", "levantar")]])}, "me.pen($on)", {...only, label: t("put the pen down", "abaixar a caneta", "bajar el lápiz")})
-  step("pen.color", t("draw with the color (c)", "desenhar com a cor (c)", "dibujar con el color (c)"), {c: {type: "text", editor: "color", value: "#1f6feb"}}, "me.pen_color = $~c", only)
+  step("pen.color", t("draw with the color (c)", "desenhar com a cor (c)", "dibujar con el color (c)"), {c: {type: "text", editor: "color", value: "rgba(31, 111, 235, 1)"}}, "me.pen_color = $~c", only)
   step("pen.turn", t("turn the pen color by (n)", "girar a cor da caneta em (n)", "girar el color del lápiz (n)"), {n: number(10)}, "me.turn_pen_color($~n)", {...only, tip: t("200 is a full turn around the colors.", "200 é uma volta completa pelas cores.", "200 es una vuelta completa por los colores.")})
   step("pen.size", t("draw with a line of (n)", "desenhar com um traço de (n)", "dibujar con un trazo de (n)"), {n: number(3)}, "me.pen_size = $~n", only)
   step("pen.grow", t("make the line (n) thicker", "engrossar o traço em (n)", "engrosar el trazo (n)"), {n: number(1)}, "me.pen_size += $~n", only)

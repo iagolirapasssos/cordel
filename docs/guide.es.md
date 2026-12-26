@@ -153,6 +153,16 @@ kit.field("stars", {draw: fn(f) {
 }})
 ```
 
+### Colores
+
+Una parte de color abre un selector con todos los tonos, la opacidad, colores listos, los cuatro números y el código para escribir. Da un texto como `rgba(229, 72, 77, 1)`: rojo, verde y azul de 0 a 255 y la opacidad de 0 a 1. También se puede escribir `#e5484d`, `#e5484d80`, `hsl(...)` y nombres como `tomato`.
+
+| Parte | Qué es |
+|---|---|
+| `{field: "color"}` | Un campo `[c]`, solo para elegir |
+| `{type: "color"}` | Un encaje `(c)`: elige, o encaja un bloque que da un texto |
+| `{field: "color", format: "hex"}` | El mismo selector sin opacidad, y el código recibe `#e5484d` |
+
 ### Partes que van y vienen
 
 `clauses` son piezas que la persona añade con el botón de más, como "si no, si":

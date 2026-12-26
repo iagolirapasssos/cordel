@@ -1,3 +1,10 @@
+**New in 1.3.2**
+
+- Colors: every block with a color opens a picker with all the shades, the opacity, ready colors and the last ones used. The code can still be typed: `rgba(229, 72, 77, 0.5)`, `#e5484d` or a name.
+- See-through colors work in the whole game: pen, texts, 3D things, charts, outlines and lights. Colors already in your projects stay the same.
+- Three new blocks in Looks: a color to keep in a variable, a color mixed from red, green, blue and opacity, and one part of a color.
+- Extensions and the block maker have a socket for colors.
+
 **New in 1.3.1**
 
 - Velo is now called VelloScript, here too: in the blocks, in the guides and in the pages. Your projects, games and extensions keep working, and programs can also end in `.vello`.
