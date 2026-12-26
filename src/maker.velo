@@ -24,12 +24,12 @@ let W = {
   options: ["Options, one per line: value = words", "Opções, uma por linha: valor = palavras", "Opciones, una por línea: valor = palabras"], least: ["Smallest", "Menor", "Mínimo"], most: ["Biggest", "Maior", "Máximo"],
   inside: ["More blocks go inside", "Mais blocos vão dentro", "Dentro van más bloques"],
   look: ["The look", "O visual", "El aspecto"], color: ["Color", "Cor", "Color"], skin: ["Skin", "Estilo", "Estilo"], pattern: ["Pattern", "Estampa", "Estampado"], size: ["Size", "Tamanho", "Tamaño"], form: ["Shape", "Forma", "Forma"], corners: ["Corners", "Cantos", "Esquinas"], icon: ["Icon", "Ícone", "Icono"], same: ["As the editor", "Como o editor", "Como el editor"],
-  code: ["The Velo code", "O código Velo", "El código Velo"],
+  code: ["The VelloScript code", "O código VelloScript", "El código VelloScript"],
   code_tip: ["Click a part to put it in the code. In a block that starts a string, $rest is everything that hangs below.", "Clique numa parte para pôr no código. Num bloco que começa um cordão, $rest é tudo que fica pendurado.", "Haz clic en una parte para ponerla en el código. En un bloque que empieza un cordel, $rest es todo lo que cuelga."],
   before: ["Code that must come before (a function, a class)", "Código que precisa vir antes (uma função, uma classe)", "Código que debe ir antes (una función, una clase)"], uses: ["Modules it uses, separated by commas", "Módulos que ele usa, separados por vírgula", "Módulos que usa, separados por comas"], waits: ["Its code waits (it has await)", "O código dele espera (tem await)", "Su código espera (tiene await)"],
   tip: ["Help shown when the mouse stops on it", "Ajuda que aparece quando o mouse para nele", "Ayuda que aparece al detener el ratón"],
   drawer: ["The drawer in the shelf", "A gaveta na estante", "El cajón del estante"], name: ["Name", "Nome", "Nombre"],
-  data: ["Pack (data)", "Pacote (dados)", "Paquete (datos)"], velo: ["Velo", "Velo", "Velo"], js: ["JavaScript", "JavaScript", "JavaScript"],
+  data: ["Pack (data)", "Pacote (dados)", "Paquete (datos)"], velo: ["VelloScript", "VelloScript", "VelloScript"], js: ["JavaScript", "JavaScript", "JavaScript"],
   copy_code: ["Copy", "Copiar", "Copiar"], download: ["Download", "Baixar", "Descargar"], open: ["Open a pack", "Abrir um pacote", "Abrir un paquete"], copied: ["Copied", "Copiado", "Copiado"], bad: ["This file is not a pack of blocks.", "Este arquivo não é um pacote de blocos.", "Este archivo no es un paquete de bloques."],
   none: ["None", "Nenhum", "Ninguno"],
   bad_id: ["Use letters, numbers and dots, like robot.jump", "Use letras, números e pontos, como robot.jump", "Usa letras, números y puntos, como robot.jump"],
@@ -129,7 +129,7 @@ fn make_pack() {
   return {name: work.name, groups: g, blocks: specs}
 }
 
-# Data as Velo or JavaScript text.
+# Data as VelloScript or JavaScript text.
 fn as_text(x, deep = 0) {
   let velo_ = tab == "velo"
   if is_str(x) {

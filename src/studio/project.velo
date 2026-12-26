@@ -9,7 +9,7 @@ use "../cordel/view/icons" { ICONS }
 
 pub let FORMAT = "cordel-stage"
 let TAKEN = set("mouse random center edge any me none stage next previous".split(" "))
-# names that mean something else on a map of Velo
+# names that mean something else on a map of VelloScript
 let ODD = set("len keys values items length get set has size constructor prototype __proto__ toString valueOf nothing".split(" "))
 
 pub fn tidy_name(name, fallback = "Actor") {

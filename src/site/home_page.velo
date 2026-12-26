@@ -4,9 +4,9 @@ use "./icons" { ic }
 
 let T = {
   title: ["Put a block editor on your website", "Ponha um editor de blocos no seu site", "Pon un editor de bloques en tu sitio web"],
-  lead: ["Cordel is a kit for making visual programming sites. Blocks hang on a string, you can redesign every one of them, and they become native Velo code that runs right there.",
-    "O Cordel é um kit para criar sites de programação visual. Os blocos ficam pendurados num cordão, você redesenha cada um deles, e eles viram código Velo nativo que roda ali mesmo.",
-    "Cordel es un kit para crear sitios de programación visual. Los bloques cuelgan de un cordel, puedes rediseñar cada uno, y se convierten en código Velo nativo que se ejecuta ahí mismo."],
+  lead: ["Cordel is a kit for making visual programming sites. Blocks hang on a string, you can redesign every one of them, and they become native VelloScript code that runs right there.",
+    "O Cordel é um kit para criar sites de programação visual. Os blocos ficam pendurados num cordão, você redesenha cada um deles, e eles viram código VelloScript nativo que roda ali mesmo.",
+    "Cordel es un kit para crear sitios de programación visual. Los bloques cuelgan de un cordel, puedes rediseñar cada uno, y se convierten en código VelloScript nativo que se ejecuta ahí mismo."],
   open: ["Open the Studio", "Abrir o Studio", "Abrir el Studio"],
   read: ["Read the guide", "Ler o guia", "Leer la guía"],
   stage: ["This is a real editor. Press Run, change a number, drag a block.", "Este é um editor de verdade. Aperte Rodar, mude um número, arraste um bloco.", "Este es un editor de verdad. Pulsa Ejecutar, cambia un número, arrastra un bloque."],
@@ -17,9 +17,9 @@ let T = {
   games_a: ["See the games", "Ver os jogos", "Ver los juegos"], programs_a: ["Studio for programs", "Studio de programas", "Studio de programas"], games_alt: ["Cordel Studio with a platform game: blocks on the left, the stage on the right", "Cordel Studio com um jogo de plataforma: blocos à esquerda, palco à direita", "Cordel Studio con un juego de plataformas: bloques a la izquierda, escenario a la derecha"],
   install_a: ["Install on your computer", "Instalar no computador", "Instalar en la computadora"],
   embed_h: ["Two lines put it on any page", "Duas linhas põem o editor em qualquer página", "Dos líneas lo ponen en cualquier página"],
-  embed_p: ["Your page can be plain HTML, use any framework, or be written in Velo. There is nothing to install and no server to run.",
-    "Sua página pode ser HTML puro, usar qualquer framework ou ser escrita em Velo. Não precisa instalar nada nem ter servidor.",
-    "Tu página puede ser HTML puro, usar cualquier framework o estar escrita en Velo. No hay nada que instalar ni servidor que mantener."],
+  embed_p: ["Your page can be plain HTML, use any framework, or be written in VelloScript. There is nothing to install and no server to run.",
+    "Sua página pode ser HTML puro, usar qualquer framework ou ser escrita em VelloScript. Não precisa instalar nada nem ter servidor.",
+    "Tu página puede ser HTML puro, usar cualquier framework o estar escrita en VelloScript. No hay nada que instalar ni servidor que mantener."],
   look_h: ["Every block can look the way you want", "Cada bloco pode ter a cara que você quiser", "Cada bloque puede verse como tú quieras"],
   look_p: ["Skins, shapes, sizes, patterns, icons, pictures, fonts and themes. Change one block, one kind of block or all of them, and let the people who use your site do it too.",
     "Estilos, formas, tamanhos, estampas, ícones, imagens, fontes e temas. Mude um bloco, um tipo de bloco ou todos, e deixe quem usa o seu site mudar também.",
@@ -35,9 +35,9 @@ let T = {
     "Cambia el programa de la izquierda y mira cómo lo siguen los bloques. Los alumnos pasan de los bloques al texto a su ritmo, y nada se pierde en el camino."],
   work_h: ["Less dragging, more making", "Menos arrastar, mais fazer", "Menos arrastrar, más crear"],
   site_h: ["A whole site made this way", "Um site inteiro feito assim", "Un sitio entero hecho así"],
-  site_p: ["Robot garden has its own blocks, its own look and its own rules. It is one Velo file, and you can start from it.",
-    "O Jardim do robô tem blocos, visual e regras próprios. É um arquivo Velo só, e você pode começar a partir dele.",
-    "El Jardín del robot tiene sus propios bloques, su propio aspecto y sus propias reglas. Es un solo archivo Velo, y puedes empezar a partir de él."],
+  site_p: ["Robot garden has its own blocks, its own look and its own rules. It is one VelloScript file, and you can start from it.",
+    "O Jardim do robô tem blocos, visual e regras próprios. É um arquivo VelloScript só, e você pode começar a partir dele.",
+    "El Jardín del robot tiene sus propios bloques, su propio aspecto y sus propias reglas. Es un solo archivo VelloScript, y puedes empezar a partir de él."],
   site_a: ["Play in the Robot garden", "Jogar no Jardim do robô", "Jugar en el Jardín del robot"],
   knobs: ["Skin", "Estilo", "Estilo"],
 }
@@ -87,7 +87,7 @@ pub fn home_html(lang) {
 <li style="--c:#c2410c"><h2>{s("embed_h")}</h2><p>{s("embed_p")}</p><div style="margin-top:24px"><pre id="embed">{safe(EMBED)}</pre></div></li>
 <li style="--c:#6a5ae0"><h2>{s("look_h")}</h2><p>{s("look_p")}</p><div style="margin-top:24px"><div class="knobs" id="skins" role="group" aria-label="{s("knobs")}"></div><div class="knobs" id="themes"></div><div class="mini" id="looks" style="height:360px"></div></div></li>
 <li style="--c:#b7791f"><h2>{s("own_h")}</h2><p>{s("own_p")}</p><div class="two"><pre data-velo>{safe(OWN)}</pre><div><div class="mini" id="own" style="height:200px"></div><p style="margin-top:18px"><a class="btn small" href="maker.html">{ic("extension")}{s("own_a")}</a></p></div></div></li>
-<li style="--c:#0c8f7d"><h2>{s("code_h")}</h2><p>{s("code_p")}</p><div class="two"><textarea id="both-code" spellcheck="false" aria-label="Velo"></textarea><div class="mini" id="both"></div></div></li>
+<li style="--c:#0c8f7d"><h2>{s("code_h")}</h2><p>{s("code_p")}</p><div class="two"><textarea id="both-code" spellcheck="false" aria-label="VelloScript"></textarea><div class="mini" id="both"></div></div></li>
 <li style="--c:#2f6fc4"><h2>{s("work_h")}</h2><ul class="work">{WORK.map(w => "<li>" + ic(w[0]) + "<span>" + safe(at(w[1], lang)) + "</span></li>").join("")}</ul></li>
 <li style="--c:#d6456b;padding-bottom:20px"><h2>{s("site_h")}</h2><p>{s("site_p")}</p><p style="margin-top:20px"><a class="btn" href="garden.html">{ic("smart_toy")}{s("site_a")}</a></p></li>
 </ol></section>

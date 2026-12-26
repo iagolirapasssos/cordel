@@ -1,0 +1,67 @@
+# Math between blocks forgives. In a VelloScript program, "5" - 2 and nil > 3 are errors, and that is good
+# for who writes code. In a game made with blocks a player can type anything, and an empty place of a list
+# can go into a calculation: the actor should not stop because of that. So "5" counts as 5, "3,5" as 3.5,
+# and what is not a number counts as 0. An item that a list or a text does not have is an empty text, and
+# changing an item that does not exist does nothing. The rest of the language stays the same.
+use "./me" { num_ }
+
+fn soft(v) = v == nil or is_str(v) or v == true or v == false ? num_(v) : v
+fn looks_number(v) = v == nil or is_str(v) == false or (str(v).trim() != "" and Number.isFinite(Number(str(v).trim().replace(",", "."))))
+
+# The runtime of the language, with math that forgives. The programs of the game use it, nothing else does.
+pub fn forgiving(base) {
+  let me = Object.create(base)
+  let b = Object.create(base.b)
+  let put = (o, name, f) => { if is_fn(o[name]) { Object.defineProperty(o, name, {value: f, configurable: true}) } }
+  for name in ["sub", "div", "mod", "idiv", "pow"] {
+    let real = base[name]
+    put(me, name, (x, y) => real(soft(x), soft(y)))
+  }
+  # + joins and * repeats texts and lists, so there only an empty value becomes 0
+  for name in ["add", "mul"] {
+    let real = base[name]
+    let whole = v => is_list(v) or is_str(v)
+    put(me, name, (x, y) => (x == nil and not whole(y)) or (y == nil and not whole(x)) ? real(soft(x), soft(y)) : real(x, y))
+  }
+  let neg = base.neg
+  put(me, "neg", x => neg(soft(x)))
+  # two texts keep the order of the dictionary; a number with a text that is not one, too
+  let order = (x, y) => {
+    if is_str(x) and is_str(y) { return x < y ? -1 : x > y ? 1 : 0 }
+    if (is_str(x) and not looks_number(x)) or (is_str(y) and not looks_number(y)) {
+      let [p, q] = [str(x ?? ""), str(y ?? "")]
+      return p < q ? -1 : p > q ? 1 : 0
+    }
+    return nil
+  }
+  for name in ["lt", "gt", "le", "ge"] {
+    let real = base[name]
+    put(me, name, (x, y) => {
+      let o = is_str(x) or is_str(y) ? order(x, y) : nil
+      return o == nil ? real(soft(x), soft(y)) : real(o, 0)
+    })
+  }
+  for name in ["round", "abs", "floor", "ceil", "sqrt", "sign"] {
+    let real = base.b[name]
+    put(b, name, (x, ...more) => real(soft(x), ...more))
+  }
+  for name in ["min", "max", "sum"] {
+    let real = base.b[name]
+    put(b, name, (...all) => real(...all.map(x => is_list(x) ? x.map(soft) : soft(x))))
+  }
+  let missing = (o, i) => (is_list(o) or is_str(o)) and (is_int(i) or is_float(i)) and (i >= o.length or i < 0 - o.length)
+  let whole_ = i => is_float(i) and Number.isFinite(i) ? int(i) : i
+  let idx = base.idx
+  put(me, "idx", (o, i) => missing(o, i) ? "" : idx(o, is_list(o) or is_str(o) ? whole_(i) : i))
+  let set_idx = base.setIdx
+  put(me, "setIdx", (o, i, v) => is_list(o) and i != o.length and missing(o, i) ? v : set_idx(o, is_list(o) ? whole_(i) : i, v))
+  let sorted_ = base.b.sorted
+  put(b, "sorted", (list, ...more) => {
+    try { return sorted_(list, ...more) } catch e {
+      # numbers and texts in the same list
+      return is_list(list) ? [...list].sort((x, y) => order(x, y) ?? soft(x) - soft(y)) : sorted_(list, ...more)
+    }
+  })
+  Object.defineProperty(me, "b", {value: b, configurable: true})
+  return me
+}

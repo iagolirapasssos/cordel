@@ -81,6 +81,6 @@ All rights reserved, except for the permissions given below.
 10. Other parts
 
    The icons come from Material Symbols, by Google, under the Apache License
-   2.0. The built site also carries the runtime and the compiler of the Velo
-   language, under the Velo License. See NOTICE.md. Those notices must be kept
-   too.
+   2.0. The built site also carries the runtime and the compiler of the
+   VelloScript language, also under the Apache License 2.0. See NOTICE.md. Those
+   notices must be kept too.

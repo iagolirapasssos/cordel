@@ -1,5 +1,5 @@
 # The painter: a room to paint costumes and scenes point by point. It follows the painter of
-# BlocosIA Studio (by the same author), written again in Velo: brush, eraser, shapes, bucket, loose
+# BlocosIA Studio (by the same author), written again in VelloScript: brush, eraser, shapes, bucket, loose
 # pieces, texts that can be changed later, a mask that hides without erasing, the area that touches
 # other actors, and named points.
 use "../cordel/view/el" { h, icon }

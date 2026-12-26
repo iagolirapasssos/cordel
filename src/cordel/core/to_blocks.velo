@@ -1,4 +1,4 @@
-# From Velo code to blocks: the way back. What has no block of its own becomes a "Velo code"
+# From VelloScript code to blocks: the way back. What has no block of its own becomes a "VelloScript code"
 # block with the original text, so any program can be opened and nothing is lost.
 use "./read" { Reader }
 use "./doc" { new_doc, add_var, var_by_name, with_ids, put_thread, find }
@@ -686,7 +686,7 @@ fn is_key_event(s) {
   return cond.t == "bin" and cond.op == "==" and cond.b.t == "str" and cond.a.t == "member" and cond.a.name == "key"
 }
 
-# One expression typed by the person, like x * 2 + 1: gives a value block (or throws when it is not Velo).
+# One expression typed by the person, like x * 2 + 1: gives a value block (or throws when it is not VelloScript).
 pub fn expression_to_block(kit, doc, code) {
   let node = Reader(code).only()
   let b = Builder(kit, doc, code)

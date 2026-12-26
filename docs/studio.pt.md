@@ -106,7 +106,7 @@ As quatro têm editores próprios: o mundo, os personagens, os robôs e a cidade
 
 [[extensions ai]]
 
-**Inteligência artificial que fica com você.** As extensões de IA são escritas em Velo, nas bibliotecas `learn`, `neural`, `vision`, `hearing`, `language` e `agents`, que também vêm com a linguagem Velo. Elas rodam dentro do seu navegador. Nenhuma imagem, som ou texto vai para a internet, e os jogos exportados funcionam sem ela.
+**Inteligência artificial que fica com você.** As extensões de IA são escritas em VelloScript, nas bibliotecas `learn`, `neural`, `vision`, `hearing`, `language` e `agents`, que também vêm com a linguagem VelloScript. Elas rodam dentro do seu navegador. Nenhuma imagem, som ou texto vai para a internet, e os jogos exportados funcionam sem ela.
 
 Para treinar uma IA:
 
@@ -142,7 +142,7 @@ Ligue a extensão, use o bloco **conectar** e jogue. O navegador mostra a lista 
 
 Só um programa usa a porta de cada vez: feche o monitor serial da IDE do Arduino.
 
-**Raspberry Pi.** Com a [Velo](https://iagolirapasssos.github.io/velo-lang/) instalada nele, rode:
+**Raspberry Pi.** Com a [VelloScript](https://iagolirapasssos.github.io/velo-lang/) instalada nele, rode:
 
 ```text
 velo run cordel-pi.velo network
@@ -184,11 +184,11 @@ O primeiro acorda o bloco **quando o app mandar o evento [pontos]**. O segundo r
 
 ### As suas extensões
 
-Você pode abrir um pacote de blocos feito no [Criador de blocos](maker.html) ou escrever um em Velo. O guia [Criar extensões](extensions.html) mostra como, com um exemplo completo.
+Você pode abrir um pacote de blocos feito no [Criador de blocos](maker.html) ou escrever um em VelloScript. O guia [Criar extensões](extensions.html) mostra como, com um exemplo completo.
 
 ## Ver o código
 
-O painel com `<>` mostra o programa Velo do ator. Mude o código e os blocos acompanham.
+O painel com `<>` mostra o programa VelloScript do ator. Mude o código e os blocos acompanham.
 
 ```velo
 actor.on_flag(async fn(me) {

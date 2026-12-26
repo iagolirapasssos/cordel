@@ -1,4 +1,4 @@
-# The Velo language for Cordel: how blocks become native Velo code.
+# The VelloScript language for Cordel: how blocks become native VelloScript code.
 use "../core/generate" { indent, strip_marks, ATOM }
 
 let WORDS = set(("let var fn return if else while for in break continue match class extends self super true false nil and or not " +
@@ -11,7 +11,7 @@ let WORDS = set(("let var fn return if else while for in break continue match cl
   "document window navigator localStorage process performance crypto alert prompt math random date json dom pen Pen " +
   "undefined null this function delete default switch case do const typeof instanceof void with export import eval arguments").split(" "))
 
-# A name in any alphabet becomes a Velo name: "my score" -> my_score, "2nd" -> _2nd
+# A name in any alphabet becomes a VelloScript name: "my score" -> my_score, "2nd" -> _2nd
 fn velo_ident(name) {
   var s = str(name).trim().replace(RegExp(r"[^\p{L}\p{N}_]+", "gu"), "_")
   s = s.replace(RegExp("[\\u0080-\\u00bf\\ue000-\\uf8ff]", "g"), "")
@@ -40,7 +40,7 @@ fn literal(v, part, g) {
 }
 
 pub let velo = {
-  label: "Velo",
+  label: "VelloScript",
   file: ".velo",
   ident: velo_ident,
   reserved: n => WORDS.has(n) or n.startsWith("cordel_"),

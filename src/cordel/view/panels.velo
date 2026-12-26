@@ -327,7 +327,7 @@ fn run_pane(ed) {
     ed.bus.emit("run", s)
   }
 
-  # opts.paused: stop at the first block. opts.code: run this Velo code instead of the blocks.
+  # opts.paused: stop at the first block. opts.code: run this VelloScript code instead of the blocks.
   ed.run = (opts = {}) => {
     let made = opts.code != nil ? {code: opts.code} : ed.generate("velo", {trace: true})
     let clean = opts.code != nil ? made : ed.generate("velo")

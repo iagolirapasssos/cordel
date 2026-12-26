@@ -1,4 +1,4 @@
-# Colors for Velo code on the screen.
+# Colors for VelloScript code on the screen.
 let WORDS = RegExp("^(let|var|fn|return|if|else|while|for|in|break|continue|match|class|self|true|false|nil|and|or|not|try|catch|finally|throw|use|as|async|await|enum|pub|is|loop|step)$")
 # Split code in pieces with a color each: [{text, kind}]
 pub fn color_code(code) {

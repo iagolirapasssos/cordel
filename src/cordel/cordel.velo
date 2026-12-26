@@ -1,4 +1,4 @@
-# Cordel: a block editor toolkit written in Velo.
+# Cordel: a block editor toolkit written in VelloScript.
 #
 #   use "./cordel/cordel" as cordel
 #
@@ -42,6 +42,6 @@ pub fn new_doc(name = "") = docs.new_doc(name)
 pub fn open_doc(data) = docs.read_doc(data)
 # A document into code. {code, map}
 pub fn to_code(doc, options = {}) = gen.generate(options.kit ?? standard_kit(), docs.read_doc(doc), options.language ?? "velo", options)
-# Velo code into a document.
+# VelloScript code into a document.
 pub fn from_code(code, options = {}) = reader.code_to_doc(options.kit ?? standard_kit(), code, options.name ?? "")
 pub fn problems(doc, options = {}) = checks.check(options.kit ?? standard_kit(), docs.read_doc(doc), options.loose == true)

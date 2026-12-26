@@ -76,7 +76,7 @@ pub fn install(ed) {
   }, true)
 
   # The real copy, cut and paste of the browser: blocks travel as blocks between editors,
-  # and as Velo code to any other program.
+  # and as VelloScript code to any other program.
   let mine = e => ed.stage.contains(document.activeElement) and not writing(document.activeElement)
   ed.listen(document, "copy", e => {
     if not mine(e) or ed.sel.length == 0 { return nil }

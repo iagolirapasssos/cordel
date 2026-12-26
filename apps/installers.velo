@@ -43,7 +43,7 @@ fn linux(s) {
   fs.write(path.join(dir, "usr/share/applications/cordel-studio.desktop"), ENTRY.replace("$RUN", "cordel-studio").replace("$ICON", "cordel-studio"))
   fs.copy("LICENSE", path.join(dir, "usr/share/doc/cordel-studio/copyright"))
   let kb = ceil(node_fs.statSync(program).size / 1024)
-  fs.write(path.join(dir, "DEBIAN/control"), "Package: cordel-studio\nVersion: {VERSION}\nArchitecture: {ARCH[s]}\nMaintainer: Francisco Iago Lira Passos <iagolirapasssos@users.noreply.github.com>\nInstalled-Size: {kb}\nSection: education\nPriority: optional\nDepends: libc6\nRecommends: chromium | chromium-browser | google-chrome-stable | microsoft-edge-stable | brave-browser | firefox\nHomepage: https://iagolirapasssos.github.io/cordel/\nDescription: Make games and stories with blocks\n Actors, scenes, drawings, sounds, music and gravity. Written in Velo.\n Works without internet.\n")
+  fs.write(path.join(dir, "DEBIAN/control"), "Package: cordel-studio\nVersion: {VERSION}\nArchitecture: {ARCH[s]}\nMaintainer: Francisco Iago Lira Passos <iagolirapasssos@users.noreply.github.com>\nInstalled-Size: {kb}\nSection: education\nPriority: optional\nDepends: libc6\nRecommends: chromium | chromium-browser | google-chrome-stable | microsoft-edge-stable | brave-browser | firefox\nHomepage: https://iagolirapasssos.github.io/cordel/\nDescription: Make games and stories with blocks\n Actors, scenes, drawings, sounds, music and gravity. Written in VelloScript.\n Works without internet.\n")
   must("dpkg-deb", ["--root-owner-group", "-Zxz", "--build", dir, path.join(OUT, "cordel-studio_{VERSION}_{ARCH[s]}.deb")])
   # .tar.gz: any other Linux
   let name = "cordel-studio-{VERSION}-{ARCH[s]}"

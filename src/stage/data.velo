@@ -320,7 +320,7 @@ pub class SecretTalk extends Talk {
   fn decode(x, how) { try { return new globalThis.TextDecoder().decode(how == "hex" ? unhex(x) : from64(x)) } catch e { return "" } }
 }
 fn hmac(text, key) {
-  # over the hash that Velo has: it works with text, so the bytes go as Latin letters
+  # over the hash that VelloScript has: it works with text, so the bytes go as Latin letters
   let raw = b => sha_bytes(b)
   var k = [...utf(key)]
   if k.length > 64 { k = raw(k) }

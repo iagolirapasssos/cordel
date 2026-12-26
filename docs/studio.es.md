@@ -106,7 +106,7 @@ Las cuatro tienen editores propios: el mundo, los personajes, los robots y la ci
 
 [[extensions ai]]
 
-**Inteligencia artificial que se queda contigo.** Las extensiones de IA están escritas en Velo, en las bibliotecas `learn`, `neural`, `vision`, `hearing`, `language` y `agents`, que también vienen con el lenguaje Velo. Funcionan dentro de tu navegador. Ninguna imagen, sonido o texto va a internet, y los juegos exportados funcionan sin ella.
+**Inteligencia artificial que se queda contigo.** Las extensiones de IA están escritas en VelloScript, en las bibliotecas `learn`, `neural`, `vision`, `hearing`, `language` y `agents`, que también vienen con el lenguaje VelloScript. Funcionan dentro de tu navegador. Ninguna imagen, sonido o texto va a internet, y los juegos exportados funcionan sin ella.
 
 Para entrenar una IA:
 
@@ -142,7 +142,7 @@ Activa la extensión, usa el bloque **conectar** y juega. El navegador muestra l
 
 Solo un programa usa el puerto cada vez: cierra el monitor serie del IDE de Arduino.
 
-**Raspberry Pi.** Con [Velo](https://iagolirapasssos.github.io/velo-lang/) instalado en ella, ejecuta:
+**Raspberry Pi.** Con [VelloScript](https://iagolirapasssos.github.io/velo-lang/) instalado en ella, ejecuta:
 
 ```text
 velo run cordel-pi.velo network
@@ -184,11 +184,11 @@ El primero despierta el bloque **cuando la app mande el evento [puntos]**. El se
 
 ### Tus extensiones
 
-Puedes abrir un paquete de bloques hecho en el [Creador de bloques](maker.html) o escribir uno en Velo. La guía [Crear extensiones](extensions.html) muestra cómo, con un ejemplo completo.
+Puedes abrir un paquete de bloques hecho en el [Creador de bloques](maker.html) o escribir uno en VelloScript. La guía [Crear extensiones](extensions.html) muestra cómo, con un ejemplo completo.
 
 ## Ver el código
 
-El panel con `<>` muestra el programa Velo del actor. Cambia el código y los bloques lo siguen.
+El panel con `<>` muestra el programa VelloScript del actor. Cambia el código y los bloques lo siguen.
 
 ```velo
 actor.on_flag(async fn(me) {

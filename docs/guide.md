@@ -1,6 +1,6 @@
 # Guide
 
-Cordel is a block editor that you put on your own website. This guide goes from a two-line page to an editor with your own blocks, look and output language. Every program here is Velo; where your page is plain JavaScript, the same calls work with `Cordel` in place of `cordel`.
+Cordel is a block editor that you put on your own website. This guide goes from a two-line page to an editor with your own blocks, look and output language. Every program here is VelloScript; where your page is plain JavaScript, the same calls work with `Cordel` in place of `cordel`.
 
 ## Put it on a page
 
@@ -20,7 +20,7 @@ The `div` can say how the editor should be:
 | `data-skin="solid"` | `paper`, `solid`, `outline`, `woodcut` or `glass` |
 | `data-groups="start,talk,repeat"` | Only these drawers |
 | `data-side="run,code"` | Panels at the side: `run`, `code`, `look`, `problems`, `history` |
-| `data-code="#program"` | Starts with the Velo code inside another element |
+| `data-code="#program"` | Starts with the VelloScript code inside another element |
 | `data-pack="robot.json"` | Adds blocks made in the [Block maker](maker.html) |
 | `data-shelf="false"` | Hides the shelf. `data-bar="false"` hides the bar |
 | `data-readonly` | Shows blocks without letting anyone change them |
@@ -29,7 +29,7 @@ To host it yourself, build the project and copy these files to one folder: `cord
 
 ## Use it from a program
 
-In Velo, copy the folder `src/cordel` to your project:
+In VelloScript, copy the folder `src/cordel` to your project:
 
 ```velo
 use "./cordel/cordel" as cordel
@@ -54,7 +54,7 @@ document.addEventListener("cordel:ready", () => {
 | `kit` | The blocks to offer. The default is the standard kit |
 | `packs` | A list of packs to add to the kit |
 | `lang`, `theme`, `skin` | As in the table above |
-| `doc`, `code` | What to open: a saved project, or Velo code |
+| `doc`, `code` | What to open: a saved project, or VelloScript code |
 | `groups` | Ids of the drawers to show |
 | `side`, `panels` | Panels to show, and panels of your own |
 | `shelf`, `bar`, `map`, `zoom` | `false` hides each of them |
@@ -76,10 +76,10 @@ document.addEventListener("cordel:ready", () => {
 
 | Call | What it does |
 |---|---|
-| `editor.code()` | The program as Velo. `editor.code("arduino")` uses another language of the kit |
+| `editor.code()` | The program as VelloScript. `editor.code("arduino")` uses another language of the kit |
 | `editor.save()` | The project, as plain data that fits in JSON |
 | `editor.load(project)` | Opens a saved project |
-| `editor.load_code(text)` | Turns Velo code into blocks |
+| `editor.load_code(text)` | Turns VelloScript code into blocks |
 | `editor.run()`, `editor.stop()`, `editor.step()` | Runs the program in a closed box |
 | `editor.run({code: text})` | Runs other code in the same place |
 | `editor.change("move", fn(doc) { ... })` | Changes the project in one step of undo |
@@ -121,7 +121,7 @@ let editor = cordel.mount("#app", {kit: kit})
 | `(item*)` | A part that repeats, with plus and minus buttons |
 | a new line | A new row in the block |
 
-The [Block maker](maker.html) does all of this on the screen and gives you the result as data, Velo or JavaScript.
+The [Block maker](maker.html) does all of this on the screen and gives you the result as data, VelloScript or JavaScript.
 
 ### Kinds of blocks
 
@@ -188,7 +188,7 @@ Add `waits: true` to a block whose code has `await`. For anything else, the code
 
 ### Back from code to blocks
 
-A block with a sentence for its code is also recognized when code is turned into blocks. Type `robot.jump("left", 2)` and your block appears. Code that has no block of its own becomes a "Velo code" block, so nothing is lost.
+A block with a sentence for its code is also recognized when code is turned into blocks. Type `robot.jump("left", 2)` and your block appears. Code that has no block of its own becomes a "VelloScript code" block, so nothing is lost.
 
 ```blocks
 let total = 0
@@ -211,7 +211,7 @@ kit.define("led.on", {
 print(editor.code("arduino"))
 ```
 
-The standard blocks bring only Velo code. For another language, give them code with `kit.restyle("talk.say", {code: {arduino: "Serial.println($what);"}})`, or start from an empty kit with `cordel.new_kit("mine")`.
+The standard blocks bring only VelloScript code. For another language, give them code with `kit.restyle("talk.say", {code: {arduino: "Serial.println($what);"}})`, or start from an empty kit with `cordel.new_kit("mine")`.
 
 ## Change how blocks look
 

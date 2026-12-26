@@ -1,4 +1,4 @@
-# Things to see: drawing with a pen, building a page. And time, errors, and raw Velo code.
+# Things to see: drawing with a pen, building a page. And time, errors, and raw VelloScript code.
 use "./base" { t, choice, number, words, local, plain_code, POST, WEAK }
 use "../core/generate" { ATOM }
 use "../langs/velo" { quote }
@@ -69,7 +69,7 @@ pub fn install(kit) {
   kit.group("draw", {label: t("Draw", "Desenhar", "Dibujar"), icon: "brush", color: "#c23a86"})
   kit.group("page", {label: t("Page", "Página", "Página"), icon: "web", color: "#3a6ea8"})
   kit.group("time", {label: t("Time and errors", "Tempo e erros", "Tiempo y errores"), icon: "schedule", color: "#5f6b7a"})
-  kit.group("code", {label: t("Velo code", "Código Velo", "Código Velo"), icon: "terminal", color: "#3f4754"})
+  kit.group("code", {label: t("VelloScript code", "Código VelloScript", "Código VelloScript"), icon: "terminal", color: "#3f4754"})
 
   # ---------- draw ----------
   kit.define("draw.move", {
@@ -308,18 +308,18 @@ pub fn install(kit) {
   # ---------- raw code ----------
   kit.define("code.step", {
     group: "code",
-    say: "Velo [code]",
+    say: "VelloScript [code]",
     parts: {code: {field: "code", value: ""}},
-    tip: t("Write Velo by hand. It goes into the program exactly as typed.", "Escreva Velo à mão. Vai para o programa exatamente como digitado.", "Escribe Velo a mano. Va al programa exactamente como lo escribes."),
+    tip: t("Write VelloScript by hand. It goes into the program exactly as typed.", "Escreva VelloScript à mão. Vai para o programa exatamente como digitado.", "Escribe VelloScript a mano. Va al programa exactamente como lo escribes."),
     look: {icon: "terminal"},
     waits: (b, g) => str(b.vals?.code ?? "").includes("await ") or g.raw(str(b.vals?.code ?? "")).includes("await "),
     code: {velo: (b, g) => g.raw(str(g.field(b, "code") ?? "").trimEnd())},
   })
   kit.define("code.value", {
     group: "code", gives: "any",
-    say: "Velo [code]",
+    say: "VelloScript [code]",
     parts: {code: {field: "code", value: "nil", line: true}},
-    label: t("Velo value", "valor em Velo", "valor en Velo"),
+    label: t("VelloScript value", "valor em VelloScript", "valor en VelloScript"),
     waits: (b, g) => g.raw(str(b.vals?.code ?? "")).includes("await "),
     code: {velo: fn(b, g) {
       let s = g.raw(str(g.field(b, "code") ?? "nil").trim())

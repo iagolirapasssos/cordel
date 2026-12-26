@@ -1,4 +1,4 @@
-# The closed box where programs run (runner.html). It has the Velo compiler (velo.js), receives a
+# The closed box where programs run (runner.html). It has the VelloScript compiler (velo.js), receives a
 # program from the editor, runs it, and reports back: what it says, which block is running, errors.
 let host = window.parent
 let send = m => host.postMessage({cordel: 1, ...m}, "*")

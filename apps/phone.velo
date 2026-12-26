@@ -1,4 +1,4 @@
-# The empty apps for Android and iPhone. The projects are made by the Capacitor library of Velo (init, add, sync),
+# The empty apps for Android and iPhone. The projects are made by the Capacitor library of VelloScript (init, add, sync),
 # and this script adds what an app without a face needs. The native engine is Capacitor, by the Ionic team (MIT).
 #   velo run apps/phone.velo android      then: gradle assembleRelease in apps/out/phone/android
 #   velo run apps/phone.velo ios          then: xcodegen and xcodebuild in apps/out/phone/ios/App   (on a Mac)

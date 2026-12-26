@@ -1,4 +1,4 @@
-# The blocks of the stage: every one of them must give Velo code that compiles.
+# The blocks of the stage: every one of them must give VelloScript code that compiles.
 use test
 use fs
 use os

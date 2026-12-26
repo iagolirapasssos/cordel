@@ -1,4 +1,4 @@
-# A reader for Velo code, written in Velo. It turns a program into a tree, and is happy to
+# A reader for VelloScript code, written in VelloScript. It turns a program into a tree, and is happy to
 # meet things it does not know: they come out as {t: "raw", s: "the code"}.
 
 let KEYS = set("let var fn return if else while for in break continue match class extends self super true false nil and or not try catch finally throw use as async await enum pub is static extern loop defer yield type new".split(" "))

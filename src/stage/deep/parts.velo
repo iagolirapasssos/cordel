@@ -1,5 +1,5 @@
 # Simple shapes joined into one drawing. The boxes, balls, tubes and rings come from g3d, the 3D library
-# of Velo; here they get colors and go together, because one big drawing is faster than many small ones.
+# of VelloScript; here they get colors and go together, because one big drawing is faster than many small ones.
 use g3d
 use "./draw" { Shape, LOOKS, TINT }
 use "./mat" { trs, rgb }

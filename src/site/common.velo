@@ -64,7 +64,7 @@ pub fn when_seen(selector, f) {
   eye.observe(el)
 }
 
-# Velo code with colors.
+# VelloScript code with colors.
 pub fn colored(pre) {
   let text = pre.textContent
   pre.replaceChildren(...color_code(text).map(p => {

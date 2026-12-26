@@ -1,4 +1,4 @@
-# For pages that do not use Velo: this file becomes cordel.js, one script tag for any website.
+# For pages that do not use VelloScript: this file becomes cordel.js, one script tag for any website.
 #
 #   <div data-cordel style="height: 600px"></div>
 #   <script type="module" src="https://.../cordel.js"></script>

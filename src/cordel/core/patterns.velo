@@ -1,6 +1,6 @@
 # Reads code back into blocks made by other people. A block that says its code with a template,
 #   say: "move the robot (n) steps"    code: "robot.forward($n)"
-# can be found again in code: the template is read as Velo, and compared with the program.
+# can be found again in code: the template is read as VelloScript, and compared with the program.
 use "./read" { Reader }
 
 let MARK = "cordelq_"

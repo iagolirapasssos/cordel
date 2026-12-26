@@ -1,4 +1,4 @@
-# Opens 3D models from files: .glb, .gltf, .obj, .stl, .ply and .vox. Everything is read here, in Velo, and nothing leaves the browser.
+# Opens 3D models from files: .glb, .gltf, .obj, .stl, .ply and .vox. Everything is read here, in VelloScript, and nothing leaves the browser.
 # A model comes out as {parts: [{pos, nor, uv, col, idx, tex}], clips: [{name, secs, frames: [[pos of each part]]}], pics: [Image], up: "y" | "z"}
 use "../../stage/deep/lists" { Int8, Uint16, Uint32 }
 use "../../stage/deep/model" { to_text, pack_places }

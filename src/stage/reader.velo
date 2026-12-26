@@ -1,4 +1,4 @@
-# From the Velo code of an actor back to blocks: what the kit writes, it can also read.
+# From the VelloScript code of an actor back to blocks: what the kit writes, it can also read.
 use "../cordel/core/read" { Reader }
 use "../cordel/core/to_blocks" { Builder, collect, collect_values }
 use "../cordel/core/doc" { new_doc, add_var, put_thread }

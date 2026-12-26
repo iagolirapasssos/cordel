@@ -1,4 +1,4 @@
-# The Velo programs of the guide must work as they are written there.
+# The VelloScript programs of the guide must work as they are written there.
 use fs
 use test
 use "../src/cordel/kit" { standard_kit, empty_kit }

@@ -3,13 +3,14 @@
 #
 #   let s = Screen(element, {kept, keep, error, ended, ...})
 #   s.load(project)      shows it
-#   s.play(programs)     programs: {actor id: javascript made by Velo}
+#   s.play(programs)     programs: {actor id: javascript made by VelloScript}
 use "./engine" { Game }
 use "./sound" { Player }
 use "./synth" { make_sound }
 use "./art" { load_pictures }
 use "./deep/hud" { DEEP_STYLE }
 use "./menus" { Menus }
+use "./forgive" { forgiving }
 
 pub let SCREEN = DEEP_STYLE + r"""
 .st{position:relative;overflow:hidden;background:#fff;touch-action:none;user-select:none;-webkit-user-select:none;margin:auto;container-type:size}
@@ -211,8 +212,9 @@ pub class Screen {
     if a != nil { for s in made { g.launch(a, s) } }
   }
   async fn run(code) {
-    # made by Velo from the blocks: a module that only needs the runtime
-    await Program(str(code).replace(RegExp("^export ", "gm"), ""))()
+    # made by the compiler from the blocks: a module that only needs the runtime
+    if globalThis.__velo != nil and globalThis.__velo_game == nil { globalThis.__velo_game = forgiving(globalThis.__velo) }
+    await Program(str(code).replace(RegExp("^export ", "gm"), "").replace("globalThis.__velo;", "globalThis.__velo_game;"))()
   }
   fn stop() {
     self.game?.stop()

@@ -1,13 +1,13 @@
 # Criar extensões
 
-Uma extensão é uma nova gaveta de blocos para o [Studio](studio.html). Ela viaja dentro do seu projeto, funciona nos jogos que você exporta e vira código Velo e volta a ser bloco, como os que já vêm com o Studio.
+Uma extensão é uma nova gaveta de blocos para o [Studio](studio.html). Ela viaja dentro do seu projeto, funciona nos jogos que você exporta e vira código VelloScript e volta a ser bloco, como os que já vêm com o Studio.
 
 Há dois jeitos de fazer uma:
 
 | Jeito | Quando escolher |
 |---|---|
 | [Criador de blocos](maker.html) | Poucos blocos, feitos na tela, que juntam coisas que o Studio já faz |
-| Arquivos em Velo | Blocos que precisam de código próprio: desenhos, regras, algo que acontece o tempo todo |
+| Arquivos em VelloScript | Blocos que precisam de código próprio: desenhos, regras, algo que acontece o tempo todo |
 
 Os dois dão a mesma coisa: um arquivo `.json` pequeno, chamado pacote.
 
@@ -20,7 +20,7 @@ Abra o [Criador de blocos](maker.html), aperte **Novo bloco** e preencha:
 | A frase | `pular (alto) passos e voltar` |
 | O que ele é | Um passo |
 | Parte `alto` | Aceita número, começa com 60 |
-| O código Velo | `await pulinho(me, $~alto)` |
+| O código VelloScript | `await pulinho(me, $~alto)` |
 | Código que precisa vir antes | A função abaixo |
 
 ```velo
@@ -55,7 +55,7 @@ Os arquivos estão em [examples/weather](https://github.com/iagolirapasssos/cord
 
 ### 1. A parte que funciona no jogo
 
-É Velo comum. Uma classe guarda as gotas, move e desenha:
+É VelloScript comum. Uma classe guarda as gotas, move e desenha:
 
 [[file examples/weather/weather.velo]]
 
@@ -91,13 +91,13 @@ Cada bloco é uma frase, as partes dela e o código que ele escreve:
 | `$do` | Os blocos de dentro de `<do>`, com as chaves |
 | `$rest` | Num bloco que começa um cordão, tudo o que fica pendurado nele |
 
-O código pode ter três coisas: `before` é o que precisa vir antes do programa, `uses` são os módulos da Velo de que ele precisa e `text` é o código do bloco. O `before` entra uma vez só, mesmo que vinte blocos peçam.
+O código pode ter três coisas: `before` é o que precisa vir antes do programa, `uses` são os módulos da VelloScript de que ele precisa e `text` é o código do bloco. O `before` entra uma vez só, mesmo que vinte blocos peçam.
 
 O guia para desenvolvedores explica [todos os tipos de parte e de visual](docs.html#pt-criar-um-bloco).
 
 ### 3. Faça o pacote e abra
 
-Com a [Velo](https://iagolirapasssos.github.io/velo-lang/) instalada, dentro da pasta do Cordel:
+Com a [VelloScript](https://iagolirapasssos.github.io/velo-lang/) instalada, dentro da pasta do Cordel:
 
 ```text
 velo run examples/weather/make.velo
@@ -105,7 +105,7 @@ velo run examples/weather/make.velo
 
 No Studio, abra as extensões e escolha o arquivo em **Feitas por você**. Mudou alguma coisa? Faça e abra de novo: um pacote com o mesmo `name` entra no lugar do antigo.
 
-Você também pode escrever o `.json` à mão. A Velo só facilita juntar os arquivos.
+Você também pode escrever o `.json` à mão. A VelloScript só facilita juntar os arquivos.
 
 ## Blocos que começam um cordão
 

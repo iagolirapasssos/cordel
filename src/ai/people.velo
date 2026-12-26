@@ -1,4 +1,4 @@
-# people.velo - finds outlines, hands and faces in a picture of the camera. Pure Velo, no internet, no models of others.
+# people.velo - finds outlines, hands and faces in a picture of the camera. Pure VelloScript, no internet, no models of others.
 #
 # A picture is {w, h, data}, like the ImageData of a canvas. Small pictures (160 by 120) are enough.
 #

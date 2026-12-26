@@ -1,4 +1,4 @@
-# Example programs, written in Velo and opened as blocks. @words@ change with the language.
+# Example programs, written in VelloScript and opened as blocks. @words@ change with the language.
 pub let EXAMPLES = [
   {id: "hello", icon: "chat_bubble", title: ["First steps", "Primeiros passos", "Primeros pasos"], about: ["Say hello and count to five.", "Dizer olá e contar até cinco.", "Saludar y contar hasta cinco."],
     words: {hi: ["Hello! Drag the blocks and change me.", "Olá! Arraste os blocos e me mude.", "¡Hola! Arrastra los bloques y cámbiame."], n: ["number", "número", "número"], go: ["Go!", "Já!", "¡Ya!"]},

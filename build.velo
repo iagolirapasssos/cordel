@@ -16,7 +16,7 @@ use "./src/site/frame" { page }
 
 let OUT = "dist"
 let TMP = ".build"
-let BANNER = "// Cordel, a block editor kit written in Velo. Copyright (c) 2026 Francisco Iago Lira Passos.\n// Cordel License 1.0: https://github.com/iagolirapasssos/cordel/blob/main/LICENSE\n// Icons: Material Symbols by Google, Apache License 2.0.\n"
+let BANNER = "// Cordel, a block editor kit written in VelloScript. Copyright (c) 2026 Francisco Iago Lira Passos.\n// Cordel License 1.0: https://github.com/iagolirapasssos/cordel/blob/main/LICENSE\n// Icons: Material Symbols by Google, Apache License 2.0.\n"
 
 # In a guide, [[file examples/weather/make.velo]] becomes the code of that file.
 # [[extensions board]] becomes a table with the extensions of that part.
@@ -73,7 +73,7 @@ fn bundle(entry, to) {
   let main = path.base(entry) + ".mjs"
   add(main)
   let call = "await import(\"./{main}\");"
-  if not start.includes(call) { throw Error("The starting file of Velo changed: look at bundle() in build.velo") }
+  if not start.includes(call) { throw Error("The starting file of VelloScript changed: look at bundle() in build.velo") }
   put(to, BANNER + start.replace(call, () => "const __v = globalThis.__velo;\n" + done.join("\n")))
   if not fs.exists(path.join(OUT, "velo-runtime.mjs")) { put("velo-runtime.mjs", clean(fs.read(path.join(out, "velo-runtime.mjs")))) }
   return done.length
@@ -82,12 +82,12 @@ var modules = bundle("src/embed.velo", "cordel.js")
 for name in ["home", "studio", "programs", "maker", "guide", "garden", "install", "player"] { bundle("src/{name}.velo", name + ".js") }
 
 # ---------- pages ----------
-put("index.html", page({name: "home", title: "Cordel - a block editor kit written in Velo", about: "Put a block editor on any website. Blocks hang on a string, every one can be redesigned, and they become native Velo code and come back.", body: home_html("en"), css: "site.css"}))
-put("studio.html", page({name: "studio", title: "Cordel Studio - make games and stories with blocks", about: "Actors, scenes, drawings, sounds, music and gravity. Make a game with blocks, see its Velo code, and take it home as an app.", body: "<div id=\"app\"></div>", css: "studio.css", before: "<script src=\"velo.js\"></script>"}))
-put("programs.html", page({name: "programs", title: "Studio for programs - Velo programs with blocks", about: "Try Cordel: blocks that turn into native Velo code, and code that turns into blocks.", body: "<div id=\"app\"></div>", css: "studio.css"}))
+put("index.html", page({name: "home", title: "Cordel - a block editor kit written in VelloScript", about: "Put a block editor on any website. Blocks hang on a string, every one can be redesigned, and they become native VelloScript code and come back.", body: home_html("en"), css: "site.css"}))
+put("studio.html", page({name: "studio", title: "Cordel Studio - make games and stories with blocks", about: "Actors, scenes, drawings, sounds, music and gravity. Make a game with blocks, see its VelloScript code, and take it home as an app.", body: "<div id=\"app\"></div>", css: "studio.css", before: "<script src=\"velo.js\"></script>"}))
+put("programs.html", page({name: "programs", title: "Studio for programs - VelloScript programs with blocks", about: "Try Cordel: blocks that turn into native VelloScript code, and code that turns into blocks.", body: "<div id=\"app\"></div>", css: "studio.css"}))
 put("maker.html", page({name: "maker", title: "Block maker - design your own blocks with Cordel", about: "Write a sentence, get a block. Design its look and its code, test it, and take it to your website.", body: maker_html(), css: "site.css"}))
 put("docs.html", page({name: "guide", title: "Cordel guide - for developers", about: "How to put Cordel on a website, make your own blocks, themes and languages.", body: guide_html(lang => fs.read(lang == "en" ? "docs/guide.md" : "docs/guide.{lang}.md")), css: "site.css"}))
-put("extensions.html", page({name: "guide", title: "Create extensions for Cordel Studio", about: "How to make your own extension for Cordel Studio, with a complete example: rain, snow and leaves in Velo.", body: guide_html(lang => with_files(fs.read(lang == "en" ? "docs/extensions.md" : "docs/extensions.{lang}.md"), lang), "extend"), css: "site.css"}))
+put("extensions.html", page({name: "guide", title: "Create extensions for Cordel Studio", about: "How to make your own extension for Cordel Studio, with a complete example: rain, snow and leaves in VelloScript.", body: guide_html(lang => with_files(fs.read(lang == "en" ? "docs/extensions.md" : "docs/extensions.{lang}.md"), lang), "extend"), css: "site.css"}))
 put("studio-guide.html", page({name: "guide", title: "Cordel Studio guide - make games with blocks", about: "How to make games and stories in Cordel Studio: actors, scenes, drawings, sounds, extensions and apps for computers and phones.", body: guide_html(lang => with_files(fs.read(lang == "en" ? "docs/studio.md" : "docs/studio.{lang}.md"), lang), "learn"), css: "site.css"}))
 # the page offers the newest version that can already be downloaded; it takes a while to make a new one
 let version = env.has("CORDEL_RELEASED") and env.get("CORDEL_RELEASED") != "" ? env.get("CORDEL_RELEASED").replace("v", "") : fs.read("apps/VERSION").trim()

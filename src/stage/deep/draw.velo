@@ -1,4 +1,4 @@
-# The painter of the 3D worlds. The shapes are those of g3d, the 3D library of Velo; on top of it this
+# The painter of the 3D worlds. The shapes are those of g3d, the 3D library of VelloScript; on top of it this
 # file adds what a game needs: a sky with sun, moon and clouds, shadows, fog, lamps, textures made by
 # formulas and thousands of blocks in a few drawings.
 use "./mat" { mul, trs, lens, flat_lens, looks, eye, sides, sees, ident }

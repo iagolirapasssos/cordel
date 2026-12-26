@@ -1,5 +1,5 @@
 # Quick add: press / and type. It finds blocks by their words in any language, fills in the
-# numbers and texts you type ("repeat 5", "say 'hi'"), and understands Velo code.
+# numbers and texts you type ("repeat 5", "say 'hi'"), and understands VelloScript code.
 use "./el" { h, icon }
 use "./draw" { draw_block, sentence, title_of, look_of }
 use "../core/util" { plain, pick, clone }
@@ -183,7 +183,7 @@ pub fn install(ed) {
     find_.focus()
   }
 
-  # What was typed, read as Velo.
+  # What was typed, read as VelloScript.
   let as_code = (text, place, opts) => {
     let s = text.trim()
     if s.length < 3 { return nil }

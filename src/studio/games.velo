@@ -1,4 +1,4 @@
-# Opens the example games: Velo code, turned into blocks for the language of the person.
+# Opens the example games: VelloScript code, turned into blocks for the language of the person.
 use "../cordel/core/util" { uid, pick }
 use "../cordel/core/to_blocks" { code_to_doc }
 use "./library" { ACTORS, SCENES, SOUNDS }

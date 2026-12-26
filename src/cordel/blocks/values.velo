@@ -269,7 +269,7 @@ pub fn install(kit) {
   })
 }
 
-# "Hello " + name + "!" is written the Velo way: "Hello \{name\}!"
+# "Hello " + name + "!" is written the VelloScript way: "Hello \{name\}!"
 fn join_text(b, g) {
   let n = g.count(b, "part")
   let parts = []

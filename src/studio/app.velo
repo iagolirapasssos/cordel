@@ -551,7 +551,7 @@ pub class Studio {
     self.at = a.id
     try { return generate(self.kit, doc ?? a.doc, "velo", {words: self.lang}).code } finally { self.at = old }
   }
-  # Velo into the JavaScript that the player runs. Gives nil, and says why, when something is wrong.
+  # VelloScript into the JavaScript that the player runs. Gives nil, and says why, when something is wrong.
   fn compile(a, doc = nil) {
     try { return window.Velo.compile(self.code_of(a, doc), {target: "web"}).code } catch e {
       self.show_error(str(e.message ?? e).split("\n")[0], a.id == "stage" ? self.say("stage") : a.name)

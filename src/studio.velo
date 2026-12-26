@@ -1,4 +1,4 @@
-# Cordel Studio: games and stories with blocks, a stage, drawings and sounds. Everything is Velo.
+# Cordel Studio: games and stories with blocks, a stage, drawings and sounds. Everything is VelloScript.
 use "./site/common" { page_lang, recall }
 use "./studio/app" { Studio }
 use "./studio/project" { kept_project }

@@ -1,4 +1,4 @@
-# The standard kit: every block that comes with Cordel, and the Velo language.
+# The standard kit: every block that comes with Cordel, and the VelloScript language.
 use "./core/kit" { Kit }
 use "./blocks/flow" as flow
 use "./blocks/values" as values_
@@ -20,5 +20,5 @@ pub fn standard_kit() {
   return kit
 }
 
-# No blocks at all, only the Velo language: start here to make a kit that is all yours.
+# No blocks at all, only the VelloScript language: start here to make a kit that is all yours.
 pub fn empty_kit(name = "mine") = Kit(name).language("velo", velo)

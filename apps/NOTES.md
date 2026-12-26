@@ -1,3 +1,10 @@
+**New in 1.3.1**
+
+- Velo is now called VelloScript, here too: in the blocks, in the guides and in the pages. Your projects, games and extensions keep working, and programs can also end in `.vello`.
+- Made and tested with VelloScript 1.6.6.
+- A game goes on when a player types a word where a number should be, or when a list does not have the item: before, the actor stopped.
+- The bot that understands texts answers only when it is surer.
+
 **New in 1.3**
 
 - 3D: worlds of blocks or of hills, characters, robots and an open city, each with its editor, 242 blocks and 10 games.

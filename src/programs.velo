@@ -1,4 +1,4 @@
-# Cordel Studio: the whole editor on one page, to try Cordel and to write Velo programs with blocks.
+# Cordel Studio: the whole editor on one page, to try Cordel and to write VelloScript programs with blocks.
 use dom
 use "./cordel/cordel" as cordel
 use "./site/examples" { EXAMPLES, example_code, example_title, example_about }

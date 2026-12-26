@@ -177,7 +177,7 @@ pub fn install(ed) {
     }
     return with_ids(JSON.parse(text))
   }
-  # The Velo code of some blocks alone.
+  # The VelloScript code of some blocks alone.
   ed.code_of = blocks => {
     let list = clone(blocks)
     let first = kit.role(list[0])
@@ -214,7 +214,7 @@ pub fn install(ed) {
     ed.select(blocks.map(b => b.id))
     return true
   }
-  # Velo code copied from anywhere becomes blocks.
+  # VelloScript code copied from anywhere becomes blocks.
   ed.paste_code = (code) => {
     try {
       let d = code_to_doc(kit, str(code))

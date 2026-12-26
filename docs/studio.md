@@ -106,7 +106,7 @@ The four have editors of their own: the world, the characters, the robots and th
 
 [[extensions ai]]
 
-**Artificial intelligence that stays with you.** The AI extensions are written in Velo, in the libraries `learn`, `neural`, `vision`, `hearing`, `language` and `agents`, which also come with the Velo language. They run inside your browser. No picture, sound or text goes to the internet, and exported games work without it.
+**Artificial intelligence that stays with you.** The AI extensions are written in VelloScript, in the libraries `learn`, `neural`, `vision`, `hearing`, `language` and `agents`, which also come with the VelloScript language. They run inside your browser. No picture, sound or text goes to the internet, and exported games work without it.
 
 To train an AI:
 
@@ -142,7 +142,7 @@ Turn on the extension, use the block **connect** and play. The browser shows the
 
 Only one program can use a port at a time: close the serial monitor of the Arduino IDE.
 
-**Raspberry Pi.** With [Velo](https://iagolirapasssos.github.io/velo-lang/) installed on it, run:
+**Raspberry Pi.** With [VelloScript](https://iagolirapasssos.github.io/velo-lang/) installed on it, run:
 
 ```text
 velo run cordel-pi.velo network
@@ -184,11 +184,11 @@ The first wakes up the block **when the app sends the event [points]**. The seco
 
 ### Your own extensions
 
-You can open a pack of blocks made in the [Block maker](maker.html), or write one in Velo. The guide [Create extensions](extensions.html) shows how, with a complete example.
+You can open a pack of blocks made in the [Block maker](maker.html), or write one in VelloScript. The guide [Create extensions](extensions.html) shows how, with a complete example.
 
 ## See the code
 
-The panel with `<>` shows the Velo program of the actor. Change the code and the blocks follow.
+The panel with `<>` shows the VelloScript program of the actor. Change the code and the blocks follow.
 
 ```velo
 actor.on_flag(async fn(me) {

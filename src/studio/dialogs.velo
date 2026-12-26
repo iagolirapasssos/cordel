@@ -399,7 +399,7 @@ pub fn extensions(app) {
         draw(...last)
       } catch e { app.ed.toast(app.say("bad_pack"), "bad") }
     }
-    mine.addEventListener("click", () => app.pick_file(".json,.velo,application/json,text/plain", f => f.text().then(put_pack)))
+    mine.addEventListener("click", () => app.pick_file(".json,application/json,text/plain", f => f.text().then(put_pack)))
     let how = h("a", {class: "btn", href: "extensions.html?lang={app.lang}", target: "_blank", rel: "noopener"}, icon("menu_book", 20), app.say("pack_how"))
     let trial = h("button", {type: "button", class: "btn"}, icon("cloud", 20), app.say("pack_example"))
     trial.addEventListener("click", () => fetch("extensions/weather.json").then(r => r.text()).then(put_pack, () => app.ed.toast(app.say("bad_pack"), "bad")))
