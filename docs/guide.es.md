@@ -165,7 +165,7 @@ Una parte de color abre un selector con todos los tonos, la opacidad, colores li
 
 ### Partes que van y vienen
 
-`clauses` son piezas que la persona añade con el botón de más, como "si no, si":
+`clauses` son piezas que la persona puede añadir al bloque, como "si no, si":
 
 ```velo
 kit.define("robot.try", {
@@ -175,6 +175,18 @@ kit.define("robot.try", {
   code: {velo: (b, g) => "if robot.reach({g.loose(b, "place")}) {g.block(b, "do")}" + ((b.clauses ?? []).length > 0 ? " else {g.block(b, "fail@0")}" : "")},
 })
 ```
+
+El código de una cláusula usa el nombre de la parte con su lugar: `fail@0` es el `<fail>` de la primera cláusula. Cada cláusula también puede tener:
+
+| Ajuste | Qué hace |
+|---|---|
+| `many: true` | Se puede añadir más de una vez, como "si no, si" |
+| `required: true` | No se puede quitar |
+| `parts` | Sus propios encajes y campos, como el `parts` del bloque |
+
+`start_clauses: ["fail"]` dice cuáles trae ya un bloque nuevo.
+
+Con una cláusula simple, el bloque recibe un botón de más. Con más de una, o con `many`, recibe un **engranaje**: una ventana donde la persona añade las partes, las quita y las arrastra para cambiar el orden. Las partes quedan en el orden de la lista, y por eso "si no" es siempre la última. `editor.open_parts(id)` abre esa ventana desde tu programa.
 
 ## El código de un bloque
 

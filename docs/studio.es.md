@@ -43,6 +43,12 @@ También se puede escribir. Las cuatro cajas son rojo, verde, azul (0 a 255) y o
 
 Un color también puede venir de un bloque. En **Apariencia** hay tres: un color para guardar en una variable, un color mezclado con cuatro números y una parte de un color.
 
+## El engranaje: si no, si y si no
+
+El bloque **si** tiene un engranaje. Haz clic en él y se abre una ventana con las partes del bloque: los botones de abajo añaden **si no, si**, cuantos quieras, y **si no**. Arrastra una línea por los puntitos, o usa las flechas, para cambiar el orden en que se revisan las condiciones. La X quita una parte, y los bloques que estaban en ella siguen en el área de trabajo. "Si no" es siempre la última.
+
+**mirar**, que compara un valor con varios casos, **intentar** y las fichas también tienen engranaje. Está además en el menú del bloque, con el botón derecho.
+
 ## Buscar bloques
 
 `Ctrl` + `F` (`Cmd` + `F` en Mac) busca bloques en el área de trabajo, y no en la página. Escribe palabras del bloque, un nombre o un valor. `Enter` va al siguiente y `Shift` + `Enter` al anterior. Los bloques encontrados en otros actores aparecen debajo: haz clic en uno para ir allí.

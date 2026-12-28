@@ -43,6 +43,12 @@ You can also type. The four boxes are red, green, blue (0 to 255) and opacity (0
 
 A color can also come from a block. In **Looks** there are three: a color to keep in a variable, a color mixed from four numbers, and one part of a color.
 
+## The gear: else if and else
+
+The block **if** has a gear. Click it and a window opens with the parts of the block: the buttons below add **else if**, as many as you want, and **else**. Drag a line by its dots, or use the arrows, to change the order in which the conditions are checked. The X takes a part away, and the blocks that were in it stay on the canvas. "Else" is always the last one.
+
+**look at**, which compares a value with several cases, **try** and records have a gear too. It is also in the menu of the block, with the right button.
+
 ## Find blocks
 
 `Ctrl` + `F` (`Cmd` + `F` on a Mac) looks for blocks in the work area, not in the page. Write words of the block, a name or a value. `Enter` goes to the next one and `Shift` + `Enter` to the one before. The blocks found in other actors show below: click one to go there.

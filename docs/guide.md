@@ -165,7 +165,7 @@ A color part opens a picker with every shade, the opacity, ready colors, the fou
 
 ### Parts that come and go
 
-`clauses` are pieces that people add with the plus button, like "else if":
+`clauses` are pieces that people can add to the block, like "else if":
 
 ```velo
 kit.define("robot.try", {
@@ -175,6 +175,18 @@ kit.define("robot.try", {
   code: {velo: (b, g) => "if robot.reach({g.loose(b, "place")}) {g.block(b, "do")}" + ((b.clauses ?? []).length > 0 ? " else {g.block(b, "fail@0")}" : "")},
 })
 ```
+
+The code of a clause uses the name of the part with its place: `fail@0` is the `<fail>` of the first clause. Each clause can also have:
+
+| Setting | What it does |
+|---|---|
+| `many: true` | It can be added more than once, like "else if" |
+| `required: true` | It cannot be taken away |
+| `parts` | Its own sockets and fields, like the `parts` of the block |
+
+`start_clauses: ["fail"]` says which ones a new block already has.
+
+With one simple clause, the block gets a plus button. With more than one, or with `many`, it gets a **gear**: a window where people add the parts, take them away and drag them to change the order. The parts stay in the order of the list, so "else" is always the last one. `editor.open_parts(id)` opens that window from your program.
 
 ## The code of a block
 

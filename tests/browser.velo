@@ -170,6 +170,66 @@ check("the bead moves one block, the card moves everything below", async () => {
     test.equal((await code(page)).trim(), "")
   })
 })
+check("the gear of a block adds, orders and takes away its parts", async () => {
+  await on_page("programs.html?lang=en", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("editor.set_lang('en'); editor.load_code('let x = 5\\nif x > 10 \{\\n  print(1)\\n\}')")
+    let short = async () => (await code(page)).replace(RegExp("\\s+", "g"), " ").trim()
+    let gear = ".cd-stage .cd-b[data-type='decide.if'] .cd-gear"
+    await page.click(gear)
+    test.equal(await page.locator(".cd-pline").allInnerTexts(), ["if x > 10"])
+    await page.click(".cd-padd button:has-text('else if')")
+    await page.click(".cd-padd button >> nth=1")
+    await page.click(".cd-padd button:has-text('else if')")
+    test.equal(await short(), "let x = 5 if x > 10 \{ print(1) \} else if false \{ \} else if false \{ \} else \{ \}")
+    test.ok(await page.locator(".cd-padd button >> nth=1").isDisabled())
+    # the gear closes its own window
+    await page.click(gear)
+    test.equal(await page.locator(".cd-parts").count(), 0)
+    # a line dragged by its dots takes its condition and its blocks along
+    await page.evaluate("editor.load_code('let x = 5\\nif x > 10 \{\\n  print(1)\\n\} else if x > 5 \{\\n  print(2)\\n\} else if x > 0 \{\\n  print(3)\\n\} else \{\\n  print(4)\\n\}')")
+    let first = await short()
+    await page.click(gear)
+    test.equal(await page.locator(".cd-pline").allInnerTexts(), ["if x > 10", "else if x > 5", "else if x > 0", "else"])
+    await drag(page, await center(page, ".cd-pline[data-at='1'] .cd-hold"), await center(page, ".cd-pline[data-at='0'] .cd-hold", 0.5, 0.2))
+    let turned = "let x = 5 if x > 10 \{ print(1) \} else if x > 0 \{ print(3) \} else if x > 5 \{ print(2) \} else \{ print(4) \}"
+    test.equal(await short(), turned)
+    # undo and redo show in the window, and the arrows do the same with the keyboard
+    await page.keyboard.press("Control+z")
+    test.equal([await short(), await page.locator(".cd-pline").nth(1).innerText()], [first, "else if x > 5"])
+    await page.focus("[data-key='down0']")
+    await page.keyboard.press("Enter")
+    test.equal([await short(), await page.evaluate("document.activeElement.dataset.key")], [turned, "up1"])
+    # what was in a part that goes away stays on the canvas, and one undo brings all back
+    let strings = await page.locator(".cd-thread").count()
+    await page.click("[data-key='remove0']")
+    test.equal(await short(), "let x = 5 if x > 10 \{ print(1) \} else if x > 5 \{ print(2) \} else \{ print(4) \}")
+    test.equal(await page.locator(".cd-thread").count(), strings + 2)
+    await page.keyboard.press("Control+z")
+    test.equal([await short(), await page.locator(".cd-thread").count()], [turned, strings])
+    # Escape closes it, and the keyboard goes back to the gear
+    await page.keyboard.press("Escape")
+    test.equal([await page.locator(".cd-parts").count(), await page.evaluate("document.activeElement.classList.contains('cd-gear')")], [0, true])
+  })
+})
+check("the gear works with a finger on a small screen, and in the Studio", async () => {
+  let phone = {viewport: {width: 390, height: 780}, hasTouch: true, isMobile: true}
+  await on_page("programs.html?lang=pt", async page => {
+    await page.waitForSelector(".cd-stage .cd-b")
+    await page.evaluate("editor.set_lang('pt'); editor.load_code('if 1 > 2 \{\\n  print(1)\\n\}')")
+    await page.tap(".cd-gear")
+    await page.tap(".cd-padd button:has-text('senão se')")
+    test.equal(await page.locator(".cd-pline").count(), 2)
+    let r = await page.locator(".cd-pop").boundingBox()
+    test.ok(r.x >= 0 and r.x + r.width <= 390 and r.y + r.height <= 780)
+  }, phone)
+  await on_page("studio.html?lang=en", async page => {
+    await page.waitForSelector(".cd-stage")
+    await page.evaluate("(() => \{ const e = studio.ed; e.add('decide.if'); e.open_parts(e.sel[0]) \})()")
+    await page.click(".cd-padd button >> nth=1")
+    test.equal(await page.locator(".cd-pline").count(), 2)
+  })
+})
 check("quick add understands words, values and code", async () => {
   await on_page("programs.html", async page => {
     await page.waitForSelector(".cd-stage .cd-b")
