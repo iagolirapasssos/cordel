@@ -1,3 +1,9 @@
+**New in 1.4**
+
+- A gear on the block "if": click it to add "else if" and "else", take them away, and drag them to change the order in which the conditions are checked.
+- The blocks "look at" and "try", and records, have the gear too. So does any block of yours with more than one extra part.
+- When a part goes away, the blocks that were in it stay on the canvas.
+
 **New in 1.3.3**
 
 - A color inside a program, like `"#e5484d"` or `rgba({x}, 80, 200, 1)`, shows as a color block to pick or as red, green, blue and opacity, not as pieces of text.
