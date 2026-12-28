@@ -27,6 +27,7 @@ VelloScript is the new name of Velo. The command is still `velo`, and programs e
   - boards and devices: Arduino, micro:bit, ESP32, LEGO SPIKE and EV3, Raspberry Pi, Makey Makey, Bluetooth and Internet of Things (MQTT);
   - internet and data: AI services with your own key, web requests, JSON, tables, encryption, App Inventor, sites and ads.
 - **Your own extensions**: make them in the Block maker or in VelloScript. The [guide](https://iagolirapasssos.github.io/cordel/extensions.html) has a [complete example](examples/weather). An extension leaves without breaking the program that used it.
+- **A gear in the block "if"** adds "else if" and "else", takes them away and changes their order. Your own blocks can have it too.
 - **`Ctrl` + `F` finds blocks**, in this actor and in the others.
 - **Real code.** Each actor is a VelloScript program, and changing the code changes the blocks.
 - **Your game as an app**, built in the browser, without a server: a web page, a site that installs, Windows, Mac, Linux, Raspberry Pi, Android (.apk) and iPhone (.ipa, which you sign with your Apple account).

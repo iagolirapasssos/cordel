@@ -43,6 +43,12 @@ Também dá para digitar. As quatro caixas são vermelho, verde, azul (0 a 255) 
 
 Uma cor também pode vir de um bloco. Em **Aparência** há três: uma cor para guardar em uma variável, uma cor misturada com quatro números e uma parte de uma cor.
 
+## A engrenagem: senão se e senão
+
+O bloco **se** tem uma engrenagem. Clique nela e abre uma janela com as partes do bloco: os botões de baixo acrescentam **senão se**, quantos você quiser, e **senão**. Arraste uma linha pelos pontinhos, ou use as setas, para mudar a ordem em que as condições são conferidas. O X tira uma parte, e os blocos que estavam nela continuam na área de trabalho. O "senão" é sempre o último.
+
+**olhar para**, que compara um valor com vários casos, **tentar** e as fichas também têm engrenagem. Ela está ainda no menu do bloco, com o botão direito.
+
 ## Procurar blocos
 
 `Ctrl` + `F` (`Cmd` + `F` no Mac) procura blocos na área de trabalho, e não na página. Escreva palavras do bloco, um nome ou um valor. `Enter` vai para o próximo e `Shift` + `Enter` para o anterior. Os blocos achados em outros atores aparecem embaixo: clique em um para ir até lá.

@@ -1,0 +1,67 @@
+# The gear: parts of a block that people add, move and take away.
+use os
+use fs
+use test
+use "../src/cordel/kit" { standard_kit }
+use "../src/cordel/core/to_blocks" { code_to_doc }
+use "../src/cordel/core/generate" { generate }
+use "../src/cordel/core/doc" { read_doc, add_clause, drop_clause, move_clause, can_move_clause }
+
+let kit = standard_kit()
+let source = "let x = 7\nif x > 10 \{\n  print(\"a\")\n\} else if x > 5 \{\n  print(\"b\")\n\} else if x > 0 \{\n  print(\"c\")\n\} else \{\n  print(\"d\")\n\}\n"
+let open = () => {
+  let doc = code_to_doc(kit, source)
+  return {doc: doc, b: doc.sheets[0].threads[0].blocks.find(x => x.type == "decide.if")}
+}
+let short = doc => generate(kit, doc).code.replace(RegExp("\\s+", "g"), " ").trim()
+let kinds = b => b.clauses.join(" ")
+
+test.run("a new else if comes before else, and one of each kind only when it can repeat", fn() {
+  let {doc, b} = open()
+  test.equal(kit.free_clauses(b).map(c => c.id), ["elif"])
+  test.equal(add_clause(b, kit.spec("decide.if"), "elif"), 2)
+  test.equal(kinds(b), "elif elif elif else")
+  test.equal(short(doc), "let x = 7 if x > 10 \{ print(\"a\") \} else if x > 5 \{ print(\"b\") \} else if x > 0 \{ print(\"c\") \} else if false \{ \} else \{ print(\"d\") \}")
+})
+test.run("a part moves with its condition and its blocks, and the program follows the new order", fn() {
+  let {doc, b} = open()
+  test.equal(move_clause(b, 1, 0), 0)
+  test.equal(short(doc), "let x = 7 if x > 10 \{ print(\"a\") \} else if x > 0 \{ print(\"c\") \} else if x > 5 \{ print(\"b\") \} else \{ print(\"d\") \}")
+  fs.write("tests/zz_parts.velo", generate(kit, doc).code)
+  let r = os.run("velo", ["run", "tests/zz_parts.velo"])
+  fs.remove("tests/zz_parts.velo")
+  test.equal(r.out.trim(), "c")
+  move_clause(b, 0, 1)
+  test.equal(generate(kit, doc).code, source)
+})
+test.run("nothing goes past else", fn() {
+  let {doc, b} = open()
+  test.equal([can_move_clause(b, 0, -1), can_move_clause(b, 0, 1), can_move_clause(b, 1, 1), can_move_clause(b, 2, -1), can_move_clause(b, 2, 1)], [false, true, false, false, false])
+  test.equal(move_clause(b, 0, 2), 1)
+  test.equal(kinds(b), "elif elif else")
+})
+test.run("a part that goes away gives back what was in it", fn() {
+  let {doc, b} = open()
+  let left = drop_clause(b, 0)
+  test.equal(left.map(l => l.map(x => x.type)), [["decide.compare"], ["talk.say"]])
+  test.equal(short(doc), "let x = 7 if x > 10 \{ print(\"a\") \} else if x > 0 \{ print(\"c\") \} else \{ print(\"d\") \}")
+  test.equal(drop_clause(b, 1).length, 1)
+  test.equal(drop_clause(b, 0).length, 2)
+  test.equal([keys(b.slots), keys(b.bodies), b.clauses], [["cond"], ["then"], []])
+})
+test.run("which blocks have a gear", fn() {
+  test.equal(["decide.if", "decide.match", "time.try", "talk.say", "start.run"].map(t => kit.has_gear(t)), [true, true, true, false, false])
+  let own = standard_kit()
+  own.define("robot.try", {say: "try <do>", clauses: [{id: "fail", say: "if it fails <fail>"}]})
+  test.equal(own.has_gear("robot.try"), false)
+  test.equal(own.has_gear("nobody"), false)
+})
+test.run("projects saved before the gear open the same", fn() {
+  # saved by Cordel 1.3.3
+  let doc = read_doc(fs.read("tests/data/saved-1.3.3.json"))
+  test.equal(short(doc), "if false \{ \} else if false \{ \} else \{ print(\"no\") \} if false \{ \} let r = \{a: 1, b: 2\}")
+  let b = doc.sheets[0].threads[0].blocks[2]
+  test.equal(add_clause(b, kit.spec("decide.if"), "else"), 0)
+  test.equal(add_clause(b, kit.spec("decide.if"), "elif"), 0)
+  test.equal(kinds(b), "elif else")
+})
