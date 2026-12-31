@@ -115,6 +115,8 @@ put("player.html", """<!doctype html>
 """)
 put("LICENSE.txt", fs.read("LICENSE"))
 fs.copy("docs/studio-games.png", path.join(OUT, "studio-games.png"))
+# Google Search Console looks for this file at the root of the site
+fs.copy("src/site/google329f8a729a90c0e3.html", path.join(OUT, "google329f8a729a90c0e3.html"))
 # the complete example of the guide on extensions
 fs.mkdir(path.join(OUT, "extensions"))
 for f in ["weather.json", "weather.velo", "make.velo"] { fs.copy("examples/weather/" + f, path.join(OUT, "extensions/" + f)) }
