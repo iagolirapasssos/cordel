@@ -653,6 +653,16 @@ actor.on('site_text', async fn(me) \{
     await until(game, "stage.game.actors[0].y == 77 && stage.game.phase == 'playing'")
   })
 })
+check("a finished game shows its actors even when the first pictures were lost", async () => {
+  await on_page("LICENSE.txt", async page => {
+    # a phone that is still opening its graphics reads every picture as empty
+    await page.addInitScript("const o = CanvasRenderingContext2D.prototype.getImageData; CanvasRenderingContext2D.prototype.getImageData = function (...a) \{ const d = o.apply(this, a); if (performance.now() < 900) d.data.fill(0); return d \}")
+    let game = {project: {id: "pz", name: "x", lang: "en", size: [480, 360], vars: [], scenes: [{id: "s1", rev: 0, name: "1", fill: "#ffffff", art: {shapes: []}}], scene: 0, stage: {sounds: []}, actors: [{id: "a1", name: "A", x: 0, y: 0, costumes: [{id: "c1", rev: 0, name: "1", art: {shapes: [{k: "rect", x: 0, y: 0, w: 50, h: 50, fill: "#ff0000"}]}}], sounds: []}]}, codes: {}}
+    await page.route("**/game.json", r => r.fulfill({contentType: "application/json", body: JSON.stringify(game)}))
+    await page.goto(base + "player.html")
+    await until(page, "[...document.querySelectorAll('canvas')].some(c => \{ if (!c.width) return false; const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; const x = k.getContext('2d'); x.drawImage(c, 0, 0); const d = x.getImageData(0, 0, k.width, k.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 60) n++; return n > 1000 \})")
+  })
+})
 check("a game goes on when a player types a word where a number should be", async () => {
   await on_page("studio.html?lang=en", async page => {
     await until(page, "window.studio?.frame != null")

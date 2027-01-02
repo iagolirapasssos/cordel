@@ -793,6 +793,11 @@ pub class Game {
     self.host.looks.set(d.id, {rev: d.rev ?? 0, look: look})
     return look
   }
+  fn forget_scenes() {
+    self.scene_pics = {}
+    self.scene_small = {}
+    self.dirty = true
+  }
   # The drawing of another scene, for the backgrounds with depth. filled: with its color behind
   fn picture_of(s, filled) {
     let cv = new_canvas(self.w * 2, self.h * 2)

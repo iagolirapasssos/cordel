@@ -124,6 +124,11 @@ pub class Screen {
     if not Object.is(self.project, project) { return nil }
     self.fresh_game()
   }
+  # Every picture again, see Costume.refresh
+  fn refresh() {
+    for made in self.looks.values() { made.look.refresh() }
+    self.game?.forget_scenes()
+  }
   fn fresh_game() {
     let o = self.opts
     self.game?.deep_?.end()

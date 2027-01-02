@@ -1,6 +1,7 @@
 **New in 1.4.1**
 
 - Made with VelloScript 1.13.0. The training room learns almost 5 times faster, and saved brains still open.
+- On a slow phone, an actor could stay invisible until the game was opened again. The pictures are now made again when that happens.
 
 **New in 1.4**
 
