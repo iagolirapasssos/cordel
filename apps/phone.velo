@@ -1,12 +1,11 @@
-# The empty apps for Android and iPhone. The projects are made by the Capacitor library of VelloScript (init, add, sync),
-# and this script adds what an app without a face needs. The native engine is Capacitor, by the Ionic team (MIT).
+# The empty apps for Android and iPhone. This script writes every file of the two projects: the Studio fills the app
+# in the browser, so their names and places cannot change. The native engine is Capacitor, by the Ionic team (MIT).
 #   velo run apps/phone.velo android      then: gradle assembleRelease in apps/out/phone/android
 #   velo run apps/phone.velo ios          then: xcodegen and xcodebuild in apps/out/phone/ios/App   (on a Mac)
 #   velo run apps/phone.velo pack android|ios      puts the result in apps/out/site
 use fs
 use os
 use path
-use capacitor
 use js "node:fs" as node_fs
 use js "node:zlib" as zlib
 
@@ -33,9 +32,13 @@ fn begin(platform) {
   fs.copy("dist/player.html", here("www/index.html"))
   for f in ["player.js", "velo-runtime.mjs"] { fs.copy(path.join("dist", f), here("www/" + f)) }
   fs.write(here("www/game.json"), "\{\}")
-  capacitor.init_project(DIR, NAME, ID, "www")
-  capacitor.add_platform(DIR, platform)
-  capacitor.sync(DIR, platform, [])
+  # the game and the settings go where each system looks for them
+  let config = JSON.stringify({appId: ID, appName: NAME, webDir: "www", server: {androidScheme: "https"}}, nil, 2)
+  write("capacitor.config.json", config)
+  let place = platform == "android" ? "android/app/src/main/assets/" : "ios/App/App/"
+  write(place + "capacitor.config.json", config)
+  write(place + "capacitor.plugins.json", "[]")
+  for f in ["index.html", "player.js", "velo-runtime.mjs", "game.json"] { write(place + "public/" + f, fs.read(here("www/" + f))) }
   write("package.json", "\{\"private\": true\}")
   must("npm", ["install", "--prefix", DIR, "--no-audit", "--no-fund", "@capacitor/{platform}@{CAPACITOR}"])
 }
@@ -95,7 +98,6 @@ dependencies {
   </application>
 </manifest>
 """.replace("@NAME@", NAME))
-  node_fs.rmSync(here("android/app/src/main/java"), {recursive: true})
   write("android/app/src/main/java/br/cordel/player/MainActivity.java", r"""package br.cordel.player;
 
 import android.os.Bundle;
@@ -163,7 +165,6 @@ public class ClosePlugin extends Plugin {
 fn ios() {
   begin("ios")
   let app = "ios/App/App/"
-  fs.remove(here("ios/App/Podfile"))
   write(app + "AppDelegate.swift", r"""import UIKit
 import Capacitor
 
