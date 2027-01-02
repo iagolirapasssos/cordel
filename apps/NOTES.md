@@ -1,3 +1,7 @@
+**New in 1.4.1**
+
+- Made with VelloScript 1.13.0. The training room learns almost 5 times faster, and saved brains still open.
+
 **New in 1.4**
 
 - A gear on the block "if": click it to add "else if" and "else", take them away, and drag them to change the order in which the conditions are checked.
