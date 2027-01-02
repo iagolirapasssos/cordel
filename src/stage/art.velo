@@ -206,6 +206,16 @@ pub class Costume {
     self.area = {x: l, y: t, w: w, h: hh, mask: area_mask}
     self.outline = area
   }
+  # Makes the pictures again. A phone that is short of memory, or still opening its graphics, can lose what was
+  # painted, or measure a drawing that is not there yet: it would stay invisible.
+  fn refresh() {
+    self.pics = {}
+    self.fx_pics.clear()
+    if self.box.empty == true and len(self.art?.shapes ?? []) > 0 {
+      self.box = art_box(self.art)
+      self.measure()
+    }
+  }
   # Is this point of the drawing in the part that touches others?
   fn touches(x, y) {
     let a = self.area

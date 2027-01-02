@@ -206,6 +206,9 @@ async fn finished_game() {
   }
   document.body.append(go, bar)
   await s.load(p)
+  # while the game waits for a touch nothing moves, so a picture that was lost would not come back by itself
+  for seconds in [1, 4, 10, 25, 60] { setTimeout(() => { if not go.hidden { s.refresh() } }, seconds * 1000) }
+  document.addEventListener("visibilitychange", () => { if not document.hidden { s.refresh() } })
   # phones and computers: the game waits when people go to another app
   document.addEventListener("visibilitychange", () => { if document.hidden and s.menus.has("pause") { s.game?.pause_game() } })
   if own { play() }
