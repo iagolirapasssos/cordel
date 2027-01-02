@@ -270,11 +270,14 @@ check("a program goes one step at a time and can be stopped", async () => {
     await page.waitForSelector(".cd-stage .cd-b")
     await page.evaluate("editor.load_code('var n = 0\\nloop \{\\n  n += 1\\n\}'); editor.step()")
     await until(page, "editor.run_state == 'paused'")
+    # the steps given before the program opens are lost: wait for its first answer
+    await until(page, "document.querySelector('.cd-watch').textContent != ''")
     for _ in 0..4 {
       await page.evaluate("editor.step()")
       await page.waitForTimeout(60)
     }
-    test.ok((await page.locator(".cd-watch").innerText()).includes("n"))
+    await until(page, "document.querySelector('.cd-watch .cd-var') != null")
+    test.ok((await page.locator(".cd-watch .cd-var").first().innerText()).startsWith("n"))
     await page.evaluate("editor.resume()")
     await page.waitForTimeout(200)
     await page.evaluate("editor.stop()")
@@ -746,14 +749,20 @@ check("2D: a map is painted in its room, and the actors stand on it, take coins 
     await page.keyboard.press("Escape")
     test.equal(await page.evaluate("(m => [m.w > 10, m.things[0].pic])(studio.scene().map)"), [true, "crate"])
     # the platform game: it falls on the grass, and the coins and the spikes work
-    await page.evaluate("studio.open_example('valley'); studio.play()")
+    # the stage draws again a moment after an example opens: play after that
+    await page.evaluate("studio.open_example('valley')")
+    await page.waitForTimeout(400)
+    await page.evaluate("studio.play()")
     let game = page.frames().find(f => f.url().includes("player.html"))
     await until(game, "window.stage?.game?.running && stage.game.extras?.tiles?.on == true")
     let play = "(n => \{ for (let i = 0; i < n; i++) stage.game.step(1 / 30) \})"
     test.equal(await game.evaluate("(g => \{ window.requestAnimationFrame = () => 0; const a = g.actors[0]; {play}(60); const floor = a.grounded && Math.abs(a.edges().b - (-180 + 96)) < 3; a.go(-320 + 6.5 * 32, -10); {play}(8); const data = Object.values(g.data); a.go(-320 + 34 * 32, -120); {play}(4); return [floor, data[0] >= 1, Object.values(g.data)[1]] \})(stage.game)"), [true, true, 2])
     # the guard goes around the walls
-    await page.evaluate("studio.stop(); studio.open_example('museum'); studio.play()")
-    await until(game, "window.stage?.game?.extras?.motion != null")
+    await page.evaluate("studio.stop(); studio.open_example('museum')")
+    await page.waitForTimeout(400)
+    await page.evaluate("studio.play()")
+    # the game before also had motion: wait for the guard of this one
+    await until(game, "window.stage?.game?.running && stage.game.extras?.motion != null && stage.game.extras?.tiles?.on == true && stage.game.actors.some(a => a.def.name == 'Bip the robot')")
     test.ok(await game.evaluate("(g => \{ const a = g.actors.find(a => a.def.name == 'Bip the robot') ?? g.actors[1]; const way = g.extras.motion.way(a, -190, -130); if (!way || way.length < 2) return false; let p = [a.x, a.y]; for (const q of way) \{ for (let i = 1; i < 20; i++) if (g.extras.tiles.wall_at(p[0] + (q[0] - p[0]) * i / 20, p[1] + (q[1] - p[1]) * i / 20)) return false; p = q \} return true \})(stage.game)"))
   })
 })

@@ -79,7 +79,7 @@ The [guide](https://iagolirapasssos.github.io/cordel/docs.html) explains everyth
 
 ## Work on Cordel
 
-You need [Node.js](https://nodejs.org) 20 or newer and VelloScript 1.6.6 or newer:
+You need [Node.js](https://nodejs.org) 20 or newer and VelloScript 1.13.0 or newer:
 
 ```bash
 npm install -g velo-lang
